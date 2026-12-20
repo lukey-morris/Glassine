@@ -189,6 +189,10 @@ function ScanModal({ scan, frame, onClose }) {
       <div className="small" style={{ margin: '.5rem 0' }}><strong>Frame {frame?.number ?? '?'}</strong> <FrameLine f={frame} /></div>
       <div className="row">
         <button onClick={() => get(`/api/scans/${scan.id}/exif`, { cache: false }).then((d) => setExif({ label: 'Current file tags', d }))}>Current tags</button>
+        {window.glassine?.reveal && <button onClick={async () => {
+          const st = await get('/api/settings', { cache: false });
+          if (st.photos_dir) window.glassine.reveal(`${st.photos_dir}/${scan.path}`);
+        }}>Show in folder</button>}
         {scan.has_original_exif ? <button onClick={() => get(`/api/scans/${scan.id}/original-exif`).then((d) => setExif({ label: 'Original EXIF (before write-back)', d }))}>Original EXIF</button> : null}
       </div>
       {exif && <><h3 style={{ marginTop: '.75rem' }}>{exif.label}</h3><pre className="tags">{JSON.stringify(exif.d, null, 1)}</pre></>}

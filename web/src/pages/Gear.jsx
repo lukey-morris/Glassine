@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { get, post, patch, del } from '../api.js';
 import { useLoad, Loading, Modal, Fields, ErrorBox, clean } from '../ui.jsx';
-import { FORMATS, FORMAT_LABEL, TYPE_LABEL, PROCESSES, currency } from '../format.js';
+import { FORMATS, FORMAT_LABEL, TYPE_LABEL, PROCESSES } from '../format.js';
 
-const TABS = { cameras: 'Cameras', lenses: 'Lenses', stocks: 'Film stocks', settings: 'Settings' };
+const TABS = { cameras: 'Cameras', lenses: 'Lenses', stocks: 'Film stocks' };
 
 export default function Gear({ tab = 'cameras' }) {
   const lenses = useLoad(() => get('/api/lenses'));
@@ -45,7 +45,6 @@ export default function Gear({ tab = 'cameras' }) {
           { k: 'notes', label: 'Notes', type: 'textarea', wide: true },
         ]}
         columns={[['manufacturer', 'Make'], ['name', 'Name'], ['box_iso', 'ISO'], ['type', 'Type', (v) => TYPE_LABEL[v]], ['process', 'Process']]} />}
-      {tab === 'settings' && <Settings />}
     </div>
   );
 }
@@ -102,19 +101,6 @@ function Resource({ name, single, fields, columns, numeric, hint, onChange }) {
           </form>
         </Modal>
       )}
-    </div>
-  );
-}
-
-function Settings() {
-  const [cur, setCur] = useState(currency());
-  return (
-    <div className="card stack" style={{ maxWidth: 420 }}>
-      <label>Currency (ISO code)
-        <input value={cur} maxLength={3} onChange={(e) => setCur(e.target.value.toUpperCase())}
-          onBlur={() => { if (/^[A-Z]{3}$/.test(cur)) localStorage.setItem('currency', cur); }} />
-      </label>
-      <p className="muted small" style={{ margin: 0 }}>Used to show prices on this device.</p>
     </div>
   );
 }

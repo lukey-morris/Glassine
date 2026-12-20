@@ -1,6 +1,6 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { safeResolve, toRelative, isImage, naturalCompare } from '../paths.js';
+import { safeResolve, toRelative, isImage, naturalCompare, photosRoot } from '../paths.js';
 import { notFound, badRequest } from '../util.js';
 
 export async function listImages(root, rel) {
@@ -16,8 +16,8 @@ export async function listImages(root, rel) {
 
 export default async function fsRoutes(app, { config }) {
   app.get('/api/fs', async (req) => {
-    const rel = toRelative(config.photosDir, req.query.path || '');
-    const abs = safeResolve(config.photosDir, rel);
+    const rel = toRelative(photosRoot(config), req.query.path || '');
+    const abs = safeResolve(photosRoot(config), rel);
     let entries;
     try { entries = await fsp.readdir(abs, { withFileTypes: true }); }
     catch (e) {

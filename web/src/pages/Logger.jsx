@@ -59,7 +59,7 @@ export default function Logger({ id }) {
   const [draft, setDraft] = useState(null);
   const [editing, setEditing] = useState(null); // frame being edited (else: new frame)
   const [halfStops, setHalfStops] = useState(() => pref('halfStops', false));
-  const [useGps, setUseGps] = useState(() => pref('useGps', true));
+  const [useGps, setUseGps] = useState(() => pref('useGps', !window.glassine?.desktop));
   const [showMore, setShowMore] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [flash, setFlash] = useState(null);

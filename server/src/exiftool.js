@@ -7,8 +7,9 @@ import { config } from './config.js';
  * no process is spawned per file or per tag. Commands run one at a time.
  */
 export class ExifTool {
-  constructor({ bin = config.exiftoolBin, configFile = config.exiftoolConfig } = {}) {
+  constructor({ bin = config.exiftoolBin, binArgs = config.exiftoolArgs || [], configFile = config.exiftoolConfig } = {}) {
     this.bin = bin;
+    this.binArgs = binArgs; // e.g. ['/path/to/exiftool'] when bin is perl
     this.configFile = configFile;
     this.proc = null;
     this.seq = 0;
@@ -17,7 +18,7 @@ export class ExifTool {
 
   start() {
     if (this.proc) return;
-    const args = ['-config', this.configFile, '-stay_open', 'True', '-@', '-'];
+    const args = [...this.binArgs, '-config', this.configFile, '-stay_open', 'True', '-@', '-'];
     const proc = spawn(this.bin, args, { stdio: ['pipe', 'pipe', 'pipe'] });
     proc.stdout.setEncoding('utf8');
     proc.stderr.setEncoding('utf8');

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import sharp from 'sharp';
-import { safeResolve, isImage } from '../paths.js';
+import { safeResolve, isImage, photosRoot } from '../paths.js';
 import { notFound, badRequest } from '../util.js';
 
 const SIZES = { thumb: 400, large: 1600 };
@@ -34,7 +34,7 @@ export default async function fileRoutes(app, { db, config, exiftool }) {
   }
 
   async function preview(rel, size, reply) {
-    const abs = safeResolve(config.photosDir, rel);
+    const abs = safeResolve(photosRoot(config), rel);
     if (!isImage(abs)) throw badRequest('Not an image');
     let st;
     try { st = await fsp.stat(abs); } catch { throw notFound('File not found'); }

@@ -13,10 +13,12 @@ import scanRoutes from './routes/scans.js';
 import exifRoutes from './routes/exif.js';
 import fileRoutes from './routes/files.js';
 import searchRoutes from './routes/search.js';
+import settingsRoutes, { applySettings } from './routes/settings.js';
 
 export async function buildApp(config, { db, exiftool, logger = true } = {}) {
   db ??= openDb(path.join(config.dataDir, 'glassine.db'));
-  exiftool ??= new ExifTool({ bin: config.exiftoolBin, configFile: config.exiftoolConfig });
+  applySettings(db, config);
+  exiftool ??= new ExifTool({ bin: config.exiftoolBin, binArgs: config.exiftoolArgs, configFile: config.exiftoolConfig });
 
   const app = Fastify({ logger, bodyLimit: 2 * 1024 * 1024 });
   app.decorate('db', db);
@@ -32,7 +34,7 @@ export async function buildApp(config, { db, exiftool, logger = true } = {}) {
 
   const deps = { db, config, exiftool };
   app.get('/api/health', async () => ({ ok: true, exiftool: await exiftool.version().catch(() => null) }));
-  for (const r of [gearRoutes, rollRoutes, frameRoutes, fsRoutes, scanRoutes, exifRoutes, fileRoutes, searchRoutes]) {
+  for (const r of [gearRoutes, rollRoutes, frameRoutes, fsRoutes, scanRoutes, exifRoutes, fileRoutes, searchRoutes, settingsRoutes]) {
     await app.register(r, deps);
   }
 

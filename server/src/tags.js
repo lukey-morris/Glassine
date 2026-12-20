@@ -18,7 +18,6 @@ export const CLEAR_TAGS = [
   'EXIF:MaxApertureValue',
   'EXIF:SensitivityType',
   'EXIF:RecommendedExposureIndex',
-  'EXIF:BodySerialNumber',
 ];
 
 const exifDate = (s) => {
