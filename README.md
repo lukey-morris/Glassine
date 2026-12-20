@@ -112,7 +112,7 @@ ExifTool comes bundled, so there's nothing else to install. **Settings → About
 
 ### First launch
 
-The builds aren't signed with an Apple or Microsoft developer certificate yet, so the first launch needs one extra step.
+The builds aren't signed with an Apple or Microsoft developer certificate yet, so the first launch needs one extra step. (Signed and notarized Mac builds are set up and start once the Apple Developer account is in place. Each release's notes say which applies.)
 
 **macOS**
 1. Open the `.dmg` and drag **Glassine** to **Applications**.
@@ -164,7 +164,7 @@ To back up, copy `glassine.db*` while the app is closed.
 ## Roadmap
 
 - **iPhone logger**: a small app for logging frames in the field, with GPS, that syncs to the desktop app. The frame API (`POST /api/rolls/:id/frames` with an idempotent client id) is already in place for it.
-- Signed and notarised builds; an Intel Mac build.
+- Signed Windows builds; an Intel Mac build.
 - Barcode scanning of film boxes for faster purchases.
 
 ## Development
@@ -205,3 +205,5 @@ git push --follow-tags
 The tag starts the **Release** workflow: it runs the tests, builds macOS, Windows and Linux, and attaches the installers, a `SHA256SUMS.txt` and release notes (install steps plus the changes since the last tag) to a **draft** release. Check it on the [Releases page](https://github.com/morris-industries/glassine/releases) and click **Publish**. A tag with a hyphen, such as `v0.2.0-beta.1`, is published as a pre-release. The tag must match the version in `package.json`, which `npm version` takes care of.
 
 To rebuild an existing tag, run the Release workflow from the Actions tab and enter the tag. The install steps in the notes come from `.github/release-notes.md`.
+
+Mac builds are signed and notarized automatically once the Apple secrets are added to the repository. [docs/mac-signing.md](docs/mac-signing.md) walks through the one-time setup.

@@ -79,8 +79,7 @@
             "arm64"
           ]
         }
-      ],
-      "identity": null
+      ]
     },
     "win": {
       "target": [
