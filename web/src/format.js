@@ -1,0 +1,38 @@
+export const STATUS_LABEL = {
+  in_stock: 'In stock', loaded: 'Loaded', exposed: 'Exposed', at_lab: 'At lab', developed: 'Developed', scanned: 'Scanned',
+};
+export const STATUSES = Object.keys(STATUS_LABEL);
+export const TYPE_LABEL = { bw: 'B&W', colour_neg: 'Colour neg', slide: 'Slide' };
+export const FORMATS = ['35mm', '120', 'sheet', 'half_frame'];
+export const FORMAT_LABEL = { '35mm': '35mm', '120': '120', sheet: 'Sheet', half_frame: 'Half frame' };
+export const PROCESSES = ['C-41', 'E-6', 'BW', 'ECN-2'];
+
+const REGION_CURRENCY = { GB: 'GBP', US: 'USD', CA: 'CAD', AU: 'AUD', NZ: 'NZD', JP: 'JPY', CH: 'CHF', SE: 'SEK', NO: 'NOK', DK: 'DKK' };
+export function currency() {
+  const saved = localStorage.getItem('currency');
+  if (saved) return saved;
+  const region = (navigator.language.split('-')[1] || '').toUpperCase();
+  return REGION_CURRENCY[region] || (['DE', 'FR', 'NL', 'IE', 'ES', 'IT', 'BE', 'AT', 'PT', 'FI'].includes(region) ? 'EUR' : 'USD');
+}
+export const money = (c) => (c == null ? '' : (c / 100).toLocaleString(undefined, { style: 'currency', currency: currency() }));
+export const stockName = (r) => `${r.stock_manufacturer ?? r.manufacturer} ${r.stock_name ?? r.name}`;
+export const date = (s) => (s ? String(s).slice(0, 10) : '');
+export const dateTime = (s) => (s ? String(s).replace('T', ' ').slice(0, 16) : '');
+
+export const toCents = (v) => (v === '' || v == null ? null : Math.round(Number(v) * 100));
+export const fromCents = (c) => (c == null ? '' : (c / 100).toFixed(2));
+
+export function nowLocal() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+export const todayLocal = () => nowLocal().slice(0, 10);
+
+export function isoLabel(roll) {
+  if (!roll.shot_iso || roll.shot_iso === roll.box_iso) return `ISO ${roll.box_iso}`;
+  const stops = Math.log2(roll.shot_iso / roll.box_iso);
+  const s = Math.round(Math.abs(stops) * 3) / 3;
+  const txt = s % 1 === 0 ? String(s) : s.toFixed(1);
+  return `ISO ${roll.shot_iso} (${stops > 0 ? 'push' : 'pull'} ${txt})`;
+}
