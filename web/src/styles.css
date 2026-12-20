@@ -109,3 +109,43 @@ tr.click { cursor: pointer; } tr.click:hover td { background: var(--panel2); }
 pre.tags { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: .6rem; font-size: .78rem; overflow-x: auto; white-space: pre-wrap; }
 
 @media (max-width: 520px) { .brand { display: none; } .topbar nav a { padding: .5rem .6rem; } }
+
+/* Library */
+main.wide { max-width: none; padding: .75rem 1rem 0; }
+.library { position: relative; }
+.lib-toolbar { margin-bottom: .75rem; }
+.lib-grid { display: grid; grid-template-columns: 240px minmax(0, 1fr) 300px; gap: 1rem; height: calc(100vh - 128px); min-height: 400px; }
+.lib-grid > * { overflow: auto; min-height: 0; }
+.lib-main.span { grid-column: 2 / 4; }
+.lib-tree { border-right: 1px solid var(--line); padding-right: .5rem; font-size: .88rem; }
+.tree-row { display: flex; align-items: center; gap: .3rem; padding: .3rem .35rem; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+.tree-row:hover { background: var(--panel2); }
+.tree-row.on { background: var(--panel2); color: var(--accent); }
+.tree-row .name { overflow: hidden; text-overflow: ellipsis; }
+.tree-row .count { font-size: .75rem; font-variant-numeric: tabular-nums; }
+.tree-row .badge { font-size: .68rem; padding: 0 .35rem; }
+.twisty { width: 1em; color: var(--muted); flex: none; text-align: center; }
+.tree-kids { padding-left: .9rem; }
+.lib-thumbs { display: grid; gap: .5rem; }
+.lib-thumbs figure { margin: 0; padding: .35rem; border-radius: 6px; background: var(--panel); border: 2px solid transparent; cursor: default; user-select: none; }
+.lib-thumbs figure.on { border-color: var(--accent); background: var(--panel2); }
+.lib-thumbs img { width: 100%; aspect-ratio: 3 / 2; object-fit: contain; background: #000; display: block; border-radius: 3px; }
+.lib-thumbs figcaption { font-size: .75rem; margin-top: .3rem; flex-wrap: nowrap; }
+.lib-thumbs figcaption span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-panel { border-left: 1px solid var(--line); padding-left: 1rem; padding-bottom: 1rem; }
+.panel-preview { width: 100%; aspect-ratio: 3 / 2; object-fit: contain; background: #000; border-radius: 6px; display: block; }
+.panel-form { display: grid; gap: .55rem; }
+.panel-form label { font-size: .8rem; }
+.panel-form input, .panel-form select { min-height: 34px; padding: .3rem .5rem; }
+.thumb-empty { aspect-ratio: 3 / 2; background: #000; }
+.sync-report { margin-bottom: .75rem; }
+.sync-report > * + * { margin-top: .35rem; }
+.drop-hint { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; font-size: 1.2rem;
+  border: 2px dashed var(--accent); border-radius: 12px; background: rgba(20,18,16,.85); pointer-events: none; }
+.loupe { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.94); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.loupe img { max-width: 96vw; max-height: 88vh; object-fit: contain; }
+.loupe-cap { color: var(--muted); font-size: .85rem; margin-top: .6rem; }
+@media (max-width: 900px) {
+  .lib-grid { grid-template-columns: 1fr; height: auto; }
+  .lib-tree, .lib-panel { border: 0; padding: 0; max-height: 40vh; }
+}

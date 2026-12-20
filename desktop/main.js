@@ -89,6 +89,18 @@ ipcMain.handle('glassine:pick-folder', async (_e, current) => {
   return r.canceled ? null : r.filePaths[0];
 });
 
+// Import: a lab's folder or .zip, anywhere on this computer (usually Downloads).
+ipcMain.handle('glassine:pick-import', async (_e, kind) => {
+  const zip = kind === 'zip';
+  const r = await dialog.showOpenDialog(win, {
+    title: zip ? 'Choose the .zip from the lab' : 'Choose the folder of scans',
+    defaultPath: app.getPath('downloads'),
+    properties: zip ? ['openFile'] : ['openDirectory'],
+    filters: zip ? [{ name: 'Zip archive', extensions: ['zip'] }] : undefined,
+  });
+  return r.canceled ? null : r.filePaths[0];
+});
+
 ipcMain.handle('glassine:reveal', async (_e, absPath) => {
   if (typeof absPath === 'string' && path.isAbsolute(absPath)) shell.showItemInFolder(absPath);
 });
