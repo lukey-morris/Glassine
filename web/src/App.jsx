@@ -50,7 +50,7 @@ export default function App() {
     <>
       <header className="topbar">
         <nav>
-          <span className="brand">Neg Sleeve</span>
+          <span className="brand">Glassine</span>
           {NAV.map(([to, label]) => (
             <a key={to} href={'#' + to} className={active === to ? 'active' : ''}>{label}</a>
           ))}

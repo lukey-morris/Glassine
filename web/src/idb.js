@@ -1,5 +1,5 @@
 // Minimal IndexedDB helper: a key/value "cache" store and an ordered "queue" store.
-const DB_NAME = 'negsleeve';
+const DB_NAME = 'glassine';
 let dbp;
 
 function open() {
