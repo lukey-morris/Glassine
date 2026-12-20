@@ -189,7 +189,7 @@ function ScanModal({ scan, frame, onClose }) {
   const [exif, setExif] = useState(null);
   return (
     <Modal title={scan.path.split('/').pop()} onClose={onClose}>
-      <img src={`/api/files/${scan.id}/preview?size=large`} alt="" style={{ width: '100%', background: '#000', borderRadius: 8 }} />
+      <img src={`/api/files/${scan.id}/preview?size=large`} alt="" style={{ width: '100%', background: 'var(--photo-bg)', borderRadius: 8 }} />
       <div className="small" style={{ margin: '.5rem 0' }}><strong>Frame {frame?.number ?? '?'}</strong> <FrameLine f={frame} /></div>
       <div className="row">
         <button onClick={() => get(`/api/scans/${scan.id}/exif`, { cache: false }).then((d) => setExif({ label: 'Current file tags', d }))}>Current tags</button>

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { get } from '../api.js';
 import { ErrorBox, useLoad, Loading } from '../ui.jsx';
 import { currency } from '../format.js';
+import { themePref, setThemePref } from '../theme.js';
 
 const desktop = typeof window !== 'undefined' && !!window.glassine?.desktop;
 
@@ -70,6 +71,8 @@ function SettingsForm({ s, reload, onSaved }) {
         {saved && <span className="badge green">Saved</span>}
       </div>
 
+      <Appearance />
+
       <div className="card stack">
         <h2>Prices</h2>
         <label>Currency (ISO code)
@@ -85,5 +88,21 @@ function SettingsForm({ s, reload, onSaved }) {
         <div className="muted">Library database: <span className="mono">{s.data_dir}</span> (back up <span className="mono">glassine.db</span>)</div>
       </div>
     </>
+  );
+}
+
+function Appearance() {
+  const [pref, setPref] = useState(themePref);
+  const choose = (p) => { setThemePref(p); setPref(p); };
+  return (
+    <div className="card stack">
+      <h2>Appearance</h2>
+      <div className="seg" role="radiogroup" aria-label="Theme">
+        {[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => (
+          <button key={k} role="radio" aria-checked={pref === k} className={pref === k ? 'on' : ''} onClick={() => choose(k)}>{l}</button>
+        ))}
+      </div>
+      <p className="muted small" style={{ margin: 0 }}>System follows your computer's light or dark setting. The ☀︎/☾ button in the top bar switches quickly.</p>
+    </div>
   );
 }

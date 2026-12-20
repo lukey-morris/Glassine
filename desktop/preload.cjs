@@ -7,5 +7,6 @@ contextBridge.exposeInMainWorld('glassine', {
   pickImport: (kind) => ipcRenderer.invoke('glassine:pick-import', kind),
   // Path of a file or folder dropped on the window (for drag-and-drop import).
   pathForFile: (file) => webUtils.getPathForFile(file),
+  setTheme: (pref) => ipcRenderer.send('glassine:theme', pref),
   reveal: (absPath) => ipcRenderer.invoke('glassine:reveal', absPath),
 });
