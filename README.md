@@ -16,7 +16,7 @@ in_stock → loaded → exposed → at_lab → developed → scanned
 ## Run it (Docker Compose)
 
 ```sh
-git clone https://github.com/morris-industries/neg-sleeve glassine && cd glassine
+git clone https://github.com/morris-industries/glassine && cd glassine
 # edit docker-compose.yml: photos path, user, TZ
 docker compose up -d --build
 ```
