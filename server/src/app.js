@@ -37,7 +37,7 @@ export async function buildApp(config, { db, exiftool, logger = true } = {}) {
   }
 
   if (fs.existsSync(path.join(config.webDir, 'index.html'))) {
-    await app.register(fastifyStatic, { root: config.webDir, wildcard: false, index: ['index.html'] });
+    await app.register(fastifyStatic, { root: config.webDir, index: ['index.html'] });
     app.setNotFoundHandler((req, reply) => {
       if (req.url.startsWith('/api/') || req.method !== 'GET') return reply.code(404).send({ error: 'Not found' });
       return reply.sendFile('index.html'); // SPA fallback

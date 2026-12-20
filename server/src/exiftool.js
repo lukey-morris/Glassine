@@ -21,6 +21,7 @@ export class ExifTool {
     const proc = spawn(this.bin, args, { stdio: ['pipe', 'pipe', 'pipe'] });
     proc.stdout.setEncoding('utf8');
     proc.stderr.setEncoding('utf8');
+    proc.stdin.on('error', () => {}); // surfaced via 'exit'/'error' below
     this.out = '';
     this.err = '';
     proc.stdout.on('data', (d) => { this.out += d; this.pump(); });
