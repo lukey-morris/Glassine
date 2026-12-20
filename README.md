@@ -100,21 +100,33 @@ The scanning camera's leftovers are **removed** so they can't mislead: maker not
 
 ## Install
 
-Download the latest build for your system from the [Actions tab](https://github.com/morris-industries/glassine/actions) (open the newest CI run and scroll to **Artifacts**):
+**[Download the latest release](https://github.com/morris-industries/glassine/releases/latest)** and pick the file for your system:
 
-| Platform | Download |
+| System | File |
 |---|---|
-| macOS (Apple silicon) | `Glassine-macOS` → `.dmg` |
-| Windows | `Glassine-Windows` → setup `.exe` |
-| Linux | `Glassine-Linux` → `.AppImage` or `.deb` |
+| macOS (Apple silicon) | `Glassine-<version>-mac-arm64.dmg` |
+| Windows (64-bit) | `Glassine-<version>-win-x64.exe` |
+| Linux (64-bit) | the `.AppImage` (any distro) or the `.deb` (Debian, Ubuntu) |
 
 ExifTool comes bundled, so there's nothing else to install. **Settings → About** shows the ExifTool version in use.
 
-The builds aren't signed with an Apple or Microsoft developer certificate yet, so the first launch needs one extra step:
+### First launch
 
-- **macOS**: drag Glassine to Applications and open it. macOS will say it can't verify the developer. Click **Done**, then go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to Glassine. You only need to do this once.
-  Or, in Terminal: `xattr -dr com.apple.quarantine /Applications/Glassine.app`
-- **Windows**: if SmartScreen warns, choose **More info → Run anyway**.
+The builds aren't signed with an Apple or Microsoft developer certificate yet, so the first launch needs one extra step.
+
+**macOS**
+1. Open the `.dmg` and drag **Glassine** to **Applications**.
+2. Open Glassine. macOS says it can't verify the developer. Click **Done** (not Move to Trash).
+3. Open **System Settings → Privacy & Security**, scroll down to **Security** and click **Open Anyway** next to Glassine, then confirm with your password or Touch ID.
+
+You only need to do this once for each new version. If you prefer Terminal: `xattr -dr com.apple.quarantine /Applications/Glassine.app`
+
+**Windows**: if SmartScreen says "Windows protected your PC", click **More info → Run anyway**.
+
+**Linux**: make the AppImage executable (`chmod +x Glassine-*.AppImage`) and run it, or install the `.deb` with `sudo apt install ./Glassine-*.deb`.
+
+### Updating
+Download the new version and install it over the old one. Your rolls live in `glassine.db` in the app's data folder (see [Your data](#your-data)), not inside the app, so they carry over.
 
 ## Getting started
 
@@ -182,3 +194,14 @@ docs/      Screenshots
 ```
 
 Because it uses Node's built-in SQLite, there are no native modules to rebuild per platform. (`sharp`, used for thumbnails, ships prebuilt binaries for all three.) Schema changes go in `server/src/migrations.js` as a new numbered migration. CI runs the tests and builds all three platforms on every push.
+
+### Releasing
+
+```sh
+npm version 0.2.0 -m "Release %s"   # bumps package.json and tags v0.2.0
+git push --follow-tags
+```
+
+The tag starts the **Release** workflow: it runs the tests, builds macOS, Windows and Linux, and attaches the installers, a `SHA256SUMS.txt` and release notes (install steps plus the changes since the last tag) to a **draft** release. Check it on the [Releases page](https://github.com/morris-industries/glassine/releases) and click **Publish**. A tag with a hyphen, such as `v0.2.0-beta.1`, is published as a pre-release. The tag must match the version in `package.json`, which `npm version` takes care of.
+
+To rebuild an existing tag, run the Release workflow from the Actions tab and enter the tag. The install steps in the notes come from `.github/release-notes.md`.
