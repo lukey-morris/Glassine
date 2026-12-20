@@ -113,7 +113,8 @@
       ],
       "category": "Graphics",
       "syncDesktopName": true
-    }
+    },
+    "afterPack": "scripts/after-pack.cjs"
   },
   "desktopName": "glassine.desktop"
 }

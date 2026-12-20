@@ -110,8 +110,10 @@ Download the latest build for your system from the [Actions tab](https://github.
 
 ExifTool comes bundled, so there's nothing else to install. **Settings → About** shows the ExifTool version in use.
 
-The builds aren't code-signed yet:
-- **macOS**: the first time, right-click Glassine in Applications → **Open** → **Open**. If macOS says the app is damaged, run `xattr -cr /Applications/Glassine.app` once.
+The builds aren't signed with an Apple or Microsoft developer certificate yet, so the first launch needs one extra step:
+
+- **macOS**: drag Glassine to Applications and open it. macOS will say it can't verify the developer. Click **Done**, then go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to Glassine. You only need to do this once.
+  Or, in Terminal: `xattr -dr com.apple.quarantine /Applications/Glassine.app`
 - **Windows**: if SmartScreen warns, choose **More info → Run anyway**.
 
 ## Getting started
