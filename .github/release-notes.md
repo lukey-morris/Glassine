@@ -10,6 +10,12 @@ ExifTool is bundled, so there's nothing else to install.
 
 ### First launch
 
+<!-- signed-mac -->
+**macOS**: open the `.dmg` and drag **Glassine** to **Applications**. The app is signed and notarized by Apple, so it opens like any other app.
+
+The Windows build isn't signed with a Microsoft certificate yet, so Windows may ask you to confirm the first time.
+<!-- /signed-mac -->
+<!-- unsigned-mac -->
 These builds aren't signed with an Apple or Microsoft developer certificate yet, so your computer will ask you to confirm the first time.
 
 **macOS**
@@ -18,6 +24,7 @@ These builds aren't signed with an Apple or Microsoft developer certificate yet,
 3. Open **System Settings → Privacy & Security**, scroll down to **Security** and click **Open Anyway** next to Glassine, then confirm with your password.
 
 You only need to do this once per version. (Or in Terminal: `xattr -dr com.apple.quarantine /Applications/Glassine.app`)
+<!-- /unsigned-mac -->
 
 **Windows**: if SmartScreen says "Windows protected your PC", click **More info → Run anyway**.
 
