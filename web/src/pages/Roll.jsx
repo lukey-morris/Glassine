@@ -287,7 +287,7 @@ const DETAIL_FIELDS = (stocks, cameras) => [
   { k: 'dev_cost', label: 'Dev cost', type: 'number', step: '0.01' },
   { k: 'scanned_on', label: 'Scanned', type: 'date' },
   { k: 'scan_setup', label: 'Scan setup' },
-  { k: 'folder', label: 'Folder (relative to /photos)', wide: true },
+  { k: 'folder', label: 'Folder (inside the photos folder)', wide: true },
   { k: 'dev_notes', label: 'Dev notes', type: 'textarea', wide: true },
   { k: 'notes', label: 'Notes', type: 'textarea', wide: true },
 ];

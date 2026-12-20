@@ -19,7 +19,8 @@ export function decorate(roll) {
   if (!roll) return roll;
   const cost = (roll.price_cents ?? 0) + (roll.dev_cost_cents ?? 0);
   const hasCost = roll.price_cents != null || roll.dev_cost_cents != null;
-  const frames = roll.frame_count || roll.exposures || null;
+  // Per-frame cost only once the roll has been shot (frames logged, else its exposure count).
+  const frames = roll.status === 'in_stock' ? null : roll.frame_count || roll.exposures || null;
   return {
     ...roll,
     expiry_state: roll.status === 'in_stock' || roll.status === 'loaded' ? expiryState(roll.expires_on) : null,

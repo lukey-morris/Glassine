@@ -18,7 +18,7 @@ function FolderBrowser({ start, onPick }) {
   return (
     <div className="card stack">
       <div className="row spread">
-        <div className="mono small">/photos/{data.path}</div>
+        <div className="mono small">📁 Photos folder{data.path ? ` / ${data.path.split('/').join(' / ')}` : ''}</div>
         <button className="primary" disabled={!data.images.length} onClick={() => onPick(data.path)}>
           Use this folder ({data.images.length} image{data.images.length === 1 ? '' : 's'})
         </button>
@@ -66,7 +66,7 @@ export default function ScanIngest({ roll, onDone }) {
   if (browsing) {
     return (
       <div className="stack">
-        <p className="muted small" style={{ margin: 0 }}>Pick the folder under /photos that holds this roll's scans (suggested: film/YYYY/{roll.code || 'YYYY-NNN'}_Stock/).</p>
+        <p className="muted small" style={{ margin: 0 }}>Pick the folder inside your photos folder that holds this roll's scans (for example YYYY/{roll.code || 'YYYY-NNN'}_Stock/).</p>
         <FolderBrowser start={folder ? folder.split('/').slice(0, -1).join('/') : ''} onPick={(p) => { setFolder(p); setBrowsing(false); setOverrides({}); }} />
       </div>
     );
@@ -81,7 +81,7 @@ export default function ScanIngest({ roll, onDone }) {
       <div className="card form-grid">
         <label className="wide">Folder
           <div className="row" style={{ marginTop: '.25rem' }}>
-            <span className="mono grow">/photos/{folder}</span>
+            <span className="mono grow">{folder}</span>
             <button onClick={() => setBrowsing(true)}>Change</button>
           </div>
         </label>
