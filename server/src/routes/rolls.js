@@ -5,6 +5,7 @@ export const ROLL_SELECT = `
   SELECT r.*,
     s.manufacturer AS stock_manufacturer, s.name AS stock_name, s.box_iso, s.type AS stock_type, s.process AS stock_process,
     c.name AS camera_name,
+    (SELECT name FROM lens WHERE id = r.lens_id) AS lens_name,
     (SELECT COUNT(*) FROM frame f WHERE f.roll_id = r.id) AS frame_count,
     (SELECT COUNT(*) FROM scan_file sf WHERE sf.roll_id = r.id) AS scan_count
   FROM film_roll r
@@ -13,7 +14,8 @@ export const ROLL_SELECT = `
 
 const ROLL_FIELDS = ['code', 'stock_id', 'format', 'exposures', 'purchased_on', 'supplier', 'price_cents',
   'expires_on', 'storage', 'status', 'camera_id', 'loaded_on', 'shot_iso', 'finished_on', 'lab', 'dev_notes',
-  'dev_cost_cents', 'sent_on', 'returned_on', 'scanned_on', 'scan_setup', 'folder', 'notes'];
+  'dev_cost_cents', 'sent_on', 'returned_on', 'scanned_on', 'scan_setup', 'folder', 'notes',
+  'lens_id', 'location', 'scanned_by'];
 
 export function decorate(roll) {
   if (!roll) return roll;
@@ -171,7 +173,7 @@ export default async function rollRoutes(app, { db }) {
     if (!roll) throw notFound('Roll not found');
     if (!STATUSES.includes(b.to)) throw badRequest('invalid status');
     if (b.to === 'loaded' && !roll.camera_id) throw badRequest('use /load to load a roll into a camera');
-    const fields = pick(b, ['lab', 'dev_notes', 'dev_cost_cents', 'scan_setup', 'folder']);
+    const fields = pick(b, ['lab', 'dev_notes', 'dev_cost_cents', 'scan_setup', 'scanned_by', 'folder']);
     const df = STATUS_DATE_FIELD[b.to];
     if (df) fields[df] = b.date || (df.endsWith('_on') && ['loaded_on', 'finished_on'].includes(df) ? nowLocal() : today());
     if (b.to === 'developed' && roll.status === 'exposed' && !roll.lab && !fields.lab) fields.lab = 'home';

@@ -70,6 +70,10 @@ export function buildTags({ roll, stock, camera, frame, lens }) {
     for (const g of ['EXIF:GPSLatitude', 'EXIF:GPSLatitudeRef', 'EXIF:GPSLongitude', 'EXIF:GPSLongitudeRef']) set(g, '');
   }
 
+  // Free-text place name: the frame's own, else the roll's. Lightroom shows it as IPTC Sublocation.
+  const location = frame?.location || roll.location;
+  set('XMP-iptcCore:Location', location);
+
   set('XMP-dc:Description', frame?.notes);
   set('EXIF:ImageDescription', frame?.notes);
 
@@ -81,6 +85,7 @@ export function buildTags({ roll, stock, camera, frame, lens }) {
     stock?.process && `process:${stock.process}`,
     stock?.type && `type:${typeKeyword[stock.type]}`,
     roll.lab && `lab:${roll.lab}`,
+    roll.scanned_by && `scanned:${roll.scanned_by}`,
   ].filter(Boolean);
   // Repeating a list tag within one command builds the list (first one replaces).
   if (keywords.length) {
@@ -103,6 +108,8 @@ export function buildTags({ roll, stock, camera, frame, lens }) {
   set('XMP-film:Lab', roll.lab);
   set('XMP-film:DevNotes', roll.dev_notes);
   set('XMP-film:ScanSetup', roll.scan_setup);
+  set('XMP-film:ScannedBy', roll.scanned_by);
+  set('XMP-film:Location', location);
   set('XMP-film:Expired', roll.expires_on ? (exp ? `yes (${exp.years_past}y at load)` : 'no') : null);
 
   return t;
