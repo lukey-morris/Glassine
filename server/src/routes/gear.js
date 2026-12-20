@@ -1,0 +1,79 @@
+import { pick, insertRow, updateRow, notFound, badRequest, HttpError } from '../util.js';
+
+// Things that would silently lose their link if this row went away.
+const IN_USE = {
+  cameras: [['SELECT COUNT(*) FROM film_roll WHERE camera_id = ?', 'roll']],
+  lenses: [['SELECT COUNT(*) FROM frame WHERE lens_id = ?', 'frame']],
+  stocks: [['SELECT COUNT(*) FROM film_roll WHERE stock_id = ?', 'roll']],
+};
+
+const RESOURCES = {
+  stocks: {
+    table: 'film_stock',
+    fields: ['manufacturer', 'name', 'box_iso', 'type', 'process', 'notes'],
+    required: ['manufacturer', 'name', 'box_iso', 'type', 'process'],
+    order: 'manufacturer COLLATE NOCASE, name COLLATE NOCASE',
+  },
+  cameras: {
+    table: 'camera',
+    fields: ['name', 'make', 'model', 'format', 'default_lens_id', 'notes'],
+    required: ['name', 'format'],
+    order: 'name COLLATE NOCASE',
+  },
+  lenses: {
+    table: 'lens',
+    fields: ['name', 'mount', 'focal_mm', 'max_aperture'],
+    required: ['name'],
+    order: 'name COLLATE NOCASE',
+  },
+};
+
+function sqliteError(e) {
+  if (e.code === 'SQLITE_CONSTRAINT_FOREIGNKEY') return new HttpError(409, 'Still in use by other records');
+  if (e.code === 'SQLITE_CONSTRAINT_CHECK') return new HttpError(400, 'Invalid value: ' + e.message);
+  if (e.code === 'SQLITE_CONSTRAINT_NOTNULL') return new HttpError(400, 'Missing field: ' + e.message);
+  return e;
+}
+
+export default async function gearRoutes(app, { db }) {
+  for (const [name, r] of Object.entries(RESOURCES)) {
+    app.get(`/api/${name}`, async () => db.prepare(`SELECT * FROM ${r.table} ORDER BY ${r.order}`).all());
+
+    app.get(`/api/${name}/:id`, async (req) => {
+      const row = db.prepare(`SELECT * FROM ${r.table} WHERE id = ?`).get(req.params.id);
+      if (!row) throw notFound();
+      return row;
+    });
+
+    app.post(`/api/${name}`, async (req, reply) => {
+      const fields = pick(req.body, r.fields);
+      for (const k of r.required) if (fields[k] == null) throw badRequest(`${k} is required`);
+      try {
+        const id = insertRow(db, r.table, fields);
+        reply.code(201);
+        return db.prepare(`SELECT * FROM ${r.table} WHERE id = ?`).get(id);
+      } catch (e) { throw sqliteError(e); }
+    });
+
+    app.patch(`/api/${name}/:id`, async (req) => {
+      const fields = pick(req.body, r.fields);
+      try {
+        if (!db.prepare(`SELECT 1 FROM ${r.table} WHERE id = ?`).get(req.params.id)) throw notFound();
+        updateRow(db, r.table, req.params.id, fields);
+      } catch (e) { throw sqliteError(e); }
+      return db.prepare(`SELECT * FROM ${r.table} WHERE id = ?`).get(req.params.id);
+    });
+
+    app.delete(`/api/${name}/:id`, async (req, reply) => {
+      for (const [sql, what] of IN_USE[name] || []) {
+        const n = db.prepare(sql).pluck().get(req.params.id);
+        if (n) throw new HttpError(409, `Can't delete: ${n} ${what}${n === 1 ? '' : 's'} still use${n === 1 ? 's' : ''} it`);
+      }
+      try {
+        const n = db.prepare(`DELETE FROM ${r.table} WHERE id = ?`).run(req.params.id).changes;
+        if (!n) throw notFound();
+      } catch (e) { throw sqliteError(e); }
+      reply.code(204);
+    });
+  }
+}
