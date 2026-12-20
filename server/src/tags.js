@@ -40,8 +40,10 @@ export function buildTags({ roll, stock, camera, frame, lens }) {
 
   for (const tag of CLEAR_TAGS) set(tag, '');
 
-  set('EXIF:Make', camera?.make || camera?.name);
-  set('EXIF:Model', camera?.model || camera?.name);
+  // Without an explicit Make/Model, split the display name: "Leica M4" → Leica / M4.
+  const parts = (camera?.name || '').trim().split(/\s+/).filter(Boolean);
+  set('EXIF:Make', camera?.make || parts[0]);
+  set('EXIF:Model', camera?.model || (parts.length > 1 ? parts.slice(1).join(' ') : parts[0]));
 
   set('EXIF:LensModel', lens?.name);
   set('XMP-aux:Lens', lens?.name);

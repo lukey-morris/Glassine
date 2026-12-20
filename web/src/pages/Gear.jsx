@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { get, post, patch, del } from '../api.js';
 import { useLoad, Loading, Modal, Fields, ErrorBox, clean } from '../ui.jsx';
-import { FORMATS, FORMAT_LABEL, TYPE_LABEL, PROCESSES } from '../format.js';
+import { FORMATS, FORMAT_LABEL, TYPE_LABEL, PROCESSES, splitCameraName } from '../format.js';
 
 const TABS = { cameras: 'Cameras', lenses: 'Lenses', stocks: 'Film stocks' };
 
@@ -17,16 +17,20 @@ export default function Gear({ tab = 'cameras' }) {
       </div>
       {tab === 'cameras' && <Resource key="cameras" name="cameras" single="camera" numeric={['default_lens_id']}
         fields={[
-          { k: 'name', label: 'Name (display)', required: true },
+          { k: 'name', label: 'Name', required: true, placeholder: 'e.g. Leica M4' },
           { k: 'format', label: 'Format', required: true, options: FORMATS.map((f) => [f, FORMAT_LABEL[f]]) },
-          { k: 'make', label: 'EXIF Make' },
-          { k: 'model', label: 'EXIF Model' },
+          { k: 'make', label: 'Make', placeholder: 'e.g. Leica', hint: 'Written to the scans as the camera make' },
+          { k: 'model', label: 'Model', placeholder: 'e.g. M4', hint: 'Written to the scans as the camera model' },
           { k: 'default_lens_id', label: 'Default lens', options: (lenses.data || []).map((l) => [l.id, l.name]) },
           { k: 'notes', label: 'Notes', type: 'textarea', wide: true },
         ]}
-        columns={[['name', 'Name'], ['make', 'Make'], ['model', 'Model'], ['format', 'Format', (v) => FORMAT_LABEL[v]],
+        columns={[['name', 'Name'],
+          ['make', 'Make', (v, r) => v || <span className="muted" title="From the name">{splitCameraName(r.name).make}</span>],
+          ['model', 'Model', (v, r) => v || <span className="muted" title="From the name">{splitCameraName(r.name).model}</span>],
+          ['format', 'Format', (v) => FORMAT_LABEL[v]],
           ['default_lens_id', 'Default lens', (v) => lenses.data?.find((l) => l.id === v)?.name]]}
-        hint="Make and Model are written to the scans' EXIF, so use what Lightroom should show (e.g. Make “Nikon”, Model “FM2”)." />}
+        transform={autoMakeModel}
+        hint="Make and Model are written into your scans, so Lightroom shows e.g. Make “Leica”, Model “M4”. They fill in from the name; change them if needed." />}
       {tab === 'lenses' && <Resource key="lenses" name="lenses" single="lens" numeric={['focal_mm', 'max_aperture']} onChange={lenses.reload}
         fields={[
           { k: 'name', label: 'Name (EXIF LensModel)', required: true, wide: true },
@@ -49,10 +53,23 @@ export default function Gear({ tab = 'cameras' }) {
   );
 }
 
-function Resource({ name, single, fields, columns, numeric, hint, onChange }) {
+// Keep Make/Model following the name until the user types their own.
+function autoMakeModel(prev, next) {
+  if (next.name === prev.name) return next;
+  const before = splitCameraName(prev.name || ''), after = splitCameraName(next.name || '');
+  const out = { ...next };
+  if (!prev.make || prev.make === before.make) out.make = after.make;
+  if (!prev.model || prev.model === before.model) out.model = after.model;
+  return out;
+}
+
+function Resource({ name, single, fields, columns, numeric, hint, onChange, transform }) {
   const state = useLoad(() => get(`/api/${name}`), [name]);
   const [editing, setEditing] = useState(null);
+  const [deleting, setDeleting] = useState(null);
   const [error, setError] = useState(null);
+  const open = (r) => { setError(null); setEditing(transform ? transform({ ...r, name: '' }, r) : r); };
+  const setForm = (next) => setEditing((prev) => (transform ? transform(prev, next) : next));
   const save = async (e) => {
     e.preventDefault();
     setError(null);
@@ -63,25 +80,31 @@ function Resource({ name, single, fields, columns, numeric, hint, onChange }) {
       setEditing(null); state.reload(); onChange?.();
     } catch (err) { setError(err); }
   };
-  const remove = async () => {
-    try { await del(`/api/${name}/${editing.id}`); setEditing(null); state.reload(); onChange?.(); }
+  const remove = async (row) => {
+    setError(null);
+    try { await del(`/api/${name}/${row.id}`); setEditing(null); setDeleting(null); state.reload(); onChange?.(); }
     catch (err) { setError(err); }
   };
+  const label = (r) => r.name ? (r.manufacturer ? `${r.manufacturer} ${r.name}` : r.name) : single;
   return (
     <div className="stack">
       <div className="row spread">
         {hint ? <p className="muted small" style={{ margin: 0, maxWidth: 600 }}>{hint}</p> : <span />}
-        <button className="primary" onClick={() => { setError(null); setEditing({}); }}>+ Add {single}</button>
+        <button className="primary" onClick={() => open({})}>+ Add {single}</button>
       </div>
       <Loading state={state}>
         {(rows) => rows.length === 0 ? <p className="muted">None yet.</p> : (
           <div className="card table-wrap">
             <table>
-              <thead><tr>{columns.map(([k, l]) => <th key={k}>{l}</th>)}</tr></thead>
+              <thead><tr>{columns.map(([k, l]) => <th key={k}>{l}</th>)}<th /></tr></thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.id} className="click" onClick={() => { setError(null); setEditing(r); }}>
-                    {columns.map(([k, , fmt]) => <td key={k}>{fmt ? fmt(r[k]) : r[k]}</td>)}
+                  <tr key={r.id} className="click" onClick={() => open(r)}>
+                    {columns.map(([k, , fmt]) => <td key={k}>{fmt ? fmt(r[k], r) : r[k]}</td>)}
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
+                      <button className="ghost small" onClick={() => open(r)}>Edit</button>{' '}
+                      <button className="ghost small danger" onClick={() => { setError(null); setDeleting(r); }}>Delete</button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -92,13 +115,25 @@ function Resource({ name, single, fields, columns, numeric, hint, onChange }) {
       {editing && (
         <Modal title={editing.id ? `Edit ${single}` : `Add ${single}`} onClose={() => setEditing(null)}>
           <form onSubmit={save} className="stack">
-            <Fields fields={fields} value={editing} onChange={setEditing} />
+            <Fields fields={fields} value={editing} onChange={setForm} />
             <ErrorBox error={error} />
             <div className="row">
-              {editing.id && <button type="button" className="danger" onClick={remove}>Delete</button>}
+              {editing.id && <button type="button" className="danger" onClick={() => setDeleting(editing)}>Delete</button>}
               <button type="submit" className="primary grow">Save</button>
             </div>
           </form>
+        </Modal>
+      )}
+      {deleting && (
+        <Modal title={`Delete ${label(deleting)}?`} onClose={() => setDeleting(null)}>
+          <div className="stack">
+            <p style={{ margin: 0 }}>This removes it from Glassine. If any rolls or frames still use it, Glassine will refuse and tell you.</p>
+            <ErrorBox error={error} />
+            <div className="row">
+              <button onClick={() => setDeleting(null)}>Cancel</button>
+              <button className="danger grow" onClick={() => remove(deleting)}>Delete</button>
+            </div>
+          </div>
         </Modal>
       )}
     </div>
