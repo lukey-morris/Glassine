@@ -73,7 +73,7 @@ A Lightroom-style view of your photos folder: the folder tree on the left (with 
 ![Library](docs/screenshots/library.png)
 
 ### Light and dark mode
-Follows your computer's setting by default. Choose Light or Dark in **Settings → Appearance**, or switch with the ☀︎/☾ button in the top bar.
+Follows your computer's setting by default. Choose Light or Dark in **Settings → Appearance**, or switch with the ☀︎/☾ button in the top bar. The accent colour can be Yellow, Green, Red or Purple.
 
 ### Import from a lab
 Got your scans back by email? Download them, then **Import…** (or drag the folder or `.zip` onto the Library). Glassine copies the images into your photos folder as `YYYY/CODE_Stock/`, files them under the roll you logged (or a new one, for rolls you never logged) and marks it scanned. If the download has `JPEG/` and `TIFF/` subfolders, you choose which to import. The download itself is left as it is, and existing files are never overwritten.
