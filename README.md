@@ -1,105 +1,182 @@
-# Glassine
+<h1 align="center">Glassine</h1>
 
-A desktop app for film photography (macOS first; Windows and Linux builds too). One record per physical roll, from purchase to archive:
+<p align="center">
+  <strong>Film inventory, shot log and scan catalogue for your desktop.</strong><br>
+  Track every roll from the shop to the archive, then write the real camera, lens and exposure data into your scans.
+</p>
 
-1. **Inventory**: every roll you own, with expiry badges and costs.
-2. **Shot logging**: a quick per-frame log (lens, aperture, shutter, note, time).
-3. **Scan catalogue + metadata write-back**: match the scans in each roll's folder to frames, then write the real camera, lens, exposure and film data into the files with ExifTool, overwriting the digitising camera's EXIF (the original is kept in the database first).
+<p align="center">
+  macOS · Windows · Linux &nbsp;|&nbsp; runs locally, no account, no cloud
+</p>
 
-Everything runs locally. Your library is a SQLite file; your scans stay where they are.
+![Contact sheet of a scanned roll, with the logged settings and note under each frame](docs/screenshots/contact-sheet.png)
+
+---
+
+## Why
+
+If you scan film with a digital camera, every scan says it was taken with that camera: wrong make and model, wrong lens, wrong shutter speed, wrong date. Lightroom, digiKam and Apple Photos then show the scanner, not the photo.
+
+Glassine fixes that. It also keeps track of the rolls themselves, which are usually spread across a spreadsheet, a notes app and a shoebox.
+
+**One record per physical roll.** A roll is created when you buy it and moves through its life. Nothing is typed twice.
 
 ```
-in_stock → loaded → exposed → at_lab → developed → scanned
-                              (at_lab is skipped for home development)
+In stock → Loaded → Exposed → At lab → Developed → Scanned
+                              (skipped for home development)
 ```
+
+## Features
+
+### What's loaded
+One card per camera: the roll inside it, the shot ISO (with push/pull noted), how long it's been loaded and how many frames are logged. Load, log and finish rolls from here.
+
+![Cameras view](docs/screenshots/cameras.png)
+
+### Inventory
+- **Batch purchases**: add 10 rolls of Portra 400 in one go, with price, supplier, storage and expiry.
+- **Stock on hand** grouped by film and format, plus every in-stock roll sorted by expiry.
+- **Expiry badges**: red when expired, amber within six months.
+- **Costs**: stock plus development, per roll and per frame.
+- About 30 common film stocks are included (Portra, Ektar, Gold, Tri-X, HP5, Delta, Velvia, CineStill, Foma and more). You can add your own.
+
+![Inventory](docs/screenshots/inventory.png)
+
+### Expired film helper
+When you load an expired roll, Glassine works out how many years past expiry it is and suggests a shot ISO using the usual rule of thumb (about one stop over per decade). The suggestion is pre-filled and you can change it.
+
+![Loading an expired roll of Velvia 50 suggests ISO 16](docs/screenshots/load-expired.png)
+
+### Shot logger
+Built for speed: big buttons for lens, aperture (full or half stops) and shutter speed, a note, then **Save → next**. The next frame keeps the same lens, aperture and shutter, so most frames take one or two taps. The time is recorded automatically, and everything can be edited later.
+
+Logging is optional. A roll you shot without notes can still be scanned and tagged with the roll's details.
+
+<p align="center"><img src="docs/screenshots/logger.png" alt="Shot logger" width="720"></p>
+
+### Scan ingest
+Point a roll at its folder. Glassine lists the images in natural order (`DSCF2.jpg` before `DSCF10.jpg`) and matches file *n* to frame *n*.
+
+- An **offset** handles blank leader frames or a missed first frame.
+- **Per-file overrides** handle doubles and skips.
+- Thumbnails let you check the mapping before you save.
+- If you didn't log the roll, frames are created from the files.
+
+![Matching scans to frames](docs/screenshots/scan-ingest.png)
+
+### Metadata write-back
+**Preview** shows, file by file, exactly which tags will be set and which will be cleared. **Write** updates the whole roll in one batch and reports each file's result.
+
+![Metadata preview](docs/screenshots/metadata.png)
+
+What gets written:
+
+| From | Tags |
+|---|---|
+| Camera | `Make`, `Model` |
+| Lens | `LensModel`, `XMP-aux:Lens`, `FocalLength` |
+| Frame | `FNumber`, `ApertureValue`, `ExposureTime`, `ExposureCompensation` |
+| Roll | `ISO` (the ISO you shot at) |
+| Time | `DateTimeOriginal`, `CreateDate`, `XMP:DateCreated` |
+| Location | GPS latitude/longitude (when the frame has one) |
+| Note | `XMP-dc:Description`, `ImageDescription` |
+| Keywords | `film:Kodak Portra 400`, `roll:2026-002`, `camera:Olympus XA`, `process:C-41`, `type:colour`, `lab:…` |
+| Film fields | Custom `XMP-film` namespace: stock, box ISO, shot ISO, process, format, roll code, frame number, lab, dev notes, scan setup, expired |
+
+The scanning camera's leftovers are **removed** so they can't mislead: maker notes, lens make, serial numbers, 35mm-equivalent focal length, flash, exposure program, metering mode and similar. If a value is unknown (a Bulb exposure, say), the old value is cleared rather than left behind.
+
+**Your original EXIF is never lost.** Before the first write to any file, Glassine saves the file's full original metadata in its database. You can view it at any time from the scan's detail view.
+
+![Scan detail with frame data and the saved original EXIF](docs/screenshots/scan-detail.png)
+
+### Browse and search
+- Filter rolls by status, film, camera, year and type.
+- Full history of every status change.
+- Search across roll notes, frame notes, dev notes, labs and film names.
+
+![Rolls list](docs/screenshots/rolls.png)
+
+![Search finds frames by their notes](docs/screenshots/search.png)
 
 ## Install
 
-Download the latest build from the **Actions** tab (CI run → Artifacts):
+Download the latest build for your system from the [Actions tab](https://github.com/morris-industries/glassine/actions) (open the newest CI run and scroll to **Artifacts**):
 
-| Platform | File |
+| Platform | Download |
 |---|---|
 | macOS (Apple silicon) | `Glassine-macOS` → `.dmg` |
 | Windows | `Glassine-Windows` → setup `.exe` |
 | Linux | `Glassine-Linux` → `.AppImage` or `.deb` |
 
-The builds are **not code-signed yet**:
+ExifTool comes bundled, so there's nothing else to install. **Settings → About** shows the ExifTool version in use.
 
+The builds aren't code-signed yet:
 - **macOS**: the first time, right-click Glassine in Applications → **Open** → **Open**. If macOS says the app is damaged, run `xattr -cr /Applications/Glassine.app` once.
-- **Windows**: SmartScreen may warn; choose **More info → Run anyway**.
+- **Windows**: if SmartScreen warns, choose **More info → Run anyway**.
 
-ExifTool is bundled (Perl version on macOS/Linux, which uses the system Perl; standalone `.exe` on Windows). **Settings → About** shows the ExifTool version it found.
+## Getting started
 
-## First run: choose your photos folder
+1. **Choose your photos folder.** On first launch Glassine asks for the folder that holds your scans, with one subfolder per roll:
+   ```
+   Film/
+     2026/
+       2026-014_Portra400/
+         DSCF4101.JPG …
+       2026-015_HP5/
+   ```
+   Scans are stored relative to this folder, so you can move the library or the drive and just point Glassine at the new location in **Settings**.
+2. **Add your gear** under **Gear**: cameras, lenses and any film stocks that are missing. A camera's *EXIF Make/Model* is what Lightroom will show, e.g. Make `Nikon`, Model `FM2`.
+3. **Add a purchase** under **Inventory**.
+4. **Load a roll** from **Cameras**. It gets a roll code (`2026-001`, `2026-002`, …) and your shot ISO.
+5. **Log frames** as you shoot, then **Finish roll**.
+6. Move the roll along as it goes to the lab and comes back, using the buttons on the roll page.
+7. **Scans tab**: pick the roll's folder, check the matching and save.
+8. **Metadata tab**: preview, then write. Import into Lightroom or digiKam and the film camera, lens and keywords are there.
 
-On first launch Glassine asks for your **photos folder**: the folder that holds one subfolder per roll, e.g.
+### What Glassine touches
+Glassine never creates, moves, renames or deletes your folders or images. The only change it makes to your files is the metadata write, and only when you click **Write**. It writes to the original files, after saving their original EXIF in the database.
 
-```
-Film/
-  2026/
-    2026-014_Portra400/
-      DSCF4101.JPG …
-    2026-015_HP5/
-```
+### Your data
+Everything is in one SQLite file, `glassine.db`, in the app's data folder (the path is shown in **Settings**):
 
-Scan paths are stored relative to this folder, so you can move the library (or plug the drive into another machine) and just point Glassine at the new location in **Settings**. Glassine never creates, renames or deletes folders or files; the only thing it changes is metadata inside scan files when you click **Write**.
+| OS | Location |
+|---|---|
+| macOS | `~/Library/Application Support/Glassine/` |
+| Windows | `%APPDATA%\Glassine\` |
+| Linux | `~/.config/Glassine/` |
 
-The library database lives in the app's data folder (shown in Settings): `~/Library/Application Support/Glassine/glassine.db` on macOS, `%APPDATA%\Glassine` on Windows, `~/.config/Glassine` on Linux. Back up `glassine.db*`.
+To back up, copy `glassine.db*` while the app is closed.
 
-## Using it
+## Roadmap
 
-- **Gear**: add cameras (their EXIF Make/Model is what Lightroom will show), lenses and any film stocks missing from the ~30 seeded ones.
-- **Inventory → Add purchase**: one entry creates N rolls with the same expiry, price and storage.
-- **Cameras**: one card per camera. *Load roll* lists in-stock rolls of the camera's format, oldest expiry first, assigns the roll code (`YYYY-NNN`, sequential per year) and pre-fills shot ISO. Expired film gets a prompt with a suggested ISO (about 1 stop per decade past expiry; a rule of thumb only).
-- **Log frame**: tap lens, aperture (½ stops optional), shutter, add a note, *Save → next*. The next frame carries over lens/aperture/shutter.
-- **Roll page**: lifecycle buttons (each step records a dated event), frames table, details form for correcting any field or status, history.
-- **Scans tab**: browse to the roll's folder, check the mapping (file *n* → frame *n* + offset; per-file override; blank = skip), save. Rolls with no logged frames get frames created from the files.
-- **Metadata tab**: *Preview tags* shows exactly what will be set and cleared per file; *Write* runs the batch and reports per-file success or failure.
-- **Contact sheet**, **Rolls** filters (status, film, camera, year, type) and **Search** across roll, frame and dev notes.
+- **iPhone logger**: a small app for logging frames in the field, with GPS, that syncs to the desktop app. The frame API (`POST /api/rolls/:id/frames` with an idempotent client id) is already in place for it.
+- Signed and notarised builds; an Intel Mac build.
+- Barcode scanning of film boxes for faster purchases.
 
-An iPhone logger that syncs to the desktop app is planned. The frame API (`POST /api/rolls/:id/frames` with a client-generated `client_id`, idempotent) is the sync contract for it.
+## Development
 
-## Metadata write-back
-
-ExifTool runs as one long-lived `-stay_open` process; each file is one `-@` argfile command (no shell, no process per tag). Before the first write to a file, `exiftool -j -G` output is stored in `scan_file.original_exif` and never overwritten.
-
-Written: `Make`/`Model`, `LensModel` + `XMP-aux:Lens`, `FocalLength`, `FNumber`/`ApertureValue`, `ExposureTime`, `ExposureCompensation`, `ISO` (shot ISO), `DateTimeOriginal`/`CreateDate`/`XMP:DateCreated` (frame time, else roll load time), GPS, `XMP-dc:Description`/`ImageDescription` (frame note), keywords in `XMP-dc:Subject` + `IPTC:Keywords` (`film:`, `roll:`, `camera:`, `process:`, `type:`, `lab:`), and the custom `XMP-film` namespace (`server/exiftool.config`, namespace `https://glassine.local/ns/1.0/`).
-
-Every write also clears values that would otherwise describe the scanning camera: maker notes, `LensMake`, `LensSerialNumber`, `SerialNumber`, `FocalLengthIn35mmFormat`, `Flash`, `ExposureProgram`, `MeteringMode`, `LensInfo`, `ShutterSpeedValue`, `BrightnessValue`, `MaxApertureValue`, `SensitivityType`, `RecommendedExposureIndex`. Fields with no data (for example shutter `B`, or no GPS) are cleared rather than left with the scanning camera's value. If a frame has no lens, the camera's default lens is used.
-
-## How it's built
-
-```
-desktop/   Electron shell: starts the API on 127.0.0.1:47311, opens the window,
-           native folder picker, finds ExifTool. The only platform-specific code.
-server/    Fastify API, SQLite (built-in node:sqlite) migrations + seed, ExifTool wrapper
-web/       React + Vite UI
-scripts/   fetch-exiftool.js (bundles ExifTool per platform at build time)
-```
-
-Using the built-in `node:sqlite` means there are no native modules to rebuild per platform (sharp ships prebuilt binaries for all three).
-
-### Development
-
-Needs Node 22.13+ and `exiftool` on the PATH (`brew install exiftool`).
+Needs Node 22.13+ and `exiftool` on your PATH (`brew install exiftool`, `apt install libimage-exiftool-perl`).
 
 ```sh
 npm install
-npm start                 # build the UI and open the Electron app
-npm test                  # API tests incl. real ExifTool writes
+npm start                  # build the UI and open the app
+npm test                   # API tests, including real ExifTool writes
 
-# or run the pieces separately
-PHOTOS_DIR=~/Pictures/Film npm run dev:server   # API on :47311
-npm run dev:web                                  # Vite on :5173, proxies /api
+# run the pieces separately
+PHOTOS_DIR=~/Pictures/Film npm run dev:server    # API on 127.0.0.1:47311
+npm run dev:web                                   # UI on :5173 with hot reload
 
-npm run dist:mac          # or dist:win / dist:linux → release/
+npm run dist:mac           # or dist:win / dist:linux → release/
 ```
 
-Schema changes go in `server/src/migrations.js` as a new numbered migration.
+```
+desktop/   Electron shell: starts the API on 127.0.0.1, opens the window, native
+           folder picker, finds ExifTool. The only platform-specific code.
+server/    Fastify API, SQLite (built-in node:sqlite), migrations + film stock seed,
+           ExifTool wrapper (one long-lived -stay_open process, argfile per file)
+web/       React + Vite UI
+scripts/   fetch-exiftool.js: bundles ExifTool for each platform at build time
+docs/      Screenshots
+```
 
-## Decisions on the open questions (easy to change)
-
-- **Folders**: read only; Glassine never creates or renames them.
-- **Originals vs copies**: writes to originals, with the original EXIF backed up in the database.
-- **Formats**: 35mm, 120, sheet and half frame.
-- **Barcode scanning**: not in v1.
+Because it uses Node's built-in SQLite, there are no native modules to rebuild per platform. (`sharp`, used for thumbnails, ships prebuilt binaries for all three.) Schema changes go in `server/src/migrations.js` as a new numbered migration. CI runs the tests and builds all three platforms on every push.
