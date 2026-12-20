@@ -1,0 +1,123 @@
+import { shutterSeconds, expiredSuggestion } from './film.js';
+
+// Fuji (or any digitising camera) leftovers that would mislead once the file
+// describes the film shot. Cleared on every write.
+export const CLEAR_TAGS = [
+  'MakerNotes:all',
+  'EXIF:LensMake',
+  'EXIF:LensSerialNumber',
+  'EXIF:SerialNumber',
+  'EXIF:FocalLengthIn35mmFormat',
+  'EXIF:Flash',
+  'EXIF:ExposureProgram',
+  'EXIF:MeteringMode',
+  // Extra APEX/lens fields the X-A3 writes that would contradict the film data.
+  'EXIF:LensInfo',
+  'EXIF:ShutterSpeedValue',
+  'EXIF:BrightnessValue',
+  'EXIF:MaxApertureValue',
+  'EXIF:SensitivityType',
+  'EXIF:RecommendedExposureIndex',
+  'EXIF:BodySerialNumber',
+];
+
+const exifDate = (s) => {
+  if (!s) return null;
+  const m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/);
+  if (!m) return null;
+  return `${m[1]}:${m[2]}:${m[3]} ${m[4] || '12'}:${m[5] || '00'}:${m[6] || '00'}`;
+};
+
+const typeKeyword = { bw: 'bw', colour_neg: 'colour', slide: 'colour' };
+
+/**
+ * Build the ordered tag assignments for one scan file. Returns
+ * [{ tag, value }] where value === '' means "clear this tag".
+ * `ctx` = { roll, stock, camera, frame, lens }.
+ */
+export function buildTags({ roll, stock, camera, frame, lens }) {
+  const t = [];
+  const set = (tag, value) => t.push({ tag, value: value == null ? '' : String(value) });
+
+  for (const tag of CLEAR_TAGS) set(tag, '');
+
+  set('EXIF:Make', camera?.make || camera?.name);
+  set('EXIF:Model', camera?.model || camera?.name);
+
+  set('EXIF:LensModel', lens?.name);
+  set('XMP-aux:Lens', lens?.name);
+  set('EXIF:FocalLength', lens?.focal_mm);
+
+  set('EXIF:FNumber', frame?.aperture);
+  set('EXIF:ApertureValue', frame?.aperture);
+
+  const secs = shutterSeconds(frame?.shutter);
+  set('EXIF:ExposureTime', secs == null ? null : frame.shutter.trim().replace(/[″"s]$/i, ''));
+  set('EXIF:ExposureCompensation', frame?.exposure_comp);
+
+  set('EXIF:ISO', roll.shot_iso ?? stock?.box_iso);
+
+  const date = exifDate(frame?.taken_at) || exifDate(roll.loaded_on);
+  set('EXIF:DateTimeOriginal', date);
+  set('EXIF:CreateDate', date);
+  set('XMP:DateCreated', date);
+
+  if (frame?.lat != null && frame?.lng != null) {
+    set('EXIF:GPSLatitude', Math.abs(frame.lat));
+    set('EXIF:GPSLatitudeRef', frame.lat >= 0 ? 'N' : 'S');
+    set('EXIF:GPSLongitude', Math.abs(frame.lng));
+    set('EXIF:GPSLongitudeRef', frame.lng >= 0 ? 'E' : 'W');
+  } else {
+    for (const g of ['EXIF:GPSLatitude', 'EXIF:GPSLatitudeRef', 'EXIF:GPSLongitude', 'EXIF:GPSLongitudeRef']) set(g, '');
+  }
+
+  set('XMP-dc:Description', frame?.notes);
+  set('EXIF:ImageDescription', frame?.notes);
+
+  const stockName = stock ? `${stock.manufacturer} ${stock.name}` : null;
+  const keywords = [
+    stockName && `film:${stockName}`,
+    roll.code && `roll:${roll.code}`,
+    camera?.name && `camera:${camera.name}`,
+    stock?.process && `process:${stock.process}`,
+    stock?.type && `type:${typeKeyword[stock.type]}`,
+    roll.lab && `lab:${roll.lab}`,
+  ].filter(Boolean);
+  // Repeating a list tag within one command builds the list (first one replaces).
+  if (keywords.length) {
+    for (const k of keywords) set('XMP-dc:Subject', k);
+    for (const k of keywords) set('IPTC:Keywords', k);
+  } else {
+    set('XMP-dc:Subject', '');
+    set('IPTC:Keywords', '');
+  }
+
+  const exp = expiredSuggestion(roll.expires_on, stock?.box_iso || 100,
+    roll.loaded_on ? new Date(roll.loaded_on) : new Date());
+  set('XMP-film:Stock', stockName);
+  set('XMP-film:BoxISO', stock?.box_iso);
+  set('XMP-film:ShotISO', roll.shot_iso ?? stock?.box_iso);
+  set('XMP-film:Process', stock?.process);
+  set('XMP-film:Format', roll.format);
+  set('XMP-film:RollCode', roll.code);
+  set('XMP-film:FrameNumber', frame?.number);
+  set('XMP-film:Lab', roll.lab);
+  set('XMP-film:DevNotes', roll.dev_notes);
+  set('XMP-film:ScanSetup', roll.scan_setup);
+  set('XMP-film:Expired', roll.expires_on ? (exp ? `yes (${exp.years_past}y at load)` : 'no') : null);
+
+  return t;
+}
+
+// ExifTool's -E option decodes HTML entities on write, which lets values
+// carry newlines through the line-based argfile safely.
+const escapeValue = (v) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/\r?\n/g, '&#xa;').replace(/\r/g, '&#xa;');
+
+/** Turn tag assignments into ExifTool args for one file write. */
+export function writeArgs(tags, absPath) {
+  const args = ['-E', '-overwrite_original', '-charset', 'filename=utf8', '-codedcharacterset=utf8'];
+  for (const { tag, value } of tags) args.push(`-${tag}=${escapeValue(value)}`);
+  args.push(absPath);
+  return args;
+}

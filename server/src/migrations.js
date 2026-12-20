@@ -1,0 +1,97 @@
+// Append-only list. Never edit a migration once released; add a new one.
+export const migrations = [
+  {
+    version: 1,
+    sql: `
+CREATE TABLE film_stock (
+  id INTEGER PRIMARY KEY,
+  manufacturer TEXT NOT NULL,
+  name TEXT NOT NULL,
+  box_iso INTEGER NOT NULL,
+  type TEXT NOT NULL CHECK (type IN ('bw','colour_neg','slide')),
+  process TEXT NOT NULL CHECK (process IN ('C-41','E-6','BW','ECN-2')),
+  notes TEXT
+);
+
+CREATE TABLE lens (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  mount TEXT,
+  focal_mm REAL,
+  max_aperture REAL
+);
+
+CREATE TABLE camera (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  make TEXT, model TEXT,
+  format TEXT NOT NULL CHECK (format IN ('35mm','120','sheet','half_frame')),
+  default_lens_id INTEGER REFERENCES lens(id) ON DELETE SET NULL,
+  notes TEXT
+);
+
+CREATE TABLE film_roll (
+  id INTEGER PRIMARY KEY,
+  code TEXT UNIQUE,
+  stock_id INTEGER NOT NULL REFERENCES film_stock(id),
+  format TEXT NOT NULL,
+  exposures INTEGER,
+  purchased_on DATE, supplier TEXT, price_cents INTEGER,
+  expires_on DATE,
+  storage TEXT,
+  status TEXT NOT NULL DEFAULT 'in_stock'
+    CHECK (status IN ('in_stock','loaded','exposed','at_lab','developed','scanned')),
+  camera_id INTEGER REFERENCES camera(id) ON DELETE SET NULL,
+  loaded_on DATETIME,
+  shot_iso INTEGER,
+  finished_on DATETIME,
+  lab TEXT,
+  dev_notes TEXT,
+  dev_cost_cents INTEGER,
+  sent_on DATE, returned_on DATE,
+  scanned_on DATE,
+  scan_setup TEXT,
+  folder TEXT,
+  notes TEXT
+);
+CREATE INDEX film_roll_status ON film_roll(status);
+CREATE INDEX film_roll_camera ON film_roll(camera_id);
+
+CREATE TABLE roll_event (
+  id INTEGER PRIMARY KEY,
+  roll_id INTEGER NOT NULL REFERENCES film_roll(id) ON DELETE CASCADE,
+  from_status TEXT, to_status TEXT NOT NULL,
+  at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  note TEXT
+);
+CREATE INDEX roll_event_roll ON roll_event(roll_id);
+
+CREATE TABLE frame (
+  id INTEGER PRIMARY KEY,
+  roll_id INTEGER NOT NULL REFERENCES film_roll(id) ON DELETE CASCADE,
+  number INTEGER NOT NULL,
+  lens_id INTEGER REFERENCES lens(id) ON DELETE SET NULL,
+  aperture REAL,
+  shutter TEXT,
+  exposure_comp REAL,
+  taken_at DATETIME,
+  lat REAL, lng REAL,
+  notes TEXT,
+  client_id TEXT UNIQUE,              -- client-generated id for idempotent offline sync
+  UNIQUE (roll_id, number)
+);
+
+CREATE TABLE scan_file (
+  id INTEGER PRIMARY KEY,
+  frame_id INTEGER REFERENCES frame(id) ON DELETE SET NULL,
+  roll_id INTEGER NOT NULL REFERENCES film_roll(id) ON DELETE CASCADE,
+  path TEXT NOT NULL UNIQUE,
+  kind TEXT NOT NULL DEFAULT 'final'
+    CHECK (kind IN ('raw_scan','inverted','final')),
+  original_exif TEXT,
+  exif_written_at DATETIME
+);
+CREATE INDEX scan_file_roll ON scan_file(roll_id);
+`,
+  },
+];
