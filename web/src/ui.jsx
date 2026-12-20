@@ -51,6 +51,15 @@ export const StatusBadge = ({ status }) => <span className={`badge status-${stat
 /** Simple form driven by field specs: { k, label, type?, options?, wide?, step? } */
 export function Fields({ fields, value, onChange }) {
   const set = (k, v) => onChange({ ...value, [k]: v });
+  // A required select with no "—" option shows its first option, so make that the
+  // actual value too (otherwise saving says the field is missing).
+  const missing = fields.filter((f) => f.options?.length && f.required && (value[f.k] == null || value[f.k] === ''));
+  useEffect(() => {
+    if (!missing.length) return;
+    const next = { ...value };
+    for (const f of missing) next[f.k] = String(Array.isArray(f.options[0]) ? f.options[0][0] : f.options[0]);
+    onChange(next);
+  }, [missing.map((f) => f.k).join(), fields.map((f) => f.options?.length ?? 0).join()]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="form-grid">
       {fields.map((f) => (
