@@ -1,0 +1,12 @@
+{
+  "name": "neg-sleeve",
+  "private": true,
+  "scripts": {
+    "install:all": "npm --prefix server ci && npm --prefix web ci",
+    "dev:server": "DATA_DIR=./data PHOTOS_DIR=./photos npm --prefix server run dev",
+    "dev:web": "npm --prefix web run dev",
+    "build": "npm --prefix web run build",
+    "start": "DATA_DIR=./data PHOTOS_DIR=./photos WEB_DIR=./web/dist npm --prefix server start",
+    "test": "npm --prefix server test"
+  }
+}

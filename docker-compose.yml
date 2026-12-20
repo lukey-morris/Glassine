@@ -1,0 +1,16 @@
+services:
+  neg-sleeve:
+    build: .
+    image: neg-sleeve:latest
+    container_name: neg-sleeve
+    restart: unless-stopped
+    # On TrueNAS Scale the default "apps" user is 568:568. Use whatever uid/gid
+    # owns the photos dataset, because write-back edits the scan files in place.
+    user: "568:568"
+    environment:
+      TZ: Europe/London   # local time used for frame timestamps and roll codes
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data                         # SQLite DB + thumbnail cache (back this up)
+      - /mnt/tank/photos:/photos             # scan library on the NAS (read-write)
