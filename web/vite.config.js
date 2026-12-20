@@ -9,8 +9,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {
-        name: 'Neg Sleeve',
-        short_name: 'Neg Sleeve',
+        name: 'Glassine',
+        short_name: 'Glassine',
         description: 'Film inventory, shot log and scan catalogue',
         theme_color: '#141210',
         background_color: '#141210',

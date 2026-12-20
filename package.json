@@ -1,5 +1,5 @@
 {
-  "name": "neg-sleeve",
+  "name": "glassine",
   "private": true,
   "scripts": {
     "install:all": "npm --prefix server ci && npm --prefix web ci",

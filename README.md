@@ -1,4 +1,4 @@
-# Neg Sleeve
+# Glassine
 
 Self-hosted film photography app. One record per physical roll, from purchase to archive:
 
@@ -16,7 +16,7 @@ in_stock → loaded → exposed → at_lab → developed → scanned
 ## Run it (Docker Compose)
 
 ```sh
-git clone https://github.com/morris-industries/neg-sleeve && cd neg-sleeve
+git clone https://github.com/morris-industries/neg-sleeve glassine && cd glassine
 # edit docker-compose.yml: photos path, user, TZ
 docker compose up -d --build
 ```
@@ -25,7 +25,7 @@ Open `http://<host>:8080`.
 
 | Volume | What |
 |---|---|
-| `/data` | `negsleeve.db` (SQLite, WAL) and `thumbs/` (JPEG preview cache). Back up `negsleeve.db*`. |
+| `/data` | `glassine.db` (SQLite, WAL) and `thumbs/` (JPEG preview cache). Back up `glassine.db*`. |
 | `/photos` | The scan library. Mount it **read-write**: write-back edits files in place. All paths in the DB are relative to `/photos`. |
 
 Environment: `PORT` (8080), `DATA_DIR` (/data), `PHOTOS_DIR` (/photos), `TZ` (local time for frame timestamps and roll codes).

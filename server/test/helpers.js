@@ -8,7 +8,7 @@ import { openDb } from '../src/db.js';
 import { config as baseConfig } from '../src/config.js';
 
 export async function makeApp() {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'negsleeve-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'glassine-'));
   const config = { ...baseConfig, dataDir: path.join(tmp, 'data'), photosDir: path.join(tmp, 'photos'), webDir: path.join(tmp, 'noweb') };
   fs.mkdirSync(config.photosDir, { recursive: true });
   const db = openDb(':memory:');

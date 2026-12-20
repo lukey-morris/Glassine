@@ -1,8 +1,8 @@
 services:
-  neg-sleeve:
+  glassine:
     build: .
-    image: neg-sleeve:latest
-    container_name: neg-sleeve
+    image: glassine:latest
+    container_name: glassine
     restart: unless-stopped
     # On NAS the default "apps" user is 568:568. Use whatever uid/gid
     # owns the photos dataset, because write-back edits the scan files in place.

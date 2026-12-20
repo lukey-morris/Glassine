@@ -320,7 +320,7 @@ function Details({ roll, reload }) {
       </div>
       {confirmDelete && (
         <Modal title="Delete this roll?" onClose={() => setConfirmDelete(false)}>
-          <p>Deletes the roll, its frames, history and scan records from Neg Sleeve. Scan files on disk are not touched.</p>
+          <p>Deletes the roll, its frames, history and scan records from Glassine. Scan files on disk are not touched.</p>
           <button className="danger big" type="button" onClick={async () => { await del(`/api/rolls/${roll.id}`); go('/rolls'); }}>Delete roll</button>
         </Modal>
       )}
