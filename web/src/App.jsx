@@ -7,6 +7,7 @@ import Rolls from './pages/Rolls.jsx';
 import Roll from './pages/Roll.jsx';
 import Logger from './pages/Logger.jsx';
 import Gear from './pages/Gear.jsx';
+import Library from './pages/Library.jsx';
 import Search from './pages/Search.jsx';
 import Settings from './pages/Settings.jsx';
 import { get } from './api.js';
@@ -15,6 +16,7 @@ const NAV = [
   ['/', 'Cameras'],
   ['/inventory', 'Inventory'],
   ['/rolls', 'Rolls'],
+  ['/library', 'Library'],
   ['/search', 'Search'],
   ['/gear', 'Gear'],
   ['/settings', 'Settings'],
@@ -50,6 +52,7 @@ export default function App() {
   else if ((p = match('/rolls/:id', path))) page = <Roll id={p.id} tab={query.tab} />;
   else if ((p = match('/log/:id', path))) page = <Logger id={p.id} />;
   else if (path === '/gear') page = <Gear tab={query.tab} />;
+  else if (path === '/library') page = <Library query={query} />;
   else if (path === '/search') page = <Search q={query.q} />;
   else if (path === '/settings') page = <Settings />;
   else page = <p>Not found. <a href="#/">Home</a></p>;
@@ -71,7 +74,7 @@ export default function App() {
           {!online && !desktop ? 'Offline. ' : ''}{pending > 0 ? `${pending} change${pending > 1 ? 's' : ''} waiting to sync` : 'Showing saved data'}
         </div>
       )}
-      <main>{page}</main>
+      <main className={path === '/library' && !setup ? 'wide' : ''}>{page}</main>
     </>
   );
 }
