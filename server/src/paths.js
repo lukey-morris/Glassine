@@ -26,3 +26,13 @@ export const isImage = (name) => IMAGE_EXT.has(path.extname(name).toLowerCase())
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 export const naturalCompare = (a, b) => collator.compare(a, b);
+
+/** The configured photos root, or a clear error if none has been chosen yet. */
+export function photosRoot(config) {
+  if (!config.photosDir) {
+    const e = new Error('Choose your photos folder in Settings first');
+    e.statusCode = 409;
+    throw e;
+  }
+  return config.photosDir;
+}

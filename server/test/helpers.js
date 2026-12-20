@@ -9,8 +9,9 @@ import { config as baseConfig } from '../src/config.js';
 
 export async function makeApp() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'glassine-'));
-  const config = { ...baseConfig, dataDir: path.join(tmp, 'data'), photosDir: path.join(tmp, 'photos'), webDir: path.join(tmp, 'noweb') };
-  fs.mkdirSync(config.photosDir, { recursive: true });
+  const photos = path.join(tmp, 'photos');
+  const config = { ...baseConfig, dataDir: path.join(tmp, 'data'), photosDir: null, photosDirFromEnv: false, webDir: path.join(tmp, 'noweb') };
+  fs.mkdirSync(photos, { recursive: true });
   const db = openDb(':memory:');
   const app = await buildApp(config, { db, logger: false });
   const call = async (method, url, payload) => {
@@ -19,7 +20,7 @@ export async function makeApp() {
     try { body = res.json(); } catch { body = res.body; }
     return { status: res.statusCode, body };
   };
-  return { app, db, config, tmp, call };
+  return { app, db, config, tmp, photos, call };
 }
 
 /** A JPEG that looks like an X-A3 camera scan. */

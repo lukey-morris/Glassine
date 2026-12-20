@@ -8,6 +8,8 @@ import Roll from './pages/Roll.jsx';
 import Logger from './pages/Logger.jsx';
 import Gear from './pages/Gear.jsx';
 import Search from './pages/Search.jsx';
+import Settings from './pages/Settings.jsx';
+import { get } from './api.js';
 
 const NAV = [
   ['/', 'Cameras'],
@@ -15,7 +17,10 @@ const NAV = [
   ['/rolls', 'Rolls'],
   ['/search', 'Search'],
   ['/gear', 'Gear'],
+  ['/settings', 'Settings'],
 ];
+
+const desktop = !!window.glassine?.desktop;
 
 function useOnline() {
   const [online, setOnline] = useState(navigator.onLine);
@@ -34,14 +39,19 @@ function useOnline() {
 export default function App() {
   const { path, query } = useRoute();
   const { online, pending } = useOnline();
+  const [setup, setSetup] = useState(null); // null = checking, true = needs a photos folder
+  const checkSetup = () => get('/api/settings', { cache: false }).then((s) => setSetup(!s.photos_dir), () => setSetup(false));
+  useEffect(() => { checkSetup(); }, []);
   let page, p;
-  if (path === '/') page = <Cameras />;
+  if (setup) page = <Settings firstRun onSaved={() => { setSetup(false); location.hash = '/'; }} />;
+  else if (path === '/') page = <Cameras />;
   else if (path === '/inventory') page = <Inventory />;
   else if (path === '/rolls') page = <Rolls query={query} />;
   else if ((p = match('/rolls/:id', path))) page = <Roll id={p.id} tab={query.tab} />;
   else if ((p = match('/log/:id', path))) page = <Logger id={p.id} />;
   else if (path === '/gear') page = <Gear tab={query.tab} />;
   else if (path === '/search') page = <Search q={query.q} />;
+  else if (path === '/settings') page = <Settings />;
   else page = <p>Not found. <a href="#/">Home</a></p>;
 
   const section = '/' + (path.split('/')[1] || '');
@@ -56,9 +66,9 @@ export default function App() {
           ))}
         </nav>
       </header>
-      {(!online || pending > 0) && (
+      {((!online && !desktop) || pending > 0) && (
         <div className="offline">
-          {!online ? 'Offline. ' : ''}{pending > 0 ? `${pending} change${pending > 1 ? 's' : ''} waiting to sync` : 'Showing saved data'}
+          {!online && !desktop ? 'Offline. ' : ''}{pending > 0 ? `${pending} change${pending > 1 ? 's' : ''} waiting to sync` : 'Showing saved data'}
         </div>
       )}
       <main>{page}</main>

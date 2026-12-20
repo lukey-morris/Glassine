@@ -1,0 +1,121 @@
+// Glassine desktop shell (macOS, Windows, Linux): runs the API in-process on
+// 127.0.0.1 and shows the UI. Everything platform-specific lives in this file.
+import { app, BrowserWindow, dialog, ipcMain, shell, Menu } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(here, '..'); // app root (inside app.asar when packaged)
+const unpacked = (p) => p.replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
+
+// Fixed port so the UI keeps the same origin (and its saved preferences) between launches.
+const PREFERRED_PORT = Number(process.env.GLASSINE_PORT || 47311);
+
+if (!app.requestSingleInstanceLock()) app.quit();
+
+function findExifTool() {
+  const isWin = process.platform === 'win32';
+  const dirs = [path.join(process.resourcesPath || '', 'exiftool'), path.join(root, 'vendor', 'exiftool')];
+  if (isWin) {
+    // Windows: the standalone exiftool.exe build (ships its own Perl in exiftool_files/).
+    for (const d of dirs) if (fs.existsSync(path.join(d, 'exiftool.exe'))) return { bin: path.join(d, 'exiftool.exe'), args: [] };
+    return { bin: 'exiftool.exe', args: [] };
+  }
+  // macOS / Linux: the Perl distribution, run with the system Perl.
+  const perl = ['/usr/bin/perl', '/opt/homebrew/bin/perl', '/usr/local/bin/perl'].find((p) => fs.existsSync(p));
+  for (const d of dirs) {
+    if (perl && fs.existsSync(path.join(d, 'exiftool'))) return { bin: perl, args: [path.join(d, 'exiftool')] };
+  }
+  // An installed exiftool. Apps started from Finder get a minimal PATH, so check Homebrew too.
+  for (const p of ['/opt/homebrew/bin/exiftool', '/usr/local/bin/exiftool', '/usr/bin/exiftool']) {
+    if (fs.existsSync(p)) return { bin: p, args: [] };
+  }
+  return { bin: 'exiftool', args: [] };
+}
+
+let server;
+let baseUrl;
+let win;
+
+async function startServer() {
+  const { config } = await import('../server/src/config.js');
+  const { buildApp } = await import('../server/src/app.js');
+  config.dataDir = process.env.DATA_DIR || app.getPath('userData');
+  config.webDir = path.join(root, 'web', 'dist');
+  config.exiftoolConfig = unpacked(path.join(root, 'server', 'exiftool.config'));
+  const et = findExifTool();
+  config.exiftoolBin = et.bin;
+  config.exiftoolArgs = et.args;
+  server = await buildApp(config, { logger: !app.isPackaged && { level: 'warn' } });
+  try {
+    await server.listen({ port: PREFERRED_PORT, host: '127.0.0.1' });
+  } catch (e) {
+    if (e.code !== 'EADDRINUSE') throw e;
+    await server.listen({ port: 0, host: '127.0.0.1' });
+  }
+  baseUrl = `http://127.0.0.1:${server.server.address().port}/`;
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1280,
+    height: 860,
+    minWidth: 720,
+    minHeight: 500,
+    title: 'Glassine',
+    backgroundColor: '#141210',
+    webPreferences: { preload: path.join(here, 'preload.cjs'), contextIsolation: true, sandbox: true },
+  });
+  win.loadURL(baseUrl);
+  // Links to other sites open in the default browser, not inside the app.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/.test(url) && !url.startsWith(baseUrl)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e, url) => {
+    if (!url.startsWith(baseUrl)) { e.preventDefault(); shell.openExternal(url); }
+  });
+  win.on('closed', () => { win = null; });
+}
+
+ipcMain.handle('glassine:pick-folder', async (_e, current) => {
+  const r = await dialog.showOpenDialog(win, {
+    title: 'Choose your photos folder',
+    message: 'Pick the folder that holds one subfolder per roll.',
+    defaultPath: current || app.getPath('pictures'),
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  return r.canceled ? null : r.filePaths[0];
+});
+
+ipcMain.handle('glassine:reveal', async (_e, absPath) => {
+  if (typeof absPath === 'string' && path.isAbsolute(absPath)) shell.showItemInFolder(absPath);
+});
+
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+
+app.whenReady().then(async () => {
+  try {
+    await startServer();
+  } catch (e) {
+    dialog.showErrorBox('Glassine could not start', String(e?.stack || e));
+    app.quit();
+    return;
+  }
+  if (process.platform === 'darwin') Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { role: 'appMenu' }, { role: 'fileMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' },
+  ]));
+  createWindow();
+  app.on('activate', () => { if (!win) createWindow(); });
+});
+
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+
+let closing = false;
+app.on('before-quit', (e) => {
+  if (closing || !server) return;
+  e.preventDefault();
+  closing = true;
+  server.close().finally(() => app.quit());
+});

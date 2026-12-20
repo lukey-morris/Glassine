@@ -94,4 +94,8 @@ CREATE TABLE scan_file (
 CREATE INDEX scan_file_roll ON scan_file(roll_id);
 `,
   },
+  {
+    version: 2,
+    sql: `CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT);`,
+  },
 ];

@@ -1,5 +1,5 @@
 import { listImages } from './fs.js';
-import { toRelative } from '../paths.js';
+import { toRelative, photosRoot } from '../paths.js';
 import { notFound, badRequest } from '../util.js';
 import { logEvent } from './rolls.js';
 import { today } from '../film.js';
@@ -42,9 +42,9 @@ export default async function scanRoutes(app, { db, config }) {
     const roll = db.prepare('SELECT * FROM film_roll WHERE id = ?').get(req.params.id);
     if (!roll) throw notFound('Roll not found');
     const b = req.body || {};
-    const folder = toRelative(config.photosDir, b.folder ?? roll.folder ?? '');
+    const folder = toRelative(photosRoot(config), b.folder ?? roll.folder ?? '');
     if (!folder && !b.allow_root) throw badRequest('Pick the folder that holds this roll\'s scans');
-    const files = await listImages(config.photosDir, folder);
+    const files = await listImages(photosRoot(config), folder);
     const frames = db.prepare('SELECT id, number FROM frame WHERE roll_id = ? ORDER BY number').all(roll.id);
     const mapping = buildMapping(files, frames, b);
     const existing = new Map(db.prepare('SELECT path, roll_id, id FROM scan_file WHERE path IN (SELECT value FROM json_each(?))')

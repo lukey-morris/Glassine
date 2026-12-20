@@ -1,12 +1,119 @@
 {
   "name": "glassine",
+  "productName": "Glassine",
+  "version": "0.1.0",
+  "description": "Film inventory, shot log and scan catalogue for your desktop",
+  "author": {
+    "name": "Morris Industries",
+    "email": "343900134+morris-industries@users.noreply.github.com"
+  },
+  "homepage": "https://github.com/morris-industries/glassine",
   "private": true,
+  "type": "module",
+  "main": "desktop/main.js",
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
-    "install:all": "npm --prefix server ci && npm --prefix web ci",
-    "dev:server": "DATA_DIR=./data PHOTOS_DIR=./photos npm --prefix server run dev",
+    "postinstall": "npm --prefix web ci",
+    "build:web": "npm --prefix web run build",
+    "start": "npm run build:web && electron .",
+    "dev:server": "node --watch server/src/index.js",
     "dev:web": "npm --prefix web run dev",
-    "build": "npm --prefix web run build",
-    "start": "DATA_DIR=./data PHOTOS_DIR=./photos WEB_DIR=./web/dist npm --prefix server start",
-    "test": "npm --prefix server test"
-  }
+    "test": "node --test \"server/test/**/*.test.js\"",
+    "vendor:exiftool": "node scripts/fetch-exiftool.js",
+    "dist": "npm run build:web && npm run vendor:exiftool && electron-builder --publish never",
+    "dist:mac": "npm run build:web && npm run vendor:exiftool && electron-builder --mac --publish never",
+    "dist:win": "npm run build:web && npm run vendor:exiftool -- --platform=win && electron-builder --win --publish never",
+    "dist:linux": "npm run build:web && npm run vendor:exiftool && electron-builder --linux --publish never"
+  },
+  "dependencies": {
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.6.0",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.morrisindustries.glassine",
+    "productName": "Glassine",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "package.json",
+      "desktop/**",
+      "server/src/**",
+      "server/exiftool.config",
+      "web/dist/**"
+    ],
+    "asarUnpack": [
+      "server/exiftool.config",
+      "**/node_modules/sharp/**",
+      "**/node_modules/@img/**"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/exiftool",
+        "to": "exiftool",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.photography",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "identity": null
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Graphics",
+      "syncDesktopName": true
+    }
+  },
+  "desktopName": "glassine.desktop"
 }

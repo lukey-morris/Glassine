@@ -1,5 +1,5 @@
 import fsp from 'node:fs/promises';
-import { safeResolve } from '../paths.js';
+import { safeResolve, photosRoot } from '../paths.js';
 import { buildTags, writeArgs } from '../tags.js';
 import { notFound, badRequest } from '../util.js';
 import { nowLocal } from '../film.js';
@@ -47,7 +47,7 @@ export default async function exifRoutes(app, { db, config, exiftool }) {
     for (const { scan, tags } of items) {
       const r = { scan_id: scan.id, path: scan.path, ok: false };
       try {
-        const abs = safeResolve(config.photosDir, scan.path);
+        const abs = safeResolve(photosRoot(config), scan.path);
         await fsp.access(abs, fsp.constants.R_OK | fsp.constants.W_OK);
         // Capture the camera-scan EXIF once, before the first write. Never overwritten afterwards.
         if (scan.original_exif == null) {
@@ -83,6 +83,6 @@ export default async function exifRoutes(app, { db, config, exiftool }) {
   app.get('/api/scans/:id/exif', async (req) => {
     const s = db.prepare('SELECT path FROM scan_file WHERE id = ?').get(req.params.id);
     if (!s) throw notFound('Scan not found');
-    return exiftool.readJson(safeResolve(config.photosDir, s.path));
+    return exiftool.readJson(safeResolve(photosRoot(config), s.path));
   });
 }

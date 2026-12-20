@@ -7,6 +7,18 @@ let ctx;
 before(async () => { ctx = await makeApp(); });
 after(async () => { await ctx.app.close(); });
 
+test('photos folder must be chosen before browsing, and must exist', async () => {
+  assert.equal((await ctx.call('GET', '/api/fs')).status, 409);
+  assert.equal((await ctx.call('PUT', '/api/settings', { photos_dir: 'relative/path' })).status, 400);
+  assert.equal((await ctx.call('PUT', '/api/settings', { photos_dir: ctx.photos + '/missing' })).status, 400);
+  const r = await ctx.call('PUT', '/api/settings', { photos_dir: ctx.photos });
+  assert.equal(r.status, 200);
+  const s = (await ctx.call('GET', '/api/settings')).body;
+  assert.equal(s.photos_dir, ctx.photos);
+  assert.equal(s.photos_dir_exists, true);
+  assert.equal((await ctx.call('GET', '/api/fs')).status, 200);
+});
+
 test('seeds ~30 film stocks', async () => {
   const { body } = await ctx.call('GET', '/api/stocks');
   assert.ok(body.length >= 30);
@@ -94,7 +106,7 @@ test('scan ingest matches files to frames with offset, then EXIF write-back over
   await ctx.call('PATCH', `/api/frames/${(await ctx.call('GET', `/api/rolls/${roll.id}`)).body.frames[0].id}`, { lens_id: lens.id });
   const folder = 'film/2026/2026-001_Portra400';
   // file 1 is a blank leader frame → offset -1
-  for (const n of [1, 2, 3, 10]) await fujiScan(path.join(ctx.config.photosDir, folder, `DSCF${n}.jpg`));
+  for (const n of [1, 2, 3, 10]) await fujiScan(path.join(ctx.photos, folder, `DSCF${n}.jpg`));
 
   const prev = (await ctx.call('POST', `/api/rolls/${roll.id}/scans/preview`, { folder, offset: -1 })).body;
   assert.deepEqual(prev.mapping.map((m) => m.file), ['DSCF1.jpg', 'DSCF2.jpg', 'DSCF3.jpg', 'DSCF10.jpg'], 'natural order');
@@ -112,7 +124,7 @@ test('scan ingest matches files to frames with offset, then EXIF write-back over
   const write = (await ctx.call('POST', `/api/rolls/${roll.id}/exif/write`)).body;
   assert.equal(write.failed, 0, JSON.stringify(write.results));
 
-  const t = readTags(path.join(ctx.config.photosDir, folder, 'DSCF2.jpg'));
+  const t = readTags(path.join(ctx.photos, folder, 'DSCF2.jpg'));
   assert.equal(t['IFD0:Make'], 'Nikon');
   assert.equal(t['IFD0:Model'], 'FM2');
   assert.equal(t['ExifIFD:LensModel'], 'Nikkor 50mm f/1.8 AI-S');
@@ -136,7 +148,7 @@ test('scan ingest matches files to frames with offset, then EXIF write-back over
   assert.ok(String(t['XMP-film:Expired']).startsWith('yes'));
 
   // Second frame was shot on B: exposure time cleared, not left as the Fuji 1/60.
-  const t3 = readTags(path.join(ctx.config.photosDir, folder, 'DSCF3.jpg'));
+  const t3 = readTags(path.join(ctx.photos, folder, 'DSCF3.jpg'));
   assert.equal(t3['ExifIFD:ExposureTime'], undefined);
   assert.equal(t3['ExifIFD:FNumber'], 8);
 
@@ -161,7 +173,7 @@ test('notes with newlines and special characters survive the argfile', async () 
   await ctx.call('PATCH', `/api/frames/${d.frames[0].id}`, { notes: 'Line one\nLine <two> & "three" -Make=Evil' });
   const w = (await ctx.call('POST', `/api/rolls/${roll.id}/exif/write`)).body;
   assert.equal(w.failed, 0, JSON.stringify(w.results));
-  const t = readTags(path.join(ctx.config.photosDir, 'film/2026/2026-001_Portra400/DSCF2.jpg'));
+  const t = readTags(path.join(ctx.photos, 'film/2026/2026-001_Portra400/DSCF2.jpg'));
   assert.equal(t['XMP-dc:Description'], 'Line one\nLine <two> & "three" -Make=Evil');
   assert.equal(t['IFD0:Make'], 'Nikon');
 });
