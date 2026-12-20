@@ -29,7 +29,7 @@ export async function fujiScan(file) {
   execFileSync('exiftool', ['-q', '-overwrite_original',
     '-Make=FUJIFILM', '-Model=X-A3', '-LensMake=FUJIFILM', '-LensModel=XC16-50mmF3.5-5.6 OIS II',
     '-SerialNumber=93X12345', '-LensSerialNumber=12A3456', '-FNumber=8', '-ExposureTime=1/60', '-ISO=200',
-    '-FocalLength=50', '-FocalLengthIn35mmFormat=75', '-Flash=16', '-ExposureProgram=2', '-MeteringMode=5',
+    '-FocalLength=50', '-FocalLengthIn35mmFormat=75', '-Flash#=16', '-ExposureProgram#=2', '-MeteringMode#=5',
     '-DateTimeOriginal=2026:12:01 20:00:00', file]);
 }
 

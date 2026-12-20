@@ -18,7 +18,7 @@ export default async function frameRoutes(app, { db }) {
     const fields = pick(b, FRAME_FIELDS);
     const clientId = b.client_id || null;
 
-    const result = db.transaction(() => {
+    const run = db.transaction(() => {
       let existing = clientId ? db.prepare('SELECT * FROM frame WHERE client_id = ?').get(clientId) : null;
       if (existing && existing.roll_id !== roll.id) throw new HttpError(409, 'client_id belongs to another roll');
       if (!existing && fields.number != null) {
@@ -36,7 +36,13 @@ export default async function frameRoutes(app, { db }) {
         VALUES (@roll_id, @client_id, ${keys.map((k) => '@' + k).join(', ')})`)
         .run({ ...fields, roll_id: roll.id, client_id: clientId }).lastInsertRowid;
       return { id, created: true };
-    })();
+    });
+    let result;
+    try { result = run(); }
+    catch (e) {
+      if (e.code === 'SQLITE_CONSTRAINT_UNIQUE') throw new HttpError(409, 'That frame number is already used on this roll');
+      throw e;
+    }
     reply.code(result.created ? 201 : 200);
     return getFrame(db, result.id);
   });
