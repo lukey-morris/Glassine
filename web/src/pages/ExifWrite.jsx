@@ -39,7 +39,7 @@ export default function ExifWrite({ roll, onDone }) {
       </div>
       <ErrorBox error={error} />
       {results && (
-        <div className={results.failed ? 'error' : 'notice'} style={results.failed ? undefined : { background: '#1d3a1b', borderColor: 'var(--green)', color: '#d6f2d3' }}>
+        <div className={results.failed ? 'error' : 'notice'} style={results.failed ? undefined : { background: 'var(--green-bg)', borderColor: 'var(--green)', color: 'var(--green-ink)' }}>
           {results.ok} written, {results.failed} failed.
         </div>
       )}

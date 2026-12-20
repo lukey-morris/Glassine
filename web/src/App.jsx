@@ -11,6 +11,7 @@ import Library from './pages/Library.jsx';
 import Search from './pages/Search.jsx';
 import Settings from './pages/Settings.jsx';
 import { get } from './api.js';
+import { themePref, resolvedTheme, setThemePref, onThemeChange } from './theme.js';
 
 const NAV = [
   ['/', 'Cameras'],
@@ -36,6 +37,18 @@ function useOnline() {
     return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down); off(); };
   }, []);
   return { online, pending };
+}
+
+function ThemeToggle() {
+  const [pref, setPref] = useState(themePref);
+  useEffect(() => onThemeChange(setPref), []);
+  const dark = resolvedTheme(pref) === 'dark';
+  return (
+    <button className="theme-toggle" onClick={() => setThemePref(dark ? 'light' : 'dark')}
+      title={dark ? 'Switch to light mode' : 'Switch to dark mode'} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>
+      {dark ? '☀︎' : '☾'}
+    </button>
+  );
 }
 
 export default function App() {
@@ -67,6 +80,7 @@ export default function App() {
           {NAV.map(([to, label]) => (
             <a key={to} href={'#' + to} className={active === to ? 'active' : ''}>{label}</a>
           ))}
+          <ThemeToggle />
         </nav>
       </header>
       {((!online && !desktop) || pending > 0) && (
