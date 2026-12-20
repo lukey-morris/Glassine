@@ -6,23 +6,35 @@
 :root, :root[data-theme='dark'] {
   color-scheme: dark;
   --bg: #141210; --panel: #1e1b18; --panel2: #27231f; --line: #3a342d;
-  --text: #ece6dc; --muted: #a39a8c; --accent: #e8a33d; --accent-ink: #1a1408; --accent-text: #e8a33d;
+  --text: #ece6dc; --muted: #a39a8c;
   --red: #e0584a; --amber: #e8a33d; --green: #6fb26a; --blue: #6aa2d8;
   --red-bg: #4a1c17; --red-ink: #ffb3a8; --amber-bg: #4a3413; --amber-ink: #ffd99a;
   --green-bg: #1d3a1b; --green-ink: #bfe8bb; --blue-bg: #18304a; --blue-ink: #bcd9f5;
   --error-ink: #ffd0c8; --notice-ink: #ffe3b3; --offline-bg: #4a2a1a; --offline-ink: #f3c9a8;
-  --done-bg: #3b2e1b; --topbar-bg: rgba(20,18,16,.96); --photo-bg: #000; --sheet-bg: #0b0a09;
+  --topbar-bg: rgba(20,18,16,.96); --photo-bg: #000; --sheet-bg: #0b0a09;
 }
 :root[data-theme='light'] {
   color-scheme: light;
-  --bg: #f6f3ee; --panel: #ffffff; --panel2: #eee9e1; --line: #d9d1c5;
-  --text: #221d17; --muted: #6f665a; --accent: #d08a1f; --accent-ink: #1a1408; --accent-text: #9a5c00;
+  --bg: #fafafa; --panel: #ffffff; --panel2: #f0f0f1; --line: #dcdcde;
+  --text: #1b1b1d; --muted: #66666b;
   --red: #c0392b; --amber: #b7791f; --green: #3f8a3a; --blue: #2f6fb0;
-  --red-bg: #fbe3df; --red-ink: #8e2418; --amber-bg: #fbeccd; --amber-ink: #7a4b00;
-  --green-bg: #e0f1dd; --green-ink: #25601f; --blue-bg: #deeaf8; --blue-ink: #1d4f86;
-  --error-ink: #8e2418; --notice-ink: #6b4300; --offline-bg: #f7e1d0; --offline-ink: #7a3a12;
-  --done-bg: #f3e2c4; --topbar-bg: rgba(246,243,238,.96); --photo-bg: #2a2723; --sheet-bg: #f0ece6;
+  --red-bg: #fde8e6; --red-ink: #8e2418; --amber-bg: #fdf1d8; --amber-ink: #7a4b00;
+  --green-bg: #e3f3e1; --green-ink: #25601f; --blue-bg: #e2edf9; --blue-ink: #1d4f86;
+  --error-ink: #8e2418; --notice-ink: #6b4300; --offline-bg: #fbe6d8; --offline-ink: #7a3a12;
+  --topbar-bg: rgba(250,250,250,.96); --photo-bg: #2b2b2d; --sheet-bg: #f4f4f5;
 }
+
+/* Accent colour (Settings → Appearance). --accent fills buttons and highlights, --accent-ink is
+   text on it, --accent-text is the accent used as text or a thin line on the page background. */
+:root, :root[data-accent='yellow'] { --accent: #fab617; --accent-ink: #1a1408; --accent-text: #fab617; }
+:root[data-theme='light'], :root[data-theme='light'][data-accent='yellow'] { --accent-text: #a87400; }
+:root[data-accent='green'] { --accent: #00a651; --accent-ink: #04140b; --accent-text: #2ccf7d; }
+:root[data-theme='light'][data-accent='green'] { --accent-text: #00803f; }
+:root[data-accent='red'] { --accent: #e20612; --accent-ink: #ffffff; --accent-text: #ff5b62; }
+:root[data-theme='light'][data-accent='red'] { --accent-text: #c4040f; }
+:root[data-accent='purple'] { --accent: #3d2f7c; --accent-ink: #ffffff; --accent-text: #a596ea; }
+:root[data-theme='light'][data-accent='purple'] { --accent-text: #3d2f7c; }
+:root { --done-bg: color-mix(in srgb, var(--accent) 22%, var(--panel)); }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--text); accent-color: var(--accent); }
 body { padding-bottom: env(safe-area-inset-bottom); -webkit-tap-highlight-color: transparent; }
@@ -79,11 +91,11 @@ tr.click { cursor: pointer; } tr.click:hover td { background: var(--panel2); }
 .badge.amber { background: var(--amber-bg); border-color: var(--amber); color: var(--amber-ink); }
 .badge.green { background: var(--green-bg); border-color: var(--green); color: var(--green-ink); }
 .badge.blue { background: var(--blue-bg); border-color: var(--blue); color: var(--blue-ink); }
-.status-loaded { border-color: var(--accent); color: var(--accent-text); }
+.status-loaded { border-color: var(--accent-text); color: var(--accent-text); }
 
 .tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--line); margin: 1rem 0; overflow-x: auto; }
 .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); }
-.tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
+.tabs button.active { color: var(--text); border-bottom-color: var(--accent-text); }
 
 .modal-back { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
 .modal { background: var(--panel); border: 1px solid var(--line); border-radius: 14px 14px 0 0; width: 100%; max-width: 640px;
@@ -130,6 +142,10 @@ pre.tags { background: var(--bg); border: 1px solid var(--line); border-radius: 
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; background: transparent; color: var(--muted); }
 .seg button.on { background: var(--accent); color: var(--accent-ink); font-weight: 650; }
+.swatches { display: flex; gap: .6rem; flex-wrap: wrap; }
+.swatches button { gap: .5rem; }
+.swatches button.on { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
+.swatch { width: 18px; height: 18px; border-radius: 50%; display: inline-block; border: 1px solid rgba(0,0,0,.2); }
 
 @media (max-width: 520px) { .brand { display: none; } .topbar nav a { padding: .5rem .6rem; } }
 
@@ -151,7 +167,7 @@ main.wide { max-width: none; padding: .75rem 1rem 0; }
 .tree-kids { padding-left: .9rem; }
 .lib-thumbs { display: grid; gap: .5rem; }
 .lib-thumbs figure { margin: 0; padding: .35rem; border-radius: 6px; background: var(--panel); border: 2px solid transparent; cursor: default; user-select: none; }
-.lib-thumbs figure.on { border-color: var(--accent); background: var(--panel2); }
+.lib-thumbs figure.on { border-color: var(--accent-text); background: var(--panel2); }
 .lib-thumbs img { width: 100%; aspect-ratio: 3 / 2; object-fit: contain; background: var(--photo-bg); display: block; border-radius: 3px; }
 .lib-thumbs figcaption { font-size: .75rem; margin-top: .3rem; flex-wrap: nowrap; }
 .lib-thumbs figcaption span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -164,7 +180,7 @@ main.wide { max-width: none; padding: .75rem 1rem 0; }
 .sync-report { margin-bottom: .75rem; }
 .sync-report > * + * { margin-top: .35rem; }
 .drop-hint { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; font-size: 1.2rem;
-  border: 2px dashed var(--accent); border-radius: 12px; background: color-mix(in srgb, var(--bg) 85%, transparent); pointer-events: none; }
+  border: 2px dashed var(--accent-text); border-radius: 12px; background: color-mix(in srgb, var(--bg) 85%, transparent); pointer-events: none; }
 .loupe { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.94); display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .loupe img { max-width: 96vw; max-height: 88vh; object-fit: contain; }
 .loupe-cap { color: var(--muted); font-size: .85rem; margin-top: .6rem; }

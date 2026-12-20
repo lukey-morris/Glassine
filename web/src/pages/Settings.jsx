@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { get } from '../api.js';
 import { ErrorBox, useLoad, Loading } from '../ui.jsx';
 import { currency } from '../format.js';
-import { themePref, setThemePref } from '../theme.js';
+import { themePref, setThemePref, ACCENTS, accentPref, setAccent } from '../theme.js';
 
 const desktop = typeof window !== 'undefined' && !!window.glassine?.desktop;
 
@@ -93,6 +93,7 @@ function SettingsForm({ s, reload, onSaved }) {
 
 function Appearance() {
   const [pref, setPref] = useState(themePref);
+  const [accent, setAcc] = useState(accentPref);
   const choose = (p) => { setThemePref(p); setPref(p); };
   return (
     <div className="card stack">
@@ -102,7 +103,14 @@ function Appearance() {
           <button key={k} role="radio" aria-checked={pref === k} className={pref === k ? 'on' : ''} onClick={() => choose(k)}>{l}</button>
         ))}
       </div>
-      <p className="muted small" style={{ margin: 0 }}>System follows your computer's light or dark setting. The ☀︎/☾ button in the top bar switches quickly.</p>
+      <div className="swatches" role="radiogroup" aria-label="Accent colour">
+        {ACCENTS.map(([k, l, hex]) => (
+          <button key={k} role="radio" aria-checked={accent === k} className={accent === k ? 'on' : ''} onClick={() => { setAccent(k); setAcc(k); }}>
+            <span className="swatch" style={{ background: hex }} />{l}
+          </button>
+        ))}
+      </div>
+      <p className="muted small" style={{ margin: 0 }}>System follows your computer's light or dark setting. The ☀︎/☾ button in the top bar switches quickly. The accent colour is used for buttons, highlights and selections.</p>
     </div>
   );
 }
