@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { get, post } from '../api.js';
-import { ErrorBox, Modal } from '../ui.jsx';
+import { ErrorBox, Modal, Skeleton } from '../ui.jsx';
+import Icon from '../icons.jsx';
 import ReferencePhoto from '../ReferencePhoto.jsx';
 
 function FolderBrowser({ start, onPick }) {
@@ -15,18 +16,18 @@ function FolderBrowser({ start, onPick }) {
     });
   }, [path]);
   if (error) return <ErrorBox error={error} />;
-  if (!data) return <p className="muted">Loading…</p>;
+  if (!data) return <Skeleton />;
   return (
     <div className="card stack">
       <div className="row spread">
-        <div className="mono small">📁 Photos folder{data.path ? ` / ${data.path.split('/').join(' / ')}` : ''}</div>
+        <div className="mono small">Photos folder{data.path ? ` / ${data.path.split('/').join(' / ')}` : ''}</div>
         <button className="primary" disabled={!data.images.length} onClick={() => onPick(data.path)}>
           Use this folder ({data.images.length} image{data.images.length === 1 ? '' : 's'})
         </button>
       </div>
       <div className="dir-list">
-        {data.parent !== null && <button onClick={() => setPath(data.parent)}>⬑ ..</button>}
-        {data.dirs.map((d) => <button key={d.path} onClick={() => setPath(d.path)}>📁 {d.name}</button>)}
+        {data.parent !== null && <button onClick={() => setPath(data.parent)}><Icon name="left" size={18} />Up one folder</button>}
+        {data.dirs.map((d) => <button key={d.path} onClick={() => setPath(d.path)}><Icon name="folder" size={18} />{d.name}</button>)}
         {!data.dirs.length && !data.images.length && <p className="muted small">Empty folder.</p>}
       </div>
     </div>
@@ -56,7 +57,7 @@ function FileNames({ roll, onDone }) {
         </div>
         <div className="row">
           {renamed > 0 && <button disabled={busy} onClick={() => run(true)}>Put original names back</button>}
-          <button disabled={busy} onClick={open}>Preview new names…</button>
+          <button disabled={busy} onClick={open}>Preview new names</button>
         </div>
       </div>
       {!plan && <ErrorBox error={error} />}
@@ -138,14 +139,14 @@ export default function ScanIngest({ roll, onDone, onRenamed }) {
       {names}
       <div className="card form-grid">
         <label className="wide">Folder
-          <div className="row" style={{ marginTop: '.25rem' }}>
+          <div className="row" style={{ marginTop: 4 }}>
             <span className="mono grow">{folder}</span>
             <button onClick={() => setBrowsing(true)}>Change</button>
           </div>
         </label>
-        <label>Offset (file 1 → frame {1 + offset})
-          <div className="stepper" style={{ marginTop: '.25rem' }}>
-            <button onClick={() => setOffset(offset - 1)}>−</button><output>{offset > 0 ? `+${offset}` : offset}</output><button onClick={() => setOffset(offset + 1)}>+</button>
+        <label>Offset (file 1 is frame {1 + offset})
+          <div className="stepper" style={{ marginTop: 4 }}>
+            <button aria-label="Earlier frame" onClick={() => setOffset(offset - 1)}><Icon name="minus" size={18} /></button><output>{offset > 0 ? `+${offset}` : offset}</output><button aria-label="Later frame" onClick={() => setOffset(offset + 1)}><Icon name="plus" size={18} /></button>
           </div>
         </label>
         <label>These files are
@@ -185,7 +186,7 @@ export default function ScanIngest({ roll, onDone, onRenamed }) {
                     <td className="small">
                       {m.skipped ? <span className="badge">skipped</span> : m.new_frame ? <span className="badge amber">new frame</span> : <span className="badge green">matched</span>}
                       {m.duplicate && <span className="badge amber">duplicate</span>}
-                      {m.overridden && <button className="ghost small" onClick={() => clearOverride(m.file)}>reset</button>}
+                      {m.overridden && <button className="linkish small" onClick={() => clearOverride(m.file)}>reset</button>}
                     </td>
                   </tr>
                 ))}

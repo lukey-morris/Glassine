@@ -8,10 +8,11 @@ const DEFAULT_EXPOSURES = { '35mm': 36, '120': 10, sheet: 1, half_frame: 72 };
 
 const plural = (n) => `${n} roll${n === 1 ? '' : 's'}`;
 
-/** Add film to stock by hand, or by scanning the box it came in. */
-export default function PurchaseDialog({ scan, onClose, onAdded }) {
+/** Add film to stock by hand, or by scanning the box it came in. preset: { stock_id, format } to start from. */
+export default function PurchaseDialog({ scan, preset, onClose, onAdded }) {
   const stocks = useLoad(() => get('/api/stocks'));
-  const [v, setV] = useState({ format: '35mm', exposures: '36', qty: '1', purchased_on: todayLocal(), storage: 'fridge' });
+  const [v, setV] = useState({ format: '35mm', exposures: '36', qty: '1', purchased_on: todayLocal(), storage: 'fridge',
+    ...(preset && { stock_id: preset.stock_id, format: preset.format, exposures: String(DEFAULT_EXPOSURES[preset.format] ?? '') }) });
   const [scanning, setScanning] = useState(scan);
   const [box, setBox] = useState(null); // { code, known } once a box is scanned
   const [added, setAdded] = useState(null);

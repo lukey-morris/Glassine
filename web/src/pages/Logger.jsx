@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { get, enqueue, pendingQueue, onQueueChange, clientId } from '../api.js';
-import { Modal, ErrorBox } from '../ui.jsx';
+import { ErrorBox, PageHead, Skeleton, Ticks } from '../ui.jsx';
+import Icon from '../icons.jsx';
+import { finishRoll } from '../next.jsx';
 import GearPicker from '../picker.jsx';
-import { stockName, isoLabel, nowLocal, dateTime, isAssumed } from '../format.js';
+import { stockName, isoLabel, nowLocal, dateTime, isAssumed, STATUS_LABEL } from '../format.js';
 import { go } from '../router.js';
 
 const FULL = [1, 1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22, 32];
@@ -78,7 +80,6 @@ export default function Logger({ id }) {
   const [useGps, setUseGps] = useState(() => pref('useGps', !window.glassine?.desktop));
   const [otherLens, setOtherLens] = useState(false);
   const [showMore, setShowMore] = useState(false);
-  const [finishing, setFinishing] = useState(false);
   const [flash, setFlash] = useState(null);
   const geo = useGeo(useGps);
   const flashTimer = useRef();
@@ -226,12 +227,12 @@ export default function Logger({ id }) {
   };
 
   if (error && !roll) return <ErrorBox error={error} />;
-  if (!roll || !draft) return <p className="muted">Loading…</p>;
+  if (!roll || !draft) return <Skeleton />;
   if (roll.status !== 'loaded') {
     return (
-      <div className="logger stack">
+      <div className="stack">
         <h1>{roll.code || 'Roll'} · {stockName(roll)}</h1>
-        <p className="notice">This roll is {roll.status.replace('_', ' ')}, not loaded. You can still edit frames on the <a href={`#/rolls/${roll.id}?tab=frames`}>roll page</a>.</p>
+        <p className="notice">This roll is {STATUS_LABEL[roll.status].toLowerCase()}, not loaded. You can still edit frames on the <a href={`#/rolls/${roll.id}?tab=frames`}>roll page</a>.</p>
       </div>
     );
   }
@@ -239,145 +240,146 @@ export default function Logger({ id }) {
   localStorage.setItem('lastCamera', roll.camera_id ?? '');
   const over = roll.exposures && draft.number > roll.exposures;
 
+  const logged = frames.length;
+  const left = roll.exposures == null ? null : roll.exposures - logged;
+  const finish = async () => { await finishRoll(roll); go('/'); };
   return (
-    <div className="logger">
-      {cams.length > 1 && (
-        <div className="cam-switch" role="group" aria-label="Camera">
-          {cams.map((c) => <button key={c.id} className={c.roll.id === rollId ? 'on' : ''} onClick={() => go(`/log/${c.roll.id}`)}>{c.name}</button>)}
-        </div>
-      )}
-      <div className="row spread">
-        <div>
-          <div className="muted small"><a href={`#/rolls/${roll.id}`} className="mono">{roll.code}</a> · {roll.camera_name}</div>
-          <h2 style={{ margin: 0 }}>{stockName(roll)}</h2>
-          <div className="muted small">{isoLabel(roll)}</div>
-        </div>
-        <div style={{ textAlign: 'right' }}>
-          <div className="muted small">{editing ? 'Editing frame' : 'Frame'}</div>
-          <div className="frame-no">{draft.number}</div>
-          <div className="muted small">{frames.length} / {roll.exposures ?? '?'} logged</div>
-        </div>
-      </div>
-
-      {over && !editing && <p className="notice small" style={{ marginTop: '.5rem' }}>Past {roll.exposures} exposures. Bonus frame?</p>}
-
-      {!editing && (
-        <div className="quick">
-          <button className="primary quick-btn" onClick={quickShot}>Quick Shot <span className="small">frame {Math.max(top.current.last, nextNumber - 1) + 1}</span></button>
-          <div className="row spread small" style={{ minHeight: 44 }} aria-live="polite">
-            {undo ? <><span>Frame {undo.number} logged{undo.assumed ? ', settings assumed' : ''}</span><button onClick={undoQuick}>Undo</button></>
-              : <span className="muted">One tap logs the next frame with the last lens, aperture and shutter. Or set them below.</span>}
+    <div className="page">
+      <PageHead title="Log a frame">
+        {cams.length > 1 && (
+          <div className="chips" role="group" aria-label="Camera">
+            {cams.map((c) => <button key={c.id} className={c.roll.id === rollId ? 'on' : ''} aria-pressed={c.roll.id === rollId} onClick={() => go(`/log/${c.roll.id}`)}>{c.name}</button>)}
           </div>
-        </div>
-      )}
-
-      <div className="section-label">Lens</div>
-      <div className="pad" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))' }}>
-        {lenses.map((l) => (
-          <button key={l.id} className={Number(draft.lens_id) === l.id ? 'on' : ''} onClick={() => set('lens_id', l.id)}>{l.name}</button>
-        ))}
-        <button className="ghost" onClick={() => setOtherLens(!otherLens)}>+ Other lens</button>
-      </div>
-      {otherLens && (
-        <div style={{ marginTop: '.5rem' }}><GearPicker kind="lenses" list={lenses} value={draft.lens_id ?? ''} empty="Type a lens, e.g. Nikkor 50mm f/1.8"
-          onAdded={(l) => setLenses((x) => [...x, l])} onChange={(v) => { set('lens_id', v || null); setOtherLens(false); }} /></div>
-      )}
-
-      <div className="row spread"><div className="section-label">Aperture</div>
-        <label className="check small"><input type="checkbox" checked={halfStops} onChange={(e) => { setHalfStops(e.target.checked); localStorage.setItem('halfStops', e.target.checked ? '1' : '0'); }} /> ½ stops</label>
-      </div>
-      <div className="pad">
-        {apertures.map((a) => (
-          <button key={a} className={`${draft.aperture === a ? 'on' : ''} ${HALF.includes(a) ? 'half' : ''}`} onClick={() => toggle('aperture', a)}>f/{a}</button>
-        ))}
-      </div>
-
-      <div className="section-label">Shutter</div>
-      <div className="pad">
-        {SHUTTERS.map((s) => (
-          <button key={s} className={draft.shutter === s ? 'on' : ''} onClick={() => toggle('shutter', s)}>{s.includes('/') || s === 'B' ? s : `${s}″`}</button>
-        ))}
-      </div>
-
-      <div className="section-label">Note</div>
-      <textarea value={draft.notes} onChange={(e) => set('notes', e.target.value)} placeholder="What, where, why…" style={{ minHeight: 56 }} />
-
-      <button className="ghost small" style={{ marginTop: '.5rem', padding: '.25rem 0' }} onClick={() => setShowMore(!showMore)}>
-        {showMore ? '▾' : '▸'} Exposure comp, time, location, frame number
-      </button>
-      {showMore && (
-        <div className="stack card" style={{ marginTop: '.25rem' }}>
-          <div className="stepper">
-            <span className="muted small grow">Exposure comp.</span>
-            <button onClick={() => set('exposure_comp', Math.max(-3, Math.round(((draft.exposure_comp || 0) - 1 / 3) * 3) / 3))}>−</button>
-            <output>{draft.exposure_comp ? `${draft.exposure_comp > 0 ? '+' : ''}${(+draft.exposure_comp).toFixed(1)}` : '±0'}</output>
-            <button onClick={() => set('exposure_comp', Math.min(3, Math.round(((draft.exposure_comp || 0) + 1 / 3) * 3) / 3))}>+</button>
-          </div>
-          <div className="form-grid">
-            <label>Frame number<input type="number" inputMode="numeric" value={draft.number} onChange={(e) => set('number', e.target.value)} /></label>
-            <label>Taken at {!editing && <span>(blank = now)</span>}
-              <input type="datetime-local" step="1" value={draft.taken_at || ''} onChange={(e) => set('taken_at', e.target.value)} />
-            </label>
-            <label>Shutter (other)<input value={draft.shutter || ''} placeholder="e.g. 1/90" onChange={(e) => set('shutter', e.target.value)} /></label>
-          </div>
-          <label className="check"><input type="checkbox" checked={useGps} onChange={(e) => { setUseGps(e.target.checked); localStorage.setItem('useGps', e.target.checked ? '1' : '0'); }} /> Record location</label>
-          {!editing && !draft.manualGps && useGps && (
-            <div className="muted small">
-              {geo.pos ? `GPS ${geo.pos.lat}, ${geo.pos.lng} (±${geo.pos.acc} m)` : geo.err ? `GPS: ${geo.err}` : 'Waiting for GPS…'}
-              {' '}<button className="ghost small" onClick={() => setDraft((d) => ({ ...d, manualGps: true, lat: geo.pos?.lat ?? null, lng: geo.pos?.lng ?? null }))}>Edit</button>
-            </div>
-          )}
-          {(editing || draft.manualGps) && (
-            <div className="form-grid">
-              <label>Latitude<input type="number" step="any" inputMode="decimal" value={draft.lat ?? ''} onChange={(e) => set('lat', e.target.value === '' ? null : Number(e.target.value))} /></label>
-              <label>Longitude<input type="number" step="any" inputMode="decimal" value={draft.lng ?? ''} onChange={(e) => set('lng', e.target.value === '' ? null : Number(e.target.value))} /></label>
-            </div>
-          )}
-        </div>
-      )}
-
-      <div className="sticky-bottom">
-        {flash && <div className="badge green" style={{ marginBottom: '.5rem' }}>{flash}</div>}
-        {editing ? (
-          <div className="row">
-            <button className="danger" onClick={remove}>Delete</button>
-            <button onClick={() => newDraft()}>Cancel</button>
-            <button className="primary grow big" style={{ width: 'auto' }} onClick={save}>Save frame {draft.number}</button>
-          </div>
-        ) : (
-          <button className="primary big" onClick={save}>Save frame {draft.number} → next</button>
         )}
+      </PageHead>
+      <div className="log">
+        <section className="card log-now">
+          <div>
+            <h2><a href={`#/rolls/${roll.id}`} style={{ textDecoration: 'none' }}>{stockName(roll)}</a></h2>
+            <div className="muted small"><span className="mono">{roll.code}</span> · {isoLabel(roll)} · {roll.camera_name}</div>
+          </div>
+          <div>
+            <div className="lbl">{editing ? 'Editing frame' : 'Next frame'}</div>
+            <div className="frame-no">{draft.number}</div>
+            <Ticks done={logged} total={roll.exposures} />
+            <div className="row spread muted small" style={{ marginTop: 8 }}>
+              <span>{logged} logged</span>{left != null && <span>{left > 0 ? `${left} left` : left ? `${-left} extra` : 'Full'}</span>}
+            </div>
+          </div>
+          {over && !editing && <div className="notice small row spread"><span>Past {roll.exposures} exposures. Bonus frame?</span><button className="pill" onClick={finish}>Finish roll</button></div>}
+          {!editing && (
+            <div>
+              <button className="primary quick-btn" onClick={quickShot}>Quick Shot <span className="small">frame {Math.max(top.current.last, nextNumber - 1) + 1}, same settings</span></button>
+              <div className="row spread small" style={{ minHeight: 44, marginTop: 8 }} aria-live="polite">
+                {undo ? <><span>Frame {undo.number} logged{undo.assumed ? ', settings assumed' : ''}</span><button className="pill" onClick={undoQuick}>Undo</button></>
+                  : <span className="muted">One tap logs the next frame with the last lens, aperture and shutter.</span>}
+              </div>
+            </div>
+          )}
+          <div>
+            <h3 className="section-label">Logged</h3>
+            <ul className="frame-list">
+              {[...frames].reverse().map((f) => (
+                <li key={f.client_id || f.id} onClick={() => edit(f)}>
+                  <span className="n">{f.number}</span>
+                  <span className="grow">
+                    <Settings f={f} lensName={lenses.find((l) => l.id === f.lens_id)?.name} />
+                    {f.assumed && <button className="linkish small confirm" onClick={(e) => { e.stopPropagation(); confirmFrame(f); }}>Confirm</button>}
+                    {f.notes && <div className="muted small">{f.notes}</div>}
+                  </span>
+                  <span className="muted small row" style={{ flexWrap: 'nowrap', gap: 4 }}>{dateTime(f.taken_at).slice(11)}{f.pending && <Icon name="sync" size={14} label="Waiting to sync" />}</span>
+                </li>
+              ))}
+              {frames.length === 0 && <li className="muted" style={{ cursor: 'default' }}>Nothing logged yet.</li>}
+            </ul>
+          </div>
+          <button style={{ marginTop: 'auto' }} onClick={finish}>Finish roll</button>
+        </section>
+
+        <section className="card log-set">
+          <div>
+            <h3 className="section-label">Lens</h3>
+            <div className="pad wide-pad">
+              {lenses.map((l) => (
+                <button key={l.id} className={Number(draft.lens_id) === l.id ? 'on' : ''} aria-pressed={Number(draft.lens_id) === l.id} onClick={() => set('lens_id', l.id)}>{l.name}</button>
+              ))}
+              <button aria-expanded={otherLens} onClick={() => setOtherLens(!otherLens)}>Other lens</button>
+            </div>
+            {otherLens && (
+              <div style={{ marginTop: 8 }}><GearPicker kind="lenses" list={lenses} value={draft.lens_id ?? ''} empty="Type a lens, e.g. Nikkor 50mm f/1.8"
+                onAdded={(l) => setLenses((x) => [...x, l])} onChange={(v) => { set('lens_id', v || null); setOtherLens(false); }} /></div>
+            )}
+          </div>
+          <div>
+            <div className="row spread" style={{ marginBottom: 4 }}><h3 className="lbl">Aperture</h3>
+              <label className="check small"><input type="checkbox" checked={halfStops} onChange={(e) => { setHalfStops(e.target.checked); localStorage.setItem('halfStops', e.target.checked ? '1' : '0'); }} /> Half stops</label>
+            </div>
+            <div className="pad">
+              {apertures.map((a) => (
+                <button key={a} className={`${draft.aperture === a ? 'on' : ''} ${HALF.includes(a) ? 'half' : ''}`} aria-pressed={draft.aperture === a} onClick={() => toggle('aperture', a)}>f/{a}</button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <h3 className="section-label">Shutter</h3>
+            <div className="pad">
+              {SHUTTERS.map((s) => (
+                <button key={s} className={draft.shutter === s ? 'on' : ''} aria-pressed={draft.shutter === s} onClick={() => toggle('shutter', s)}>{s.includes('/') || s === 'B' ? s : `${s}″`}</button>
+              ))}
+            </div>
+          </div>
+          <label><span className="lbl">Note</span>
+            <textarea value={draft.notes} onChange={(e) => set('notes', e.target.value)} placeholder="What, where, why…" style={{ minHeight: 56 }} />
+          </label>
+          <div>
+            <button className="ghost small" style={{ padding: 0 }} aria-expanded={showMore} onClick={() => setShowMore(!showMore)}>
+              <Icon name={showMore ? 'down' : 'right'} size={18} />Exposure comp, time, location, frame number
+            </button>
+            {showMore && (
+              <div className="stack card" style={{ marginTop: 8 }}>
+                <div className="stepper">
+                  <span className="muted small grow">Exposure comp.</span>
+                  <button onClick={() => set('exposure_comp', Math.max(-3, Math.round(((draft.exposure_comp || 0) - 1 / 3) * 3) / 3))} aria-label="Less exposure"><Icon name="minus" size={18} /></button>
+                  <output>{draft.exposure_comp ? `${draft.exposure_comp > 0 ? '+' : ''}${(+draft.exposure_comp).toFixed(1)}` : '±0'}</output>
+                  <button onClick={() => set('exposure_comp', Math.min(3, Math.round(((draft.exposure_comp || 0) + 1 / 3) * 3) / 3))} aria-label="More exposure"><Icon name="plus" size={18} /></button>
+                </div>
+                <div className="form-grid">
+                  <label>Frame number<input type="number" inputMode="numeric" value={draft.number} onChange={(e) => set('number', e.target.value)} /></label>
+                  <label>Taken at {!editing && <span>(blank = now)</span>}
+                    <input type="datetime-local" step="1" value={draft.taken_at || ''} onChange={(e) => set('taken_at', e.target.value)} />
+                  </label>
+                  <label>Shutter (other)<input value={draft.shutter || ''} placeholder="e.g. 1/90" onChange={(e) => set('shutter', e.target.value)} /></label>
+                </div>
+                <label className="check"><input type="checkbox" checked={useGps} onChange={(e) => { setUseGps(e.target.checked); localStorage.setItem('useGps', e.target.checked ? '1' : '0'); }} /> Record location</label>
+                {!editing && !draft.manualGps && useGps && (
+                  <div className="muted small">
+                    {geo.pos ? `GPS ${geo.pos.lat}, ${geo.pos.lng} (±${geo.pos.acc} m)` : geo.err ? `GPS: ${geo.err}` : 'Waiting for GPS…'}
+                    {' '}<button className="linkish small" onClick={() => setDraft((d) => ({ ...d, manualGps: true, lat: geo.pos?.lat ?? null, lng: geo.pos?.lng ?? null }))}>Edit</button>
+                  </div>
+                )}
+                {(editing || draft.manualGps) && (
+                  <div className="form-grid">
+                    <label>Latitude<input type="number" step="any" inputMode="decimal" value={draft.lat ?? ''} onChange={(e) => set('lat', e.target.value === '' ? null : Number(e.target.value))} /></label>
+                    <label>Longitude<input type="number" step="any" inputMode="decimal" value={draft.lng ?? ''} onChange={(e) => set('lng', e.target.value === '' ? null : Number(e.target.value))} /></label>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+          <div className="sticky-bottom">
+            {flash && <div className="badge green" style={{ marginBottom: 8 }} role="status">{flash}</div>}
+            {editing ? (
+              <div className="row">
+                <button className="danger" onClick={remove}>Delete</button>
+                <button onClick={() => newDraft()}>Cancel</button>
+                <button className="primary grow" onClick={save}>Save frame {draft.number}</button>
+              </div>
+            ) : (
+              <button className="primary big" onClick={save}>Save frame {draft.number}</button>
+            )}
+          </div>
+        </section>
       </div>
-
-      <h3 style={{ marginTop: '1.25rem' }}>Logged</h3>
-      <ul className="frame-list">
-        {[...frames].reverse().map((f) => (
-          <li key={f.client_id || f.id} onClick={() => edit(f)}>
-            <span className="n">{f.number}</span>
-            <span className="grow">
-              <Settings f={f} lensName={lenses.find((l) => l.id === f.lens_id)?.name} />
-              {f.assumed && <button className="ghost small confirm" onClick={(e) => { e.stopPropagation(); confirmFrame(f); }}>Confirm</button>}
-              {f.notes && <div className="muted small">{f.notes}</div>}
-            </span>
-            <span className="muted small">{dateTime(f.taken_at).slice(11)}{f.pending && ' ⟳'}</span>
-          </li>
-        ))}
-        {frames.length === 0 && <li className="muted">Nothing logged yet.</li>}
-      </ul>
-
-      <div style={{ margin: '1.5rem 0' }}>
-        <button style={{ width: '100%' }} onClick={() => setFinishing(true)}>Finish roll</button>
-      </div>
-
-      {finishing && (
-        <Modal title={`Finish ${roll.code}?`} onClose={() => setFinishing(false)}>
-          <p>{frames.length} frame{frames.length === 1 ? '' : 's'} logged. The roll moves to exposed.</p>
-          <button className="primary big" onClick={async () => {
-            await enqueue('POST', `/api/rolls/${rollId}/status`, { to: 'exposed', date: nowLocal() }, { wait: true });
-            go('/');
-          }}>Finish roll</button>
-        </Modal>
-      )}
     </div>
   );
 }

@@ -12,8 +12,9 @@ const mb = (b) => (b > 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.
  * Bring scans into the library and file them under a roll.
  *  - source: a folder or .zip elsewhere on this computer (copied in), or
  *  - inPlace: a folder already inside the photos folder (linked where it is).
+ * rollId: the roll to suggest.
  */
-export default function ImportDialog({ source: initialSource, inPlace, onClose, onDone }) {
+export default function ImportDialog({ source: initialSource, inPlace, rollId, onClose, onDone }) {
   const [source, setSource] = useState(initialSource || '');
   const [typed, setTyped] = useState('');
   const [preview, setPreview] = useState(null);
@@ -39,8 +40,8 @@ export default function ImportDialog({ source: initialSource, inPlace, onClose, 
             {!source && <p className="muted small" style={{ margin: 0 }}>Download the lab's scans (a folder, or the .zip from their email), then choose it here{desktop ? ' or drop it on the Library' : ''}. Glassine copies the images into your photos folder and leaves the download as it is.</p>}
             {desktop ? (
               <div className="row">
-                <button onClick={() => choose('folder')}>Choose folder…</button>
-                <button onClick={() => choose('zip')}>Choose .zip…</button>
+                <button onClick={() => choose('folder')}>Choose folder</button>
+                <button onClick={() => choose('zip')}>Choose .zip</button>
               </div>
             ) : (
               <div className="row" style={{ flexWrap: 'nowrap' }}>
@@ -68,7 +69,7 @@ export default function ImportDialog({ source: initialSource, inPlace, onClose, 
           </div>
         )}
         {(inPlace != null || preview) && (
-          <RollChoice busy={busy} onSubmit={async (choice) => {
+          <RollChoice busy={busy} preselect={rollId} onSubmit={async (choice) => {
             setBusy(true); setError(null);
             try {
               const body = inPlace != null ? { in_place: inPlace, ...choice } : { source, folder, ...choice };
@@ -83,7 +84,7 @@ export default function ImportDialog({ source: initialSource, inPlace, onClose, 
   );
 }
 
-function RollChoice({ onSubmit, busy, step }) {
+function RollChoice({ onSubmit, busy, step, preselect }) {
   const data = useLoad(() => Promise.all([
     get('/api/rolls?status=loaded,exposed,at_lab,developed', { cache: false }), get('/api/stocks'), get('/api/cameras'), get('/api/lenses'),
   ]));
@@ -96,7 +97,7 @@ function RollChoice({ onSubmit, busy, step }) {
     const [rolls] = data.data;
     // Rolls at the lab are the likely match: pick the oldest one.
     const atLab = rolls.filter((r) => r.status === 'at_lab').sort((a, b) => String(a.sent_on).localeCompare(String(b.sent_on)));
-    const guess = atLab[0] || rolls[0];
+    const guess = rolls.find((r) => r.id === preselect) || atLab[0] || rolls[0];
     setMode(guess ? 'existing' : 'new');
     if (guess) { setRollId(String(guess.id)); setExtra((x) => ({ ...x, lab: guess.lab || '', scanned_by: guess.lab && guess.lab !== 'home' ? guess.lab : '' })); }
   }, [data.data, mode]);

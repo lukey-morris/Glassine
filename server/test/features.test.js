@@ -198,8 +198,27 @@ test('stats and film comparison follow the camera each frame was shot with', asy
   assert.equal(s.totals.cost_cents, 2000);
   assert.equal(s.totals.cost_per_frame_cents, 100, 'the roll still in the camera is left out');
   assert.deepEqual(s.cameras.map((c) => [c.name, c.count]), [['A', 2], ['B', 1]]);
+  assert.equal(s.months, null, 'months only make sense for one year');
+  const latest = (await c2.call('GET', '/api/stats?year=latest')).body;
+  assert.equal(latest.year, '2026');
+  assert.deepEqual(latest.months.filter((m) => m.rolls), [{ month: 5, rolls: 1, frames: 1 }]);
+  assert.equal(latest.months.length, 12);
   const g = (await c2.call('GET', `/api/compare?stock_id=${film.id}&by=camera`)).body.groups;
   assert.deepEqual(g.map((x) => [x.label, x.frames]), [['A', 8], ['B', 3]]);
+  await c2.app.close();
+});
+
+test('a finished roll can be put back in its camera (Undo)', async () => {
+  const c2 = await makeApp();
+  const cam = (await c2.call('POST', '/api/cameras', { name: 'A', format: '35mm' })).body;
+  const film = (await c2.call('GET', '/api/stocks')).body[0];
+  await c2.call('POST', '/api/rolls/purchase', { stock_id: film.id, format: '35mm', qty: 1 });
+  const [r] = (await c2.call('GET', '/api/rolls')).body;
+  await c2.call('POST', `/api/rolls/${r.id}/load`, { camera_id: cam.id });
+  await c2.call('POST', `/api/rolls/${r.id}/status`, { to: 'exposed' });
+  const back = (await c2.call('PATCH', `/api/rolls/${r.id}`, { status: 'loaded', camera_id: cam.id, finished_on: null, note: 'Undone' })).body;
+  assert.deepEqual([back.status, back.camera_id, back.finished_on, back.cover_scan_id], ['loaded', cam.id, null, null]);
+  assert.equal((await c2.call('GET', '/api/cameras/loaded')).body[0].roll.id, r.id);
   await c2.app.close();
 });
 

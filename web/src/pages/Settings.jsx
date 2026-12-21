@@ -4,7 +4,7 @@ import { get, post, put } from '../api.js';
 import { ErrorBox, Modal, useLoad, Loading } from '../ui.jsx';
 import PhoneCard from '../PhoneCard.jsx';
 import { UpdateCard } from '../updates.jsx';
-import { currency, dateTime } from '../format.js';
+import { currency, when } from '../format.js';
 import { themePref, setThemePref, ACCENTS, accentPref, setAccent } from '../theme.js';
 
 const desktop = typeof window !== 'undefined' && !!window.glassine?.desktop;
@@ -12,10 +12,10 @@ const desktop = typeof window !== 'undefined' && !!window.glassine?.desktop;
 export default function Settings({ firstRun, onSaved }) {
   const state = useLoad(() => get('/api/settings', { cache: false }));
   return (
-    <div className="stack" style={{ maxWidth: 680 }}>
+    <div className="page" style={{ maxWidth: 720 }}>
       <h1>{firstRun ? 'Welcome to Glassine' : 'Settings'}</h1>
       {firstRun && (
-        <p>Choose the folder where your scans live. Each roll should have its own subfolder inside it,
+        <p style={{ margin: 0 }}>Choose the folder where your scans live. Each roll should have its own subfolder inside it,
           for example <span className="mono">Film/2026/2026-014_Portra400/</span>. You can change this later.</p>
       )}
       <Loading state={state}>
@@ -51,7 +51,7 @@ function SettingsForm({ s, reload, onSaved }) {
           <>
             <div className="row" style={{ flexWrap: 'nowrap' }}>
               <input className="mono" value={dir} placeholder="/Users/you/Pictures/Film" onChange={(e) => setDir(e.target.value)} />
-              {desktop && <button className="primary" onClick={pick}>Choose…</button>}
+              {desktop && <button className="primary" onClick={pick}>Choose</button>}
               {(!desktop || dir !== (s.photos_dir || '')) && <button onClick={() => save()}>Save</button>}
             </div>
             {s.photos_dir && !s.photos_dir_exists && (
@@ -128,14 +128,14 @@ function Backups() {
             {!d.custom && <p className="muted small" style={{ margin: 0 }}>That's on the same disk as your library. To be safe if the disk fails, choose a folder in iCloud Drive or on a NAS.</p>}
             <div className="row">
               <button className="primary" disabled={busy} onClick={() => run(() => post('/api/backups'))}>Back up now</button>
-              {desktop && <button disabled={busy} onClick={pick}>Change folder…</button>}
+              {desktop && <button disabled={busy} onClick={pick}>Change folder</button>}
               {d.custom && <button disabled={busy} onClick={() => run(() => put('/api/backups/folder', { dir: null }))}>Use the app's own folder</button>}
               {desktop && d.backups[0] && <button onClick={() => window.glassine.reveal(`${d.backups[0].dir}/${d.backups[0].name}`)}>Show in folder</button>}
             </div>
             <table>
               <tbody>
                 {(all ? d.backups : d.backups.slice(0, 5)).map((b) => (
-                  <tr key={b.dir + b.name}><td>{dateTime(b.at)}</td><td className="small muted">{KIND[b.kind]}</td><td className="small muted">{size(b.bytes)}</td>
+                  <tr key={b.dir + b.name}><td>{when(b.at)}</td><td className="small muted">{KIND[b.kind]}</td><td className="small muted">{size(b.bytes)}</td>
                     <td style={{ textAlign: 'right' }}><button className="small" disabled={busy} onClick={() => setAsking(b)}>Restore</button></td></tr>
                 ))}
               </tbody>
@@ -147,7 +147,7 @@ function Backups() {
       <ErrorBox error={error} />
       {asking && (
         <Modal title="Restore this backup?" onClose={() => setAsking(null)}>
-          <p>Your library goes back to how it was on {dateTime(asking.at)}. Rolls, frames, notes and ratings added since then are removed from Glassine. Your photo files aren't touched.</p>
+          <p>Your library goes back to how it was on {when(asking.at)}. Rolls, frames, notes and ratings added since then are removed from Glassine. Your photo files aren't touched.</p>
           <p>The library as it is now is backed up first, so you can undo this.</p>
           <button className="primary big" disabled={busy} onClick={restore}>{busy ? 'Restoring…' : 'Restore'}</button>
         </Modal>
@@ -197,7 +197,7 @@ function Appearance() {
           </button>
         ))}
       </div>
-      <p className="muted small" style={{ margin: 0 }}>System follows your computer's light or dark setting. The ☀︎/☾ button in the top bar switches quickly. The accent colour is used for buttons, highlights and selections.</p>
+      <p className="muted small" style={{ margin: 0 }}>System follows your computer's light or dark setting. The button at the bottom of the sidebar switches quickly. The accent colour marks what's selected and what needs you.</p>
       <label style={{ maxWidth: 260 }}>Start page
         <select value={start} onChange={(e) => { setStartPage(e.target.value); setStart(e.target.value); }}>
           {START_PAGES.map(([to, l]) => <option key={to} value={to}>{l}</option>)}

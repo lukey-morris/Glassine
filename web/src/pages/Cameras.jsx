@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
-import { get, post, enqueue } from '../api.js';
-import { useLoad, Loading, Modal, ErrorBox, ExpiryBadge } from '../ui.jsx';
+import { get, post } from '../api.js';
+import { useLoad, Loading, Modal, ErrorBox, ExpiryBadge, PageHead, Empty, Ticks, Menu } from '../ui.jsx';
 import GearPicker from '../picker.jsx';
-import { Reminders } from '../reminders.jsx';
-import { stockName, isoLabel, FORMAT_LABEL, nowLocal } from '../format.js';
+import Icon from '../icons.jsx';
+import PurchaseDialog from '../PurchaseDialog.jsx';
+import { NeedsYou, finishRoll } from '../next.jsx';
+import { clearToast } from '../toast.jsx';
+import { stockName, isoLabel, FORMAT_LABEL, plural, day } from '../format.js';
 import { go } from '../router.js';
 
 export default function Cameras() {
@@ -18,80 +21,95 @@ export default function Cameras() {
   const reload = () => { state.reload(); parked.reload(); };
   const [moving, setMoving] = useState(null);
   const [loading, setLoading] = useState(null);
-  const [finishing, setFinishing] = useState(null);
+  const [buying, setBuying] = useState(false);
+  const [bought, setBought] = useState(0);
+  const loaded = (state.data || []).filter((c) => c.roll);
+  const frames = loaded.reduce((n, c) => n + c.roll.frame_count, 0);
 
   return (
-    <div className="stack">
-      <div className="row spread"><h1>What's loaded</h1></div>
-      <Reminders />
+    <div className="page">
+      <PageHead title="What's loaded" sub={loaded.length ? `${plural(frames, 'frame')} logged across ${plural(loaded.length, 'roll')}` : state.data ? 'No film in a camera right now' : ' '}>
+        <button onClick={() => setBuying(true)}><Icon name="plus" size={18} />Add purchase</button>
+      </PageHead>
       <Loading state={state}>
-        {(cams) => cams.length === 0 ? (
-          <div className="card">
-            <p>No cameras yet.</p>
-            <a className="btn primary" href="#/gear?tab=cameras">Add a camera</a>
-          </div>
-        ) : (
-          <div className="cards">
-            {cams.map((c) => (
-              <div className="card stack" key={c.id}>
-                <div className="row spread">
-                  <h2>{c.name}</h2>
-                  <span className="badge">{FORMAT_LABEL[c.format]}</span>
+        {(cams) => (
+          <div className="dash">
+            <div className="dash-main">
+              {cams.length === 0 ? (
+                <div className="card"><Empty icon="camera" action={<a className="btn primary" href="#/gear?tab=cameras">Add a camera</a>}>Add your first camera to load film into it and log what you shoot.</Empty></div>
+              ) : (
+                <div className="cards">
+                  {cams.map((c) => (c.roll
+                    ? <LoadedCamera key={c.id} camera={c} onMove={() => setMoving(c.roll)} />
+                    : <EmptyCamera key={c.id} camera={c} onLoad={() => setLoading(c)} />))}
                 </div>
-                {c.roll ? (
-                  <>
-                    <div>
-                      <a href={`#/rolls/${c.roll.id}`} style={{ fontSize: '1.05rem' }}>{stockName(c.roll)}</a>
-                      <div className="muted small">
-                        <span className="mono">{c.roll.code}</span> · {isoLabel(c.roll)} · {c.days_loaded === 0 ? 'loaded today' : `${c.days_loaded} day${c.days_loaded === 1 ? '' : 's'} loaded`}
-                      </div>
-                      <div style={{ marginTop: '.4rem' }}>{c.roll.log_mode === 'roll_only' ? <span className="muted">Whole roll only, frames aren't logged</span> : <>
-                        <strong>{c.roll.frame_count}</strong><span className="muted"> / {c.roll.exposures ?? '?'} frames logged</span></>}
-                      </div>
+              )}
+              {parked.data?.length > 0 && (
+                <section className="card stack">
+                  <h2>Part-shot, not in a camera</h2>
+                  {parked.data.map((r) => (
+                    <div key={r.id} className="row spread">
+                      <span><a href={`#/rolls/${r.id}`}>{stockName(r)}</a> <span className="muted small"><span className="mono">{r.code}</span> · {r.frame_count} of {r.exposures ?? '?'} frames logged</span></span>
+                      <button onClick={() => setMoving(r)}>Load again</button>
                     </div>
-                    <div className="row">
-                      {c.roll.log_mode !== 'roll_only' && <button className="primary grow" onClick={() => go(`/log/${c.roll.id}`)}>Log frame</button>}
-                      <button className={c.roll.log_mode === 'roll_only' ? 'primary grow' : ''} onClick={() => setFinishing(c)}>Finish roll</button>
-                      <button onClick={() => setMoving(c.roll)}>Move…</button>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <p className="muted" style={{ margin: 0 }}>Empty · {c.available_rolls} {FORMAT_LABEL[c.format]} roll{c.available_rolls === 1 ? '' : 's'} in stock</p>
-                    <button className="primary" disabled={!c.available_rolls} onClick={() => setLoading(c)}>Load roll</button>
-                  </>
-                )}
-              </div>
-            ))}
+                  ))}
+                </section>
+              )}
+            </div>
+            <NeedsYou key={bought} onChange={reload} />
           </div>
         )}
       </Loading>
-      {parked.data?.length > 0 && (
-        <div className="card stack">
-          <h2>Part-shot, not in a camera</h2>
-          {parked.data.map((r) => (
-            <div key={r.id} className="row spread">
-              <span><a href={`#/rolls/${r.id}`}>{stockName(r)}</a> <span className="muted small"><span className="mono">{r.code}</span> · {r.frame_count} / {r.exposures ?? '?'} frames logged</span></span>
-              <button onClick={() => setMoving(r)}>Load again…</button>
-            </div>
-          ))}
-        </div>
-      )}
-      {moving && <MoveRollDialog roll={moving} onClose={() => setMoving(null)} onDone={() => { setMoving(null); reload(); }} />}
-      {loading && <LoadRollDialog camera={loading} onClose={() => setLoading(null)} onDone={() => { setLoading(null); reload(); }} />}
-      {finishing && (
-        <Modal title={`Finish ${finishing.roll.code}?`} onClose={() => setFinishing(null)}>
-          <p>Marks the roll as exposed and frees up the {finishing.name}.</p>
-          <button className="primary big" onClick={async () => {
-            await enqueue('POST', `/api/rolls/${finishing.roll.id}/status`, { to: 'exposed', date: nowLocal() }, { wait: true });
-            setFinishing(null);
-            state.reload();
-          }}>Finish roll</button>
-        </Modal>
-      )}
+      {moving && <MoveRollDialog roll={moving} onClose={() => setMoving(null)} onDone={() => { clearToast(); setMoving(null); reload(); }} />}
+      {loading && <LoadRollDialog camera={loading} onClose={() => setLoading(null)} onDone={() => { clearToast(); setLoading(null); reload(); }} />}
+      {buying && <PurchaseDialog onClose={() => setBuying(false)} onAdded={() => { reload(); setBought((n) => n + 1); }} />}
     </div>
   );
 }
+
+function LoadedCamera({ camera: c, onMove }) {
+  const r = c.roll;
+  const whole = r.log_mode === 'roll_only';
+  const left = r.exposures == null ? null : r.exposures - r.frame_count;
+  return (
+    <article className="card cam">
+      <header><h2>{c.name}</h2><span className="badge code">{FORMAT_LABEL[c.format]}</span></header>
+      <div>
+        <a className="film" href={`#/rolls/${r.id}`}>{stockName(r)}</a>
+        <div className="muted small" style={{ marginTop: 4 }}><span className="mono">{r.code}</span> · {isoLabel(r)} · {c.days_loaded ? `${plural(c.days_loaded, 'day')} in` : 'loaded today'}</div>
+      </div>
+      {whole ? <p className="muted small" style={{ margin: 0 }}>Whole roll only, frames aren't logged</p> : (
+        <div>
+          <Ticks done={r.frame_count} total={r.exposures} />
+          <div className="row spread muted small" style={{ marginTop: 8 }}>
+            <span><strong style={{ color: 'var(--text)' }}>{r.frame_count}</strong> of {r.exposures ?? '?'} logged</span>
+            {left != null && <span>{left > 0 ? `${left} left` : left ? `${-left} extra` : 'Full'}</span>}
+          </div>
+        </div>
+      )}
+      <footer>
+        {!whole && <button className="primary grow" onClick={() => go(`/log/${r.id}`)}>Log a frame</button>}
+        <button className={whole ? 'primary grow' : ''} onClick={() => finishRoll(r)}>{whole ? 'Finish roll' : 'Finish'}</button>
+        <Menu label={`More for ${r.code}`}>
+          <button onClick={onMove}>Move or take out</button>
+          <a className="btn" href={`#/rolls/${r.id}`}>Open the roll</a>
+          <a className="btn" href={`#/labels?ids=${r.id}`}>Print a sleeve label</a>
+        </Menu>
+      </footer>
+    </article>
+  );
+}
+
+const EmptyCamera = ({ camera: c, onLoad }) => (
+  <article className="card cam vacant">
+    <header><h2>{c.name}</h2><span className="badge code">{FORMAT_LABEL[c.format]}</span></header>
+    <div>
+      <div className="film muted">Empty</div>
+      <div className="muted small" style={{ marginTop: 4 }}>{c.available_rolls ? `${plural(c.available_rolls, 'roll')} of ${FORMAT_LABEL[c.format]} in stock` : `No ${FORMAT_LABEL[c.format]} in stock`}</div>
+    </div>
+    <footer><button className="grow" disabled={!c.available_rolls} onClick={onLoad}><Icon name="plus" size={18} />Load a roll</button></footer>
+  </article>
+);
 
 /** Move a part-shot roll to another camera, or take it out to finish later. */
 export function MoveRollDialog({ roll, onClose, onDone }) {
@@ -148,11 +166,11 @@ export function LoadRollDialog({ camera, onClose, onDone }) {
     <Modal title={`Load ${camera.name}`} onClose={onClose}>
       {!pick ? (
         <Loading state={rolls}>
-          {(list) => list.length === 0 ? <p className="muted">No {FORMAT_LABEL[camera.format]} rolls in stock.</p> : (
+          {(list) => list.length === 0 ? <Empty icon="box">No {FORMAT_LABEL[camera.format]} rolls in stock.</Empty> : (
             <div className="stack">
               <p className="muted small" style={{ margin: 0 }}>Oldest expiry first.</p>
               {list.map((r) => (
-                <button key={r.id} style={{ width: '100%', justifyContent: 'space-between' }} onClick={() => choose(r)}>
+                <button key={r.id} style={{ width: '100%', justifyContent: 'space-between', borderRadius: 12, minHeight: 48 }} onClick={() => choose(r)}>
                   <span>{stockName(r)} <span className="muted">· {r.status === 'loaded' ? `${r.code}, part-shot (${r.frame_count} frames)` : `${r.exposures ?? '?'} exp`}</span></span>
                   <ExpiryBadge state={r.expiry_state} date={r.expires_on} />
                 </button>
@@ -165,7 +183,7 @@ export function LoadRollDialog({ camera, onClose, onDone }) {
           <div><strong>{stockName(pick)}</strong> <span className="muted">· box ISO {pick.box_iso}</span></div>
           {pick.expired && (
             <div className="notice">
-              This roll expired {pick.expired.years_past} year{pick.expired.years_past === 1 ? '' : 's'} ago ({pick.expires_on}).
+              This roll expired {pick.expired.years_past} year{pick.expired.years_past === 1 ? '' : 's'} ago ({day(pick.expires_on)}).
               A common rule of thumb is to overexpose about 1 stop per decade past expiry, so about {pick.expired.stops.toFixed(1)} stop{pick.expired.stops > 1 ? 's' : ''} here.
               It depends a lot on how the film was stored, so treat it as a starting point.
             </div>

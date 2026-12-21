@@ -10,6 +10,8 @@ export const ROLL_SELECT = `
     (SELECT name FROM lens WHERE id = r.lens_id) AS lens_name,
     (SELECT COUNT(*) FROM frame f WHERE f.roll_id = r.id) AS frame_count,
     (SELECT COUNT(*) FROM scan_file sf WHERE sf.roll_id = r.id) AS scan_count,
+    (SELECT sf.id FROM scan_file sf LEFT JOIN frame f ON f.id = sf.frame_id WHERE sf.roll_id = r.id
+      ORDER BY sf.kind = 'final' DESC, COALESCE(f.flag, 0) DESC, COALESCE(f.rating, 0) DESC, f.number, sf.id LIMIT 1) AS cover_scan_id,
     (SELECT group_concat(name, ' → ') FROM (SELECT c2.name FROM roll_camera rc JOIN camera c2 ON c2.id = rc.camera_id
       WHERE rc.roll_id = r.id ORDER BY rc.start_frame)) AS camera_names
   FROM film_roll r

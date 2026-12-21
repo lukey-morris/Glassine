@@ -96,7 +96,7 @@ A Lightroom-style view of your photos folder: the folder tree on the left (with 
 - **Negative finder**: give a roll a binder and page, and it shows on the roll, its label and its contact sheet.
 
 ### Light and dark mode
-Follows your computer's setting by default. Choose Light or Dark in **Settings → Appearance**, or switch with the ☀︎/☾ button in the top bar. The accent colour can be Yellow, Green, Red or Purple. The same settings choose the **start page**: where Glassine opens, and where clicking its logo takes you.
+Follows your computer's setting by default. Choose Light or Dark in **Settings → Appearance**, or switch with the button at the bottom of the sidebar. The accent colour marks what's selected or needs you, and can be Yellow, Green, Red or Purple. The same settings choose the **start page**: where Glassine opens, and where clicking its logo takes you.
 
 ### Import from a lab
 Got your scans back by email? Download them, then **Import…** (or drag the folder or `.zip` onto the Library). Glassine copies the images into your photos folder as `YYYY/CODE_Stock/`, files them under the roll you logged (or a new one, for rolls you never logged) and marks it scanned. If the download has `JPEG/` and `TIFF/` subfolders, you choose which to import. The download itself is left as it is, and existing files are never overwritten.
@@ -186,7 +186,7 @@ Version 0.1.0 doesn't have this yet, so install the next version by hand, over t
 4. **Load a roll** from **Cameras**. It gets a roll code (`2026-001`, `2026-002`, …) and your shot ISO.
 5. **Log frames** as you shoot, then **Finish roll**.
 6. Move the roll along as it goes to the lab and comes back, using the buttons on the roll page.
-7. **Library → Import…** the lab's scans (or, for scans already in your photos folder, the roll's **Scans tab**: pick the folder, check the matching and save).
+7. **Library → Import** the lab's scans (or, for scans already in your photos folder, the roll's **Scans tab**: pick the folder, check the matching and save).
 8. **Metadata tab**: preview, then write. Import into Lightroom or digiKam and the film camera, lens and keywords are there.
 
 ### What Glassine touches

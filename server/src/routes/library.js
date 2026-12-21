@@ -238,7 +238,7 @@ async function openImportSource(db, root, b, rollId) {
 export default async function libraryRoutes(app, { db, config }) {
   let cache = null; // last sync result for this photos folder
 
-  const rollsByFolder = () => new Map(db.prepare(`SELECT r.id, r.code, r.folder, r.status, s.manufacturer || ' ' || s.name AS stock
+  const rollsByFolder = () => new Map(db.prepare(`SELECT r.id, r.code, r.folder, r.status, s.manufacturer || ' ' || s.name AS stock, s.name AS stock_name
     FROM film_roll r JOIN film_stock s ON s.id = r.stock_id WHERE r.folder IS NOT NULL AND r.folder != ''`).all()
     .map((r) => [r.folder, r]));
 
