@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useRoute, match } from './router.js';
 import { onQueueChange, pendingQueue, sync } from './api.js';
 import Cameras from './pages/Cameras.jsx';
@@ -10,14 +10,23 @@ import Gear from './pages/Gear.jsx';
 import Library from './pages/Library.jsx';
 import Search from './pages/Search.jsx';
 import Settings from './pages/Settings.jsx';
+import Stats from './pages/Stats.jsx';
+import Labels from './pages/Labels.jsx';
+import PrintPage from './pages/Print.jsx';
+import OpenCode from './pages/OpenCode.jsx';
+import { UpdateBanner } from './updates.jsx';
 import { get } from './api.js';
 import { themePref, resolvedTheme, setThemePref, onThemeChange } from './theme.js';
+
+const MapPage = lazy(() => import('./pages/Map.jsx')); // the map library is only loaded when it's opened
 
 const NAV = [
   ['/', 'Cameras'],
   ['/inventory', 'Inventory'],
   ['/rolls', 'Rolls'],
   ['/library', 'Library'],
+  ['/map', 'Map'],
+  ['/stats', 'Stats'],
   ['/search', 'Search'],
   ['/gear', 'Gear'],
   ['/settings', 'Settings'],
@@ -52,31 +61,43 @@ function ThemeToggle() {
 }
 
 export default function App() {
-  const { path, query } = useRoute();
+  const route = useRoute();
+  // Pages made for paper: no toolbar, always black on white.
+  if (route.path.startsWith('/print/')) return <PrintPage path={route.path} query={route.query} />;
+  return <Shell {...route} />;
+}
+
+function Shell({ path, query }) {
   const { online, pending } = useOnline();
   const [setup, setSetup] = useState(null); // null = checking, true = needs a photos folder
   const checkSetup = () => get('/api/settings', { cache: false }).then((s) => setSetup(!s.photos_dir), () => setSetup(false));
   useEffect(() => { checkSetup(); }, []);
+  // A glassine:// link (from a sleeve label) opened while the app is running.
+  useEffect(() => window.glassine?.onOpen?.((to) => { location.hash = to; }), []);
   let page, p;
   if (setup) page = <Settings firstRun onSaved={() => { setSetup(false); location.hash = '/'; }} />;
   else if (path === '/') page = <Cameras />;
   else if (path === '/inventory') page = <Inventory />;
   else if (path === '/rolls') page = <Rolls query={query} />;
-  else if ((p = match('/rolls/:id', path))) page = <Roll id={p.id} tab={query.tab} />;
-  else if ((p = match('/log/:id', path))) page = <Logger id={p.id} />;
+  else if ((p = match('/rolls/:id', path))) page = <Roll key={p.id} id={p.id} tab={query.tab} />;
+  else if ((p = match('/log/:id', path))) page = <Logger key={p.id} id={p.id} />;
   else if (path === '/gear') page = <Gear tab={query.tab} />;
   else if (path === '/library') page = <Library query={query} />;
+  else if (path === '/map') page = <Suspense fallback={<p className="muted">Loading map…</p>}><MapPage /></Suspense>;
+  else if (path === '/stats') page = <Stats query={query} />;
+  else if (path === '/labels') page = <Labels query={query} />;
+  else if ((p = match('/open/:code', path))) page = <OpenCode code={p.code} />;
   else if (path === '/search') page = <Search q={query.q} />;
   else if (path === '/settings') page = <Settings />;
   else page = <p>Not found. <a href="#/">Home</a></p>;
 
   const section = '/' + (path.split('/')[1] || '');
-  const active = section === '/log' ? '/' : section;
+  const active = section === '/log' ? '/' : ['/labels', '/open'].includes(section) ? '/rolls' : section;
   return (
     <>
       <header className="topbar">
         <nav>
-          <span className="brand">Glassine</span>
+          <a className="brand" href="#/stats" title="Stats">Glassine</a>
           {NAV.map(([to, label]) => (
             <a key={to} href={'#' + to} className={active === to ? 'active' : ''}>{label}</a>
           ))}
@@ -88,7 +109,8 @@ export default function App() {
           {!online && !desktop ? 'Offline. ' : ''}{pending > 0 ? `${pending} change${pending > 1 ? 's' : ''} waiting to sync` : 'Showing saved data'}
         </div>
       )}
-      <main className={path === '/library' && !setup ? 'wide' : ''}>{page}</main>
+      <UpdateBanner />
+      <main className={['/library', '/map'].includes(path) && !setup ? 'wide' : ''}>{page}</main>
     </>
   );
 }

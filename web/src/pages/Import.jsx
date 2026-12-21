@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { get, post } from '../api.js';
 import { useLoad, Modal, ErrorBox } from '../ui.jsx';
+import GearPicker from '../picker.jsx';
 import { FORMATS, FORMAT_LABEL, STATUS_LABEL, stockName, todayLocal } from '../format.js';
 
 const desktop = typeof window !== 'undefined' && !!window.glassine?.desktop;
@@ -106,7 +107,7 @@ function RollChoice({ onSubmit, busy, step }) {
     const r = rolls.find((x) => String(x.id) === id);
     if (r?.lab) setExtra((x) => ({ ...x, lab: r.lab, scanned_by: x.scanned_by || (r.lab !== 'home' ? r.lab : '') }));
   };
-  const ok = mode === 'existing' ? !!rollId : !!n.stock_id && !!n.format;
+  const ok = mode === 'existing' ? !!rollId : !!n.format;
   const submit = (e) => {
     e.preventDefault();
     const num = (v) => (v === '' ? undefined : Number(v));
@@ -130,29 +131,14 @@ function RollChoice({ onSubmit, busy, step }) {
         </label>
       ) : (
         <div className="form-grid">
-          <label>Film stock
-            <select required value={n.stock_id} onChange={(e) => setN({ ...n, stock_id: e.target.value })}>
-              <option value="">Choose…</option>
-              {stocks.map((s) => <option key={s.id} value={s.id}>{s.manufacturer} {s.name}</option>)}
-            </select>
-          </label>
+          <GearPicker label="Film stock" kind="stocks" required list={stocks} value={n.stock_id} onChange={(v) => setN((x) => ({ ...x, stock_id: v }))} />
           <label>Format
             <select value={n.format} onChange={(e) => setN({ ...n, format: e.target.value })}>
               {FORMATS.map((f) => <option key={f} value={f}>{FORMAT_LABEL[f]}</option>)}
             </select>
           </label>
-          <label>Camera
-            <select value={n.camera_id} onChange={(e) => setN({ ...n, camera_id: e.target.value })}>
-              <option value="">—</option>
-              {cameras.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </label>
-          <label>Lens
-            <select value={n.lens_id} onChange={(e) => setN({ ...n, lens_id: e.target.value })}>
-              <option value="">—</option>
-              {lenses.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-            </select>
-          </label>
+          <GearPicker label="Camera" kind="cameras" list={cameras} format={n.format} value={n.camera_id} onChange={(v) => setN((x) => ({ ...x, camera_id: v }))} />
+          <GearPicker label="Lens" kind="lenses" list={lenses} value={n.lens_id} onChange={(v) => setN((x) => ({ ...x, lens_id: v }))} />
           <label>Shot around<input type="date" max={todayLocal()} value={n.loaded_on} onChange={(e) => setN({ ...n, loaded_on: e.target.value })} /></label>
           <label>Exposures<input type="number" value={n.exposures} onChange={(e) => setN({ ...n, exposures: e.target.value })} /></label>
         </div>

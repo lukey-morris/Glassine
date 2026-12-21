@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { STATUS_LABEL } from './format.js';
+import GearPicker from './picker.jsx';
 
 export function useLoad(fn, deps = []) {
   const [state, setState] = useState({ data: null, error: null, loading: true });
@@ -48,7 +49,7 @@ export function ExpiryBadge({ state, date }) {
 
 export const StatusBadge = ({ status }) => <span className={`badge status-${status}`}>{STATUS_LABEL[status] || status}</span>;
 
-/** Simple form driven by field specs: { k, label, type?, options?, wide?, step? } */
+/** Simple form driven by field specs: { k, label, type?, options?, wide?, step?, gear? }. gear: props for a film, camera or lens picker. */
 export function Fields({ fields, value, onChange }) {
   const set = (k, v) => onChange({ ...value, [k]: v });
   // A required select with no "—" option shows its first option, so make that the
@@ -62,7 +63,9 @@ export function Fields({ fields, value, onChange }) {
   }, [missing.map((f) => f.k).join(), fields.map((f) => f.options?.length ?? 0).join()]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="form-grid">
-      {fields.map((f) => (
+      {fields.map((f) => (f.gear ? (
+        <GearPicker key={f.k} label={f.label} required={f.required} wide={f.wide} {...f.gear} value={value[f.k] ?? ''} onChange={(v) => set(f.k, v)} />
+      ) : (
         <label key={f.k} className={f.wide ? 'wide' : ''}>
           {f.label}
           {f.options ? (
@@ -81,7 +84,7 @@ export function Fields({ fields, value, onChange }) {
           )}
           {f.hint && <span className="small" style={{ display: 'block', marginTop: '.25rem' }}>{f.hint}</span>}
         </label>
-      ))}
+      )))}
     </div>
   );
 }

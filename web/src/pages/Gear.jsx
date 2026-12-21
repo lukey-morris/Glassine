@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { get, post, patch, del } from '../api.js';
 import { useLoad, Loading, Modal, Fields, ErrorBox, clean } from '../ui.jsx';
+import { matches } from '../picker.jsx';
 import { FORMATS, FORMAT_LABEL, TYPE_LABEL, PROCESSES, splitCameraName } from '../format.js';
 
+const LOG_MODE = { frames: 'Log each frame', roll_only: 'Whole roll only' };
 const TABS = { cameras: 'Cameras', lenses: 'Lenses', stocks: 'Film stocks' };
 
 export default function Gear({ tab = 'cameras' }) {
@@ -21,7 +23,8 @@ export default function Gear({ tab = 'cameras' }) {
           { k: 'format', label: 'Format', required: true, options: FORMATS.map((f) => [f, FORMAT_LABEL[f]]) },
           { k: 'make', label: 'Make', placeholder: 'e.g. Leica', hint: 'Written to the scans as the camera make' },
           { k: 'model', label: 'Model', placeholder: 'e.g. M4', hint: 'Written to the scans as the camera model' },
-          { k: 'default_lens_id', label: 'Default lens', options: (lenses.data || []).map((l) => [l.id, l.name]) },
+          { k: 'default_lens_id', label: 'Default lens', gear: { kind: 'lenses', list: lenses.data || [], onAdded: lenses.reload } },
+          { k: 'log_mode', label: 'Logging', required: true, options: Object.entries(LOG_MODE), hint: 'Used for each roll you load into it' },
           { k: 'notes', label: 'Notes', type: 'textarea', wide: true },
         ]}
         columns={[['name', 'Name'],
@@ -39,13 +42,14 @@ export default function Gear({ tab = 'cameras' }) {
           { k: 'max_aperture', label: 'Max aperture (f/)', type: 'number', step: 'any' },
         ]}
         columns={[['name', 'Name'], ['mount', 'Mount'], ['focal_mm', 'mm'], ['max_aperture', 'Max f/']]} />}
-      {tab === 'stocks' && <Resource key="stocks" name="stocks" single="film stock" numeric={['box_iso']}
+      {tab === 'stocks' && <Resource key="stocks" name="stocks" single="film stock" numeric={['box_iso', 'low_at']}
         fields={[
           { k: 'manufacturer', label: 'Manufacturer', required: true },
           { k: 'name', label: 'Name', required: true },
           { k: 'box_iso', label: 'Box ISO', type: 'number', required: true },
           { k: 'type', label: 'Type', required: true, options: Object.entries(TYPE_LABEL) },
           { k: 'process', label: 'Process', required: true, options: PROCESSES },
+          { k: 'low_at', label: 'Remind me when this many are left', type: 'number', placeholder: 'General setting', hint: '0 turns the reminder off for this film' },
           { k: 'notes', label: 'Notes', type: 'textarea', wide: true },
         ]}
         columns={[['manufacturer', 'Make'], ['name', 'Name'], ['box_iso', 'ISO'], ['type', 'Type', (v) => TYPE_LABEL[v]], ['process', 'Process']]} />}
@@ -68,6 +72,7 @@ function Resource({ name, single, fields, columns, numeric, hint, onChange, tran
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [error, setError] = useState(null);
+  const [find, setFind] = useState('');
   const open = (r) => { setError(null); setEditing(transform ? transform({ ...r, name: '' }, r) : r); };
   const setForm = (next) => setEditing((prev) => (transform ? transform(prev, next) : next));
   const save = async (e) => {
@@ -90,6 +95,7 @@ function Resource({ name, single, fields, columns, numeric, hint, onChange, tran
     <div className="stack">
       <div className="row spread">
         {hint ? <p className="muted small" style={{ margin: 0, maxWidth: 600 }}>{hint}</p> : <span />}
+        {state.data?.length > 20 && <input type="search" aria-label={`Find a ${single}`} placeholder={`Find a ${single}…`} style={{ width: 240 }} value={find} onChange={(e) => setFind(e.target.value)} />}
         <button className="primary" onClick={() => open({})}>+ Add {single}</button>
       </div>
       <Loading state={state}>
@@ -98,7 +104,7 @@ function Resource({ name, single, fields, columns, numeric, hint, onChange, tran
             <table>
               <thead><tr>{columns.map(([k, l]) => <th key={k}>{l}</th>)}<th /></tr></thead>
               <tbody>
-                {rows.map((r) => (
+                {rows.filter((r) => matches(label(r), find)).map((r) => (
                   <tr key={r.id} className="click" onClick={() => open(r)}>
                     {columns.map(([k, , fmt]) => <td key={k}>{fmt ? fmt(r[k], r) : r[k]}</td>)}
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>

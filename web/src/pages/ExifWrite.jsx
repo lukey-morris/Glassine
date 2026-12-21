@@ -22,6 +22,7 @@ export default function ExifWrite({ roll, onDone }) {
     setBusy(false);
   };
   const resultFor = (id) => results?.results.find((r) => r.scan_id === id);
+  const guesses = preview?.filter((p) => /aperture|shutter/.test(p.assumed || '')).length;
   const written = roll.scans.filter((s) => s.exif_written_at).length;
 
   return (
@@ -42,6 +43,9 @@ export default function ExifWrite({ roll, onDone }) {
         <div className={results.failed ? 'error' : 'notice'} style={results.failed ? undefined : { background: 'var(--green-bg)', borderColor: 'var(--green)', color: 'var(--green-ink)' }}>
           {results.ok} written, {results.failed} failed.
         </div>
+      )}
+      {guesses > 0 && (
+        <div className="notice">{guesses} frame{guesses === 1 ? ' has' : 's have'} an aperture or shutter speed that Quick Shot only carried over. Those stay out of the files until you confirm them under <a href={`#/rolls/${roll.id}?tab=frames`}>Frames</a>.</div>
       )}
       {preview && (
         <div className="card table-wrap">

@@ -37,6 +37,12 @@ export function isoLabel(roll) {
   return `ISO ${roll.shot_iso} (${stops > 0 ? 'push' : 'pull'} ${txt})`;
 }
 
+/** Where a roll's negatives are filed: "Binder 3, page 14". */
+export const filedAt = (r) => [r?.binder && `Binder ${String(r.binder).replace(/^binder\s+/i, '')}`, r?.binder_page && `page ${r.binder_page}`].filter(Boolean).join(', ');
+
+/** Values Quick Shot carried over and nobody confirmed. */
+export const isAssumed = (f, k) => !!f?.assumed && f.assumed.split(',').includes(k);
+
 /** Best guess at EXIF Make/Model from a camera's display name: "Leica M4" → Leica / M4. */
 export function splitCameraName(name = '') {
   const t = name.trim().split(/\s+/).filter(Boolean);
