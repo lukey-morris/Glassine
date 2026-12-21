@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { get, enqueue, pendingQueue, onQueueChange, clientId } from '../api.js';
 import { Modal, ErrorBox } from '../ui.jsx';
-import { stockName, isoLabel, nowLocal, dateTime } from '../format.js';
+import GearPicker from '../picker.jsx';
+import { stockName, isoLabel, nowLocal, dateTime, isAssumed } from '../format.js';
 import { go } from '../router.js';
 
 const FULL = [1, 1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22, 32];
@@ -19,6 +20,9 @@ export function applyQueue(frames, queue, rollId) {
       const i = out.findIndex((f) => (b.client_id && f.client_id === b.client_id) || (b.number != null && f.number === b.number));
       if (i >= 0) out[i] = { ...out[i], ...b, pending: true };
       else out.push({ ...b, pending: true });
+    } else if (q.method === 'PATCH' && q.url.startsWith('/api/frames/by-client/')) {
+      const cid = q.url.split('/').pop();
+      out = out.map((f) => (f.client_id === cid ? { ...f, ...q.body, pending: true } : f));
     } else if (q.method === 'PATCH' && q.url.startsWith('/api/frames/')) {
       const id = Number(q.url.split('/').pop());
       out = out.map((f) => (f.id === id ? { ...f, ...q.body, pending: true } : f));
@@ -41,13 +45,25 @@ function useGeo(enabled) {
   useEffect(() => {
     if (!enabled || !navigator.geolocation) return;
     const id = navigator.geolocation.watchPosition(
-      (p) => { setPos({ lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), acc: Math.round(p.coords.accuracy) }); setErr(null); },
+      (p) => { setPos({ at: p.timestamp, lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), acc: Math.round(p.coords.accuracy) }); setErr(null); },
       (e) => setErr(e.message || 'Location unavailable'),
       { enableHighAccuracy: true, maximumAge: 30000, timeout: 20000 },
     );
     return () => navigator.geolocation.clearWatch(id);
   }, [enabled]);
   return { pos, err };
+}
+
+/** Aperture, shutter and lens. Values Quick Shot carried over are marked "assumed". */
+export function Settings({ f, lensName }) {
+  const parts = [['aperture', f.aperture && `f/${f.aperture}`], ['shutter', f.shutter], ['lens_id', lensName]].filter(([, v]) => v);
+  if (!parts.length) return <span className="muted">no settings</span>;
+  return (
+    <>
+      {parts.map(([k, v], i) => <span key={k}>{i ? ' · ' : ''}<span className={isAssumed(f, k) ? 'assumed' : ''}>{v}</span></span>)}
+      {f.assumed && <span className="badge assumed-badge" title="Carried over from the frame before. Confirm it or edit the frame.">assumed</span>}
+    </>
+  );
 }
 
 export default function Logger({ id }) {
@@ -60,11 +76,17 @@ export default function Logger({ id }) {
   const [editing, setEditing] = useState(null); // frame being edited (else: new frame)
   const [halfStops, setHalfStops] = useState(() => pref('halfStops', false));
   const [useGps, setUseGps] = useState(() => pref('useGps', !window.glassine?.desktop));
+  const [otherLens, setOtherLens] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [flash, setFlash] = useState(null);
   const geo = useGeo(useGps);
   const flashTimer = useRef();
+  const [cams, setCams] = useState([]);
+  // Frames made on this screen, so they're never missing between being sent and the next refresh.
+  const [made, setMade] = useState([]);
+  const [undo, setUndo] = useState(null); // the last Quick Shot: { client_id, number }
+  const top = useRef({ removed: new Set(), last: 0, needGps: [] });
 
   const refresh = useCallback(async () => {
     try { setRoll(await get(`/api/rolls/${rollId}`)); setError(null); }
@@ -74,6 +96,7 @@ export default function Logger({ id }) {
   useEffect(() => {
     refresh();
     get('/api/lenses').then(setLenses).catch(() => {});
+    get('/api/cameras/loaded').then((c) => setCams(c.filter((x) => x.roll && x.roll.log_mode !== 'roll_only'))).catch(() => {});
     pendingQueue().then(setQueue);
     return onQueueChange((q) => {
       setQueue(q);
@@ -81,7 +104,15 @@ export default function Logger({ id }) {
     });
   }, [refresh]);
 
-  const frames = useMemo(() => (roll ? applyQueue(roll.frames, queue, rollId) : []), [roll, queue, rollId]);
+  const merge = useCallback((q, extra = []) => {
+    if (!roll) return [];
+    const out = applyQueue(roll.frames, q, rollId).filter((f) => !top.current.removed.has(f.client_id));
+    for (const m of [...made, ...extra]) {
+      if (!top.current.removed.has(m.client_id) && !out.some((f) => f.client_id === m.client_id || f.number === m.number)) out.push(m);
+    }
+    return out.sort((a, b) => a.number - b.number);
+  }, [roll, rollId, made]);
+  const frames = useMemo(() => merge(queue), [merge, queue]);
   const nextNumber = frames.reduce((m, f) => Math.max(m, f.number), 0) + 1;
 
   // Start a fresh draft carrying over the previous frame's lens/aperture/shutter.
@@ -93,6 +124,50 @@ export default function Logger({ id }) {
   }, [frames, roll]);
 
   useEffect(() => { if (roll && !draft) newDraft(); }, [roll, draft, newDraft]);
+
+  /**
+   * One tap, one frame: next number, the time, and the previous frame's lens, aperture and shutter
+   * marked as assumed. Saved before anything slow; a location that arrives later is added then.
+   */
+  const quickShot = async () => {
+    const t = top.current;
+    const number = Math.max(t.last, nextNumber - 1) + 1; // a ref, so fast taps can't share a number
+    t.last = number;
+    const prev = [...frames, ...(t.prev ? [t.prev] : [])].filter((f) => f.number < number).sort((a, b) => a.number - b.number).at(-1);
+    const carried = prev ? Object.fromEntries(CARRY.map((k) => [k, prev[k] ?? null])) : { lens_id: roll.camera?.default_lens_id ?? null, aperture: null, shutter: null };
+    const pos = useGps && geo.pos && Date.now() - geo.pos.at < 5 * 60000 ? geo.pos : null;
+    const f = { ...carried, client_id: clientId(), number, taken_at: nowLocal(), lat: pos?.lat ?? null, lng: pos?.lng ?? null,
+      assumed: CARRY.filter((k) => carried[k] != null).join(',') || null };
+    t.prev = f;
+    setMade((m) => [...m, f]);
+    setUndo(f);
+    if (useGps && !pos) t.needGps.push({ id: f.client_id, at: Date.now() });
+    if (navigator.vibrate) navigator.vibrate(15);
+    await enqueue('POST', `/api/rolls/${rollId}/frames`, f);
+    setDraft((d) => (editing ? d : { ...d, number: t.last + 1, lens_id: d.lens_id ?? carried.lens_id }));
+  };
+  const undoQuick = async () => {
+    const t = top.current;
+    t.removed.add(undo.client_id);
+    t.needGps = t.needGps.filter((x) => x.id !== undo.client_id);
+    t.last = Math.min(t.last, undo.number - 1);
+    t.prev = null;
+    setMade((m) => m.filter((f) => f.client_id !== undo.client_id));
+    setUndo(null);
+    if (!editing) setDraft((d) => ({ ...d, number: undo.number }));
+    await enqueue('DELETE', `/api/frames/by-client/${undo.client_id}`);
+  };
+  // Attach a location to Quick Shots taken just before the first fix.
+  useEffect(() => {
+    if (!geo.pos) return;
+    const wait = top.current.needGps;
+    top.current.needGps = [];
+    for (const w of wait) if (Date.now() - w.at < 2 * 60000) enqueue('PATCH', `/api/frames/by-client/${w.id}`, { lat: geo.pos.lat, lng: geo.pos.lng });
+  }, [geo.pos]);
+  const confirmFrame = (f) => {
+    if (f.id) enqueue('PATCH', `/api/frames/${f.id}`, { assumed: null });
+    else enqueue('PATCH', `/api/frames/by-client/${f.client_id}`, { assumed: null });
+  };
 
   const set = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
   const toggle = (k, v) => setDraft((d) => ({ ...d, [k]: d[k] === v ? null : v }));
@@ -110,7 +185,9 @@ export default function Logger({ id }) {
       shutter: d.shutter || null,
       exposure_comp: d.exposure_comp || null,
       notes: d.notes?.trim() || null,
+      assumed: null, // saved by hand, so no longer a guess
     };
+    const cid = clientId();
     if (editing) {
       body.taken_at = d.taken_at || editing.taken_at || null;
       body.lat = d.lat ?? null; body.lng = d.lng ?? null;
@@ -120,18 +197,22 @@ export default function Logger({ id }) {
       body.taken_at = d.taken_at || nowLocal();
       const p = d.manualGps ? { lat: d.lat, lng: d.lng } : useGps ? geo.pos : null;
       body.lat = p?.lat ?? null; body.lng = p?.lng ?? null;
-      await enqueue('POST', `/api/rolls/${rollId}/frames`, { ...body, client_id: clientId() });
+      await enqueue('POST', `/api/rolls/${rollId}/frames`, { ...body, client_id: cid });
+      setMade((m) => [...m, { ...body, client_id: cid }]);
+      top.current.last = Math.max(top.current.last, body.number);
     }
+    setUndo(null);
     clearTimeout(flashTimer.current);
     setFlash(`Frame ${body.number} saved`);
     flashTimer.current = setTimeout(() => setFlash(null), 1500);
     const q = await pendingQueue();
-    const list = applyQueue(roll.frames, q, rollId);
-    newDraft(list);
+    newDraft(merge(q, editing ? [] : [{ ...body, client_id: cid }]));
     if (navigator.vibrate) navigator.vibrate(15);
   };
 
   const remove = async () => {
+    if (editing.client_id) top.current.removed.add(editing.client_id);
+    top.current.last = 0; top.current.prev = null; setUndo(null);
     if (editing.client_id) await enqueue('DELETE', `/api/frames/by-client/${editing.client_id}`);
     else await enqueue('DELETE', `/api/frames/${editing.id}`);
     newDraft(frames.filter((f) => f !== editing));
@@ -155,10 +236,16 @@ export default function Logger({ id }) {
     );
   }
 
+  localStorage.setItem('lastCamera', roll.camera_id ?? '');
   const over = roll.exposures && draft.number > roll.exposures;
 
   return (
     <div className="logger">
+      {cams.length > 1 && (
+        <div className="cam-switch" role="group" aria-label="Camera">
+          {cams.map((c) => <button key={c.id} className={c.roll.id === rollId ? 'on' : ''} onClick={() => go(`/log/${c.roll.id}`)}>{c.name}</button>)}
+        </div>
+      )}
       <div className="row spread">
         <div>
           <div className="muted small"><a href={`#/rolls/${roll.id}`} className="mono">{roll.code}</a> · {roll.camera_name}</div>
@@ -174,13 +261,27 @@ export default function Logger({ id }) {
 
       {over && !editing && <p className="notice small" style={{ marginTop: '.5rem' }}>Past {roll.exposures} exposures. Bonus frame?</p>}
 
+      {!editing && (
+        <div className="quick">
+          <button className="primary quick-btn" onClick={quickShot}>Quick Shot <span className="small">frame {Math.max(top.current.last, nextNumber - 1) + 1}</span></button>
+          <div className="row spread small" style={{ minHeight: 44 }} aria-live="polite">
+            {undo ? <><span>Frame {undo.number} logged{undo.assumed ? ', settings assumed' : ''}</span><button onClick={undoQuick}>Undo</button></>
+              : <span className="muted">One tap logs the next frame with the last lens, aperture and shutter. Or set them below.</span>}
+          </div>
+        </div>
+      )}
+
       <div className="section-label">Lens</div>
       <div className="pad" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))' }}>
         {lenses.map((l) => (
           <button key={l.id} className={Number(draft.lens_id) === l.id ? 'on' : ''} onClick={() => set('lens_id', l.id)}>{l.name}</button>
         ))}
-        {lenses.length === 0 && <span className="muted small">No lenses yet. <a href="#/gear?tab=lenses">Add one</a></span>}
+        <button className="ghost" onClick={() => setOtherLens(!otherLens)}>+ Other lens</button>
       </div>
+      {otherLens && (
+        <div style={{ marginTop: '.5rem' }}><GearPicker kind="lenses" list={lenses} value={draft.lens_id ?? ''} empty="Type a lens, e.g. Nikkor 50mm f/1.8"
+          onAdded={(l) => setLenses((x) => [...x, l])} onChange={(v) => { set('lens_id', v || null); setOtherLens(false); }} /></div>
+      )}
 
       <div className="row spread"><div className="section-label">Aperture</div>
         <label className="check small"><input type="checkbox" checked={halfStops} onChange={(e) => { setHalfStops(e.target.checked); localStorage.setItem('halfStops', e.target.checked ? '1' : '0'); }} /> ½ stops</label>
@@ -254,7 +355,8 @@ export default function Logger({ id }) {
           <li key={f.client_id || f.id} onClick={() => edit(f)}>
             <span className="n">{f.number}</span>
             <span className="grow">
-              {[f.aperture && `f/${f.aperture}`, f.shutter, lenses.find((l) => l.id === f.lens_id)?.name].filter(Boolean).join(' · ') || <span className="muted">no settings</span>}
+              <Settings f={f} lensName={lenses.find((l) => l.id === f.lens_id)?.name} />
+              {f.assumed && <button className="ghost small confirm" onClick={(e) => { e.stopPropagation(); confirmFrame(f); }}>Confirm</button>}
               {f.notes && <div className="muted small">{f.notes}</div>}
             </span>
             <span className="muted small">{dateTime(f.taken_at).slice(11)}{f.pending && ' ⟳'}</span>

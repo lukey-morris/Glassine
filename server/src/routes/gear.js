@@ -10,6 +10,8 @@ const IN_USE = {
 const RESOURCES = {
   stocks: {
     table: 'film_stock',
+    // Films you have used come first in the pickers.
+    extra: ', (SELECT COUNT(*) FROM film_roll WHERE stock_id = film_stock.id) AS rolls',
     fields: ['manufacturer', 'name', 'box_iso', 'type', 'process', 'notes', 'low_at'],
     required: ['manufacturer', 'name', 'box_iso', 'type', 'process'],
     order: 'manufacturer COLLATE NOCASE, name COLLATE NOCASE',
@@ -37,7 +39,7 @@ function sqliteError(e) {
 
 export default async function gearRoutes(app, { db }) {
   for (const [name, r] of Object.entries(RESOURCES)) {
-    app.get(`/api/${name}`, async () => db.prepare(`SELECT * FROM ${r.table} ORDER BY ${r.order}`).all());
+    app.get(`/api/${name}`, async () => db.prepare(`SELECT *${r.extra || ''} FROM ${r.table} ORDER BY ${r.order}`).all());
 
     app.get(`/api/${name}/:id`, async (req) => {
       const row = db.prepare(`SELECT * FROM ${r.table} WHERE id = ?`).get(req.params.id);

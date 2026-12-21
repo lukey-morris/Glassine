@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { get } from '../api.js';
 import { StatusBadge, ErrorBox } from '../ui.jsx';
-import { stockName } from '../format.js';
+import { stockName, filedAt } from '../format.js';
+import { ScanLabelButton } from '../QrScanner.jsx';
 
 export default function Search({ q = '' }) {
   const [text, setText] = useState(q);
@@ -17,8 +18,8 @@ export default function Search({ q = '' }) {
   }, [text, q]);
   return (
     <div className="stack">
-      <h1>Search</h1>
-      <input autoFocus type="search" placeholder="Roll notes, frame notes, dev notes, lab, film…" value={text} onChange={(e) => setText(e.target.value)} />
+      <div className="row spread"><h1>Search</h1><ScanLabelButton /></div>
+      <input autoFocus type="search" placeholder="Roll code, notes, binder, frame notes, dev notes, lab, film…" value={text} onChange={(e) => setText(e.target.value)} />
       <ErrorBox error={error} />
       {res && (
         <>
@@ -27,6 +28,7 @@ export default function Search({ q = '' }) {
             {res.rolls.map((r) => (
               <div key={r.id} style={{ padding: '.4rem 0', borderBottom: '1px solid var(--line)' }}>
                 <a href={`#/rolls/${r.id}`}><span className="mono">{r.code || 'unloaded'}</span> · {stockName(r)}</a> <StatusBadge status={r.status} />
+                {filedAt(r) && <span className="small"> 🗂 {filedAt(r)}</span>}
                 {[r.notes, r.dev_notes].filter(Boolean).map((n, i) => <div key={i} className="muted small">{n}</div>)}
               </div>
             ))}
@@ -38,6 +40,7 @@ export default function Search({ q = '' }) {
                 {f.scan_id && <img className="thumb-sm" loading="lazy" src={`/api/files/${f.scan_id}/preview`} alt="" />}
                 <div>
                   <a href={`#/rolls/${f.roll_id}?tab=sheet`}><span className="mono">{f.roll_code}</span> #{f.number}</a> <span className="muted small">{f.stock}</span>
+                  {filedAt(f) && <div className="small">🗂 {filedAt(f)}, frame {f.number}</div>}
                   <div className="small">{f.notes}</div>
                 </div>
               </div>

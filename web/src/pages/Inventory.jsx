@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { get, post } from '../api.js';
 import { useLoad, Loading, Modal, ErrorBox, ExpiryBadge, Fields } from '../ui.jsx';
+import { Reminders } from '../reminders.jsx';
 import { money, FORMATS, FORMAT_LABEL, TYPE_LABEL, todayLocal, toCents } from '../format.js';
 
 export default function Inventory() {
@@ -12,6 +13,7 @@ export default function Inventory() {
         <h1>Inventory</h1>
         <button className="primary" onClick={() => setBuying(true)}>+ Add purchase</button>
       </div>
+      <Reminders />
       <Loading state={state}>
         {({ groups, rolls, totals }) => (
           <>
@@ -97,7 +99,7 @@ function PurchaseDialog({ onClose, onDone }) {
         {(list) => (
           <form onSubmit={submit} className="stack">
             <Fields value={v} onChange={onChange} fields={[
-              { k: 'stock_id', label: 'Film stock', required: true, wide: true, options: list.map((s) => [s.id, `${s.manufacturer} ${s.name} (ISO ${s.box_iso})`]) },
+              { k: 'stock_id', label: 'Film stock', required: true, wide: true, gear: { kind: 'stocks', list } },
               { k: 'format', label: 'Format', required: true, options: FORMATS.map((f) => [f, FORMAT_LABEL[f]]) },
               { k: 'exposures', label: 'Exposures', type: 'number' },
               { k: 'qty', label: 'Quantity', type: 'number', required: true },
@@ -108,7 +110,6 @@ function PurchaseDialog({ onClose, onDone }) {
               { k: 'storage', label: 'Storage', options: ['fridge', 'freezer', 'shelf'] },
               { k: 'notes', label: 'Notes', type: 'textarea', wide: true },
             ]} />
-            <p className="muted small" style={{ margin: 0 }}>Missing a stock? Add it under <a href="#/gear?tab=stocks">Gear → Film stocks</a>.</p>
             <ErrorBox error={error} />
             <button className="primary big" type="submit">Add {v.qty || 1} roll{Number(v.qty) === 1 ? '' : 's'}</button>
           </form>

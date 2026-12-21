@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { makeApp, fujiScan, readTags } from './helpers.js';
 import { today } from '../src/film.js';
+import { Database } from '../src/sqlite.js';
+import { migrate } from '../src/db.js';
+import { migrations } from '../src/migrations.js';
 
 let ctx, hp5, camA, camB, compact, lensA;
 const day = (n) => { const d = new Date(today() + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -209,4 +212,24 @@ test('map: frames with coordinates, and place names that can be pinned', async (
   const m = (await ctx.call('GET', '/api/map')).body;
   assert.ok(!m.places.some((x) => x.place === 'Isle of Skye'));
   assert.equal(m.frames.filter((f) => f.place === 'Isle of Skye').length, p.frame_ids.length);
+});
+
+test('a longer film list, added to older libraries without duplicates or bringing back deleted films', async () => {
+  const c2 = await makeApp();
+  const films = (await c2.call('GET', '/api/stocks')).body;
+  assert.ok(films.length > 250);
+  const key = (s) => `${s.manufacturer} ${s.name}`.toLowerCase();
+  assert.equal(new Set(films.map(key)).size, films.length);
+  assert.ok(films.every((s) => s.box_iso > 0));
+
+  const db = new Database(':memory:');
+  db.exec('CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at DATETIME DEFAULT CURRENT_TIMESTAMP)');
+  for (const m of migrations.filter((x) => x.version < 4)) { db.exec(m.sql); db.prepare('INSERT INTO schema_migrations (version) VALUES (?)').run(m.version); }
+  // An older library: a film typed in by hand, and Gold 200 deleted from the first list.
+  db.prepare("INSERT INTO film_stock (manufacturer, name, box_iso, type, process) VALUES ('kodak', 'proimage 100', 80, 'colour_neg', 'C-41')").run();
+  migrate(db);
+  const after = db.prepare('SELECT * FROM film_stock').all();
+  assert.deepEqual(after.filter((s) => key(s) === 'kodak proimage 100').map((s) => s.box_iso), [80]);
+  assert.ok(!after.some((s) => key(s) === 'kodak gold 200'));
+  assert.ok(after.some((s) => key(s) === 'fujifilm superia x-tra 400'));
 });

@@ -1,10 +1,16 @@
 import { useState } from 'react';
-import { get, post, patch, del, enqueue, clientId } from '../api.js';
+import { get, post, put, patch, del, enqueue, clientId } from '../api.js';
 import { useLoad, Loading, Modal, Fields, ErrorBox, StatusBadge, ExpiryBadge, clean } from '../ui.jsx';
-import { STATUSES, STATUS_LABEL, FORMATS, FORMAT_LABEL, TYPE_LABEL, stockName, isoLabel, money, toCents, fromCents, todayLocal, nowLocal, dateTime } from '../format.js';
+import { STATUSES, STATUS_LABEL, FORMATS, FORMAT_LABEL, TYPE_LABEL, stockName, isoLabel, money, toCents, fromCents, todayLocal, nowLocal, dateTime, filedAt, isAssumed } from '../format.js';
 import { go } from '../router.js';
 import ScanIngest from './ScanIngest.jsx';
 import ExifWrite from './ExifWrite.jsx';
+import GearPicker from '../picker.jsx';
+import BulkEdit from '../BulkEdit.jsx';
+import { MoveRollDialog } from './Cameras.jsx';
+import { Settings as Exposure } from './Logger.jsx';
+import { ExportSheet } from './Print.jsx';
+import { Stars } from '../rating.jsx';
 
 const TABS = { sheet: 'Contact sheet', frames: 'Frames', scans: 'Scans', metadata: 'Metadata', details: 'Details', history: 'History' };
 
@@ -19,6 +25,8 @@ export default function Roll({ id, tab }) {
 
 function RollView({ roll, tab, reload }) {
   const [stepTo, setStepTo] = useState(null);
+  const [moving, setMoving] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const setTab = (t) => { location.hash = `/rolls/${roll.id}?tab=${t}`; };
   const idx = STATUSES.indexOf(roll.status);
   return (
@@ -29,12 +37,13 @@ function RollView({ roll, tab, reload }) {
           <h1 style={{ margin: 0 }}>{stockName(roll)}</h1>
           <div className="muted small">
             {TYPE_LABEL[roll.stock_type]}{roll.stock_process !== 'BW' ? ` · ${roll.stock_process}` : ''} · {isoLabel(roll)}
-            {roll.camera_name && <> · {roll.camera_name}</>}
+            {(roll.camera_names || roll.camera_name) && <> · {roll.camera_names || roll.camera_name}{roll.status === 'loaded' && !roll.camera_id ? ' (taken out)' : ''}</>}
             {roll.lens_name && <> · {roll.lens_name}</>}
             {roll.location && <> · {roll.location}</>}
             {roll.lab && <> · developed by {roll.lab}</>}
             {roll.scanned_by && <> · scanned by {roll.scanned_by}</>}
           </div>
+          {(filedAt(roll) || roll.binder_note) && <div className="small" style={{ marginTop: '.2rem' }}>🗂 Negatives: <strong>{filedAt(roll)}</strong>{roll.binder_note && ` ${roll.binder_note}`}</div>}
         </div>
         <div className="row">
           <StatusBadge status={roll.status} />
@@ -50,12 +59,15 @@ function RollView({ roll, tab, reload }) {
         })}
       </div>
       <div className="row">
-        {roll.status === 'loaded' && <button className="primary" onClick={() => go(`/log/${roll.id}`)}>Log frames</button>}
+        {roll.status === 'loaded' && roll.log_mode !== 'roll_only' && <button className="primary" onClick={() => go(`/log/${roll.id}`)}>Log frames</button>}
+        {roll.status === 'loaded' && <button onClick={() => setMoving(true)}>{roll.camera_id ? 'Move to another camera…' : 'Load again…'}</button>}
         {roll.next_statuses.map((s) => (
           <button key={s} onClick={() => setStepTo(s)}>
             {s === 'loaded' ? 'Load into camera' : s === 'developed' && roll.status === 'exposed' ? 'Developed (home)' : s === 'at_lab' ? 'Sent to lab' : `Mark ${STATUS_LABEL[s].toLowerCase()}`}
           </button>
         ))}
+        {roll.status !== 'in_stock' && <button onClick={() => setExporting(true)}>Export contact sheet…</button>}
+        {roll.code && <a className="btn" href={`#/labels?ids=${roll.id}`}>Sleeve label…</a>}
       </div>
 
       <div className="tabs">
@@ -64,11 +76,13 @@ function RollView({ roll, tab, reload }) {
 
       {tab === 'sheet' && <ContactSheet roll={roll} />}
       {tab === 'frames' && <Frames roll={roll} reload={reload} />}
-      {tab === 'scans' && <ScanIngest roll={roll} onDone={() => { reload(); setTab('metadata'); }} />}
+      {tab === 'scans' && <ScanIngest roll={roll} onDone={() => { reload(); setTab('metadata'); }} onRenamed={reload} />}
       {tab === 'metadata' && <ExifWrite roll={roll} onDone={reload} />}
       {tab === 'details' && <Details roll={roll} reload={reload} />}
       {tab === 'history' && <History roll={roll} />}
 
+      {moving && <MoveRollDialog roll={roll} onClose={() => setMoving(false)} onDone={() => { setMoving(false); reload(); }} />}
+      {exporting && <ExportSheet roll={roll} onClose={() => setExporting(false)} />}
       {stepTo === 'loaded' && <LoadDialog roll={roll} onClose={() => setStepTo(null)} onDone={() => { setStepTo(null); reload(); }} />}
       {stepTo && stepTo !== 'loaded' && <StepDialog roll={roll} to={stepTo} onClose={() => setStepTo(null)} onDone={() => { setStepTo(null); reload(); }} />}
     </div>
@@ -80,13 +94,15 @@ function StepDialog({ roll, to, onClose, onDone }) {
   const [v, setV] = useState({
     date: datetime ? nowLocal().slice(0, 16) : todayLocal(),
     lab: roll.lab || (to === 'developed' && roll.status === 'exposed' ? 'home' : ''),
-    dev_notes: roll.dev_notes || '', dev_cost: fromCents(roll.dev_cost_cents), scan_setup: roll.scan_setup || '', scanned_by: roll.scanned_by || '', note: '',
+    dev_notes: roll.dev_notes || '', dev_cost: fromCents(roll.dev_cost_cents), scan_setup: roll.scan_setup || '', scanned_by: roll.scanned_by || '', binder: roll.binder || '', binder_page: roll.binder_page || '', note: '',
   });
   const [error, setError] = useState(null);
   const fields = [{ k: 'date', label: 'Date', type: datetime ? 'datetime-local' : 'date' }];
   if (to === 'at_lab' || to === 'developed') fields.push({ k: 'lab', label: "Developed by (lab, or 'home')" }, { k: 'dev_cost', label: 'Dev cost', type: 'number', step: '0.01' });
   if (to === 'developed') fields.push({ k: 'dev_notes', label: 'Dev notes (developer, dilution, time, temp)', type: 'textarea', wide: true });
   if (to === 'scanned') fields.push({ k: 'scanned_by', label: 'Scanned by' }, { k: 'scan_setup', label: 'Scan setup' });
+  const filing = to === 'developed' || to === 'scanned';
+  if (filing) fields.push({ k: 'binder', label: 'Negatives: binder' }, { k: 'binder_page', label: 'Negatives: page' });
   fields.push({ k: 'note', label: 'Note for history', wide: true });
   const submit = async (e) => {
     e.preventDefault();
@@ -94,7 +110,9 @@ function StepDialog({ roll, to, onClose, onDone }) {
     if (fields.find((f) => f.k === 'lab')) { body.lab = v.lab || null; body.dev_cost_cents = toCents(v.dev_cost); }
     if (to === 'developed') body.dev_notes = v.dev_notes || null;
     if (to === 'scanned') { body.scan_setup = v.scan_setup || null; body.scanned_by = v.scanned_by || null; }
-    try { await enqueue('POST', `/api/rolls/${roll.id}/status`, body, { wait: true }); onDone(); }
+    try { await enqueue('POST', `/api/rolls/${roll.id}/status`, body, { wait: true });
+      if (filing && (v.binder !== (roll.binder || '') || v.binder_page !== (roll.binder_page || ''))) await patch(`/api/rolls/${roll.id}`, { binder: v.binder || null, binder_page: v.binder_page || null });
+      onDone(); }
     catch (err) { setError(err); }
   };
   return (
@@ -115,7 +133,8 @@ function LoadDialog({ roll, onClose, onDone }) {
   const [iso, setIso] = useState(null);
   const [error, setError] = useState(null);
   const isoVal = iso ?? String(check.data?.suggested_iso ?? roll.box_iso);
-  const load = async () => {
+  const load = async (e) => {
+    e.preventDefault();
     try { await post(`/api/rolls/${roll.id}/load`, { camera_id: Number(cam), shot_iso: Number(isoVal) }); onDone(); }
     catch (e) { setError(e); }
   };
@@ -125,14 +144,9 @@ function LoadDialog({ roll, onClose, onDone }) {
         {(list) => {
           const fits = list.filter((c) => c.format === roll.format);
           return (
-            <div className="stack">
-              {fits.length === 0 && <p className="muted">No {FORMAT_LABEL[roll.format]} cameras. <a href="#/gear?tab=cameras">Add one</a>.</p>}
-              <label>Camera
-                <select value={cam} onChange={(e) => setCam(e.target.value)}>
-                  <option value="">Choose…</option>
-                  {fits.map((c) => <option key={c.id} value={c.id} disabled={!!c.roll}>{c.name}{c.roll ? ` (has ${c.roll.code})` : ''}</option>)}
-                </select>
-              </label>
+            <form className="stack" onSubmit={load}>
+              <GearPicker label={`Camera (${FORMAT_LABEL[roll.format]})`} kind="cameras" required list={fits} format={roll.format} fixedFormat
+                disabled={(c) => c.roll && `has ${c.roll.code}`} value={cam} onChange={setCam} />
               {check.data?.expired && (
                 <div className="notice">
                   Expired {check.data.expired.years_past} years ago. Rule of thumb: overexpose about 1 stop per decade
@@ -141,8 +155,8 @@ function LoadDialog({ roll, onClose, onDone }) {
               )}
               <label>Shoot at ISO<input type="number" value={isoVal} onChange={(e) => setIso(e.target.value)} /></label>
               <ErrorBox error={error} />
-              <button className="primary big" disabled={!cam} onClick={load}>Load roll</button>
-            </div>
+              <button className="primary big" type="submit">Load roll</button>
+            </form>
           );
         }}
       </Loading>
@@ -164,7 +178,7 @@ function ContactSheet({ roll }) {
             <figure key={s.id} onClick={() => setOpen(s)} style={{ cursor: 'zoom-in' }}>
               <img loading="lazy" src={`/api/files/${s.id}/preview`} alt={s.path} />
               <figcaption>
-                <div className="row spread"><strong>#{f?.number ?? '?'}</strong>
+                <div className="row spread"><span><strong>#{f?.number ?? '?'}</strong> <Stars value={f?.rating} />{f?.flag === 1 && ' ⚑'}</span>
                   <span className="muted">{s.kind !== 'final' && s.kind.replace('_', ' ')} {s.exif_written_at ? '✓ EXIF' : ''}</span></div>
                 <FrameLine f={f} />
               </figcaption>
@@ -172,25 +186,28 @@ function ContactSheet({ roll }) {
           );
         })}
       </div>
-      {open && <ScanModal scan={open} frame={frames.get(open.frame_id)} onClose={() => setOpen(null)} />}
+      {open && <ScanModal roll={roll} scan={open} frame={frames.get(open.frame_id)} onClose={() => setOpen(null)} />}
     </>
   );
 }
 
 const FrameLine = ({ f }) => (f ? (
   <div className="muted">
-    {[f.aperture && `f/${f.aperture}`, f.shutter, f.exposure_comp ? `${f.exposure_comp > 0 ? '+' : ''}${f.exposure_comp} EV` : null, f.lens_name].filter(Boolean).join(' · ')}
+    {(f.aperture || f.shutter || f.lens_name) && <Exposure f={f} lensName={f.lens_name} />}
+    {f.exposure_comp ? ` · ${f.exposure_comp > 0 ? '+' : ''}${f.exposure_comp} EV` : null}{f.filter ? ` · ${f.filter}` : ''}
     {f.taken_at && <div>{dateTime(f.taken_at)}</div>}
     {f.notes && <div style={{ color: 'var(--text)' }}>{f.notes}</div>}
   </div>
 ) : null);
 
-function ScanModal({ scan, frame, onClose }) {
+function ScanModal({ roll, scan, frame, onClose }) {
   const [exif, setExif] = useState(null);
   return (
     <Modal title={scan.path.split('/').pop()} onClose={onClose}>
       <img src={`/api/files/${scan.id}/preview?size=large`} alt="" style={{ width: '100%', background: 'var(--photo-bg)', borderRadius: 8 }} />
       <div className="small" style={{ margin: '.5rem 0' }}><strong>Frame {frame?.number ?? '?'}</strong> <FrameLine f={frame} /></div>
+      <div className="small" style={{ margin: '.5rem 0' }}>🗂 {filedAt(roll) ? <>Negative: <strong>{filedAt(roll)}, frame {frame?.number ?? '?'}</strong> {roll.binder_note}</> : <span className="muted">No binder set for this roll. Add it under <a href={`#/rolls/${roll.id}?tab=details`}>Details</a>.</span>}</div>
+      {scan.original_name && <div className="muted small" style={{ margin: '.5rem 0' }}>Originally named <span className="mono">{scan.original_name}</span></div>}
       <div className="row">
         <button onClick={() => get(`/api/scans/${scan.id}/exif`, { cache: false }).then((d) => setExif({ label: 'Current file tags', d }))}>Current tags</button>
         {window.glassine?.reveal && <button onClick={async () => {
@@ -208,12 +225,30 @@ function Frames({ roll, reload }) {
   const lenses = useLoad(() => get('/api/lenses'));
   const [edit, setEdit] = useState(null);
   const [error, setError] = useState(null);
+  const [sel, setSel] = useState([]); // selected frame ids
+  const [anchor, setAnchor] = useState(null);
+  const [bulk, setBulk] = useState(false);
+  const [range, setRange] = useState(null);
+  const guesses = roll.frames.filter((f) => f.assumed);
+  const tick = (e, i) => {
+    const id = roll.frames[i].id;
+    if (e.nativeEvent.shiftKey && anchor != null) {
+      const ids = roll.frames.slice(Math.min(anchor, i), Math.max(anchor, i) + 1).map((f) => f.id);
+      setSel((s) => [...new Set([...s, ...ids])]);
+    } else setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+    setAnchor(i);
+  };
+  const confirmAll = async () => { await post('/api/frames/bulk', { frame_ids: guesses.map((f) => f.id), set: { assumed: null } }); reload(); };
+  const addRange = async (e) => {
+    e.preventDefault(); setError(null);
+    try { await post(`/api/rolls/${roll.id}/frames/range`, { from: Number(range.from), to: Number(range.to) }); setRange(null); reload(); } catch (err) { setError(err); }
+  };
   const save = async (e) => {
     e.preventDefault();
     setError(null);
     const body = clean({
       number: edit.number, lens_id: edit.lens_id, aperture: edit.aperture, shutter: edit.shutter, exposure_comp: edit.exposure_comp,
-      taken_at: edit.taken_at, location: edit.location, lat: edit.lat, lng: edit.lng, notes: edit.notes,
+      taken_at: edit.taken_at, location: edit.location, filter: edit.filter, lat: edit.lat, lng: edit.lng, notes: edit.notes,
     }, ['number', 'lens_id', 'aperture', 'exposure_comp', 'lat', 'lng']);
     try {
       if (edit.id) await patch(`/api/frames/${edit.id}`, body);
@@ -225,19 +260,44 @@ function Frames({ roll, reload }) {
   return (
     <div className="stack">
       <div className="row">
-        {roll.status === 'loaded' && <button className="primary" onClick={() => go(`/log/${roll.id}`)}>Open shot logger</button>}
+        {roll.status === 'loaded' && roll.log_mode !== 'roll_only' && <button className="primary" onClick={() => go(`/log/${roll.id}`)}>Open shot logger</button>}
         <button onClick={() => { setError(null); setEdit({ number: (roll.frames.at(-1)?.number ?? 0) + 1, lens_id: roll.frames.at(-1)?.lens_id ?? roll.camera?.default_lens_id ?? '' }); }}>+ Add frame</button>
+        <button onClick={() => { setError(null); setRange({ from: 1, to: roll.exposures || 36 }); }}>+ Add several…</button>
+        <span className="grow" />
+        {sel.length > 0 && <><span className="muted small">{sel.length} selected</span><button className="primary" onClick={() => setBulk(true)}>Edit together…</button><button className="ghost" onClick={() => setSel([])}>Clear</button></>}
       </div>
-      {roll.frames.length === 0 ? <p className="muted">No frames logged. That's fine: scans can still be tagged with roll-level data.</p> : (
+      {guesses.length > 0 && (
+        <div className="notice row spread">
+          <span>{guesses.length} frame{guesses.length === 1 ? ' has' : 's have'} settings Quick Shot carried over. Assumed apertures and shutter speeds aren't written to your scans until you confirm them.</span>
+          <button onClick={confirmAll}>Confirm all</button>
+        </div>
+      )}
+      {bulk && <BulkEdit frameIds={sel} lenses={lenses.data || []} onClose={() => setBulk(false)} onDone={() => { setBulk(false); setSel([]); reload(); }} />}
+      {range && (
+        <Modal title="Add several frames" onClose={() => setRange(null)}>
+          <form className="stack" onSubmit={addRange}>
+            <p className="muted small" style={{ margin: 0 }}>Adds empty frames you can then select and edit together. Frames that already exist are left alone.</p>
+            <div className="form-grid">
+              <label>From<input type="number" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} /></label>
+              <label>To<input type="number" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} /></label>
+            </div>
+            <ErrorBox error={error} />
+            <button className="primary big" type="submit">Add frames</button>
+          </form>
+        </Modal>
+      )}
+      {roll.frames.length === 0 ? <p className="muted">{roll.log_mode === 'roll_only' ? 'This roll is set to whole roll only, so frames aren\'t expected.' : 'No frames logged. That\'s fine:'} Scans can still be tagged with roll-level data.</p> : (
         <div className="card table-wrap">
           <table>
-            <thead><tr><th>#</th><th>Lens</th><th>f/</th><th>Shutter</th><th>EV</th><th>Taken</th><th>GPS</th><th>Notes</th></tr></thead>
+            <thead><tr><th style={{ width: 30 }}><input type="checkbox" className="tickbox" aria-label="Select all frames" checked={sel.length === roll.frames.length} onChange={(e) => setSel(e.target.checked ? roll.frames.map((f) => f.id) : [])} /></th><th>#</th><th>Lens</th><th>f/</th><th>Shutter</th><th>EV</th><th>Taken</th><th>GPS</th><th>Filter</th><th>Notes</th></tr></thead>
             <tbody>
-              {roll.frames.map((f) => (
+              {roll.frames.map((f, i) => (
                 <tr key={f.id} className="click" onClick={() => { setError(null); setEdit({ ...f }); }}>
-                  <td><strong>{f.number}</strong></td><td>{f.lens_name}</td><td>{f.aperture}</td><td>{f.shutter}</td>
+                  <td onClick={(e) => e.stopPropagation()}><input type="checkbox" className="tickbox" aria-label={`Select frame ${f.number}`} checked={sel.includes(f.id)} onChange={(e) => tick(e, i)} /></td>
+                  <td><strong>{f.number}</strong></td>
+                  {[['lens_id', f.lens_name], ['aperture', f.aperture], ['shutter', f.shutter]].map(([k, val]) => <td key={k}><span className={isAssumed(f, k) ? 'assumed' : ''} title={isAssumed(f, k) ? 'Assumed' : undefined}>{val}</span></td>)}
                   <td>{f.exposure_comp || ''}</td><td className="small">{dateTime(f.taken_at)}</td>
-                  <td className="small">{f.lat != null ? '📍' : ''}</td><td className="small">{f.notes}</td>
+                  <td className="small">{f.lat != null ? '📍' : ''}</td><td className="small">{f.filter}</td><td className="small">{f.notes}</td>
                 </tr>
               ))}
             </tbody>
@@ -249,12 +309,13 @@ function Frames({ roll, reload }) {
           <form onSubmit={save} className="stack">
             <Fields value={edit} onChange={setEdit} fields={[
               { k: 'number', label: 'Frame #', type: 'number' },
-              { k: 'lens_id', label: roll.lens_name ? `Lens (blank = ${roll.lens_name})` : 'Lens', options: (lenses.data || []).map((l) => [l.id, l.name]) },
+              { k: 'lens_id', label: roll.lens_name ? `Lens (blank = ${roll.lens_name})` : 'Lens', gear: { kind: 'lenses', list: lenses.data || [], onAdded: lenses.reload } },
               { k: 'aperture', label: 'Aperture (f/)', type: 'number', step: 'any' },
               { k: 'shutter', label: "Shutter ('1/125', '2', 'B')" },
               { k: 'exposure_comp', label: 'Exposure comp (EV)', type: 'number', step: 'any' },
               { k: 'taken_at', label: 'Taken at', type: 'datetime-local' },
-              { k: 'location', label: 'Location', wide: true },
+              { k: 'location', label: 'Location' },
+              { k: 'filter', label: 'Filters', placeholder: 'e.g. Yellow, ND8' },
               { k: 'lat', label: 'Latitude', type: 'number', step: 'any' },
               { k: 'lng', label: 'Longitude', type: 'number', step: 'any' },
               { k: 'notes', label: 'Notes', type: 'textarea', wide: true },
@@ -271,10 +332,10 @@ function Frames({ roll, reload }) {
   );
 }
 
-const DETAIL_FIELDS = (stocks, cameras, lenses) => [
+const DETAIL_FIELDS = (stocks, lenses) => [
   { k: 'code', label: 'Roll code' },
   { k: 'status', label: 'Status', required: true, options: STATUSES.map((s) => [s, STATUS_LABEL[s]]) },
-  { k: 'stock_id', label: 'Film stock', required: true, options: stocks.map((s) => [s.id, `${s.manufacturer} ${s.name}`]) },
+  { k: 'stock_id', label: 'Film stock', required: true, gear: { kind: 'stocks', list: stocks } },
   { k: 'format', label: 'Format', required: true, options: FORMATS.map((f) => [f, FORMAT_LABEL[f]]) },
   { k: 'exposures', label: 'Exposures', type: 'number' },
   { k: 'purchased_on', label: 'Bought on', type: 'date' },
@@ -282,8 +343,8 @@ const DETAIL_FIELDS = (stocks, cameras, lenses) => [
   { k: 'price', label: 'Price', type: 'number', step: '0.01' },
   { k: 'expires_on', label: 'Expires', type: 'date' },
   { k: 'storage', label: 'Storage', options: ['fridge', 'freezer', 'shelf'] },
-  { k: 'camera_id', label: 'Camera', options: cameras.map((c) => [c.id, c.name]) },
-  { k: 'lens_id', label: 'Lens (frames without their own)', options: lenses.map((l) => [l.id, l.name]) },
+  { k: 'log_mode', label: 'Logging', required: true, options: [['frames', 'Log each frame'], ['roll_only', 'Whole roll only']] },
+  { k: 'lens_id', label: 'Lens (frames without their own)', gear: { kind: 'lenses', list: lenses } },
   { k: 'location', label: 'Location' },
   { k: 'loaded_on', label: 'Loaded', type: 'datetime-local' },
   { k: 'shot_iso', label: 'Shot ISO', type: 'number' },
@@ -295,6 +356,9 @@ const DETAIL_FIELDS = (stocks, cameras, lenses) => [
   { k: 'scanned_on', label: 'Scanned', type: 'date' },
   { k: 'scanned_by', label: 'Scanned by' },
   { k: 'scan_setup', label: 'Scan setup' },
+  { k: 'binder', label: 'Negatives: binder' },
+  { k: 'binder_page', label: 'Negatives: page' },
+  { k: 'binder_note', label: 'Negatives: note' },
   { k: 'folder', label: 'Folder (inside the photos folder)', wide: true },
   { k: 'dev_notes', label: 'Dev notes', type: 'textarea', wide: true },
   { k: 'notes', label: 'Notes', type: 'textarea', wide: true },
@@ -307,23 +371,47 @@ function Details({ roll, reload }) {
   const [v, setV] = useState(() => ({ ...roll, price: fromCents(roll.price_cents), dev_cost: fromCents(roll.dev_cost_cents) }));
   const [error, setError] = useState(null);
   const [saved, setSaved] = useState(false);
+  const startCams = roll.cameras.length ? roll.cameras.map((c) => ({ camera_id: c.camera_id, start_frame: c.start_frame })) : [{ camera_id: roll.camera_id ?? '', start_frame: 1 }];
+  const [cams, setCams] = useState(startCams);
   const [confirmDelete, setConfirmDelete] = useState(false);
   if (!stocks.data || !cameras.data || !lenses.data) return <p className="muted">Loading…</p>;
-  const fields = DETAIL_FIELDS(stocks.data, cameras.data, lenses.data);
+  const fields = DETAIL_FIELDS(stocks.data, lenses.data);
   const save = async (e) => {
     e.preventDefault();
     setError(null); setSaved(false);
     const keys = fields.map((f) => f.k).filter((k) => k !== 'price' && k !== 'dev_cost');
-    const body = clean(Object.fromEntries(keys.map((k) => [k, v[k]])), ['stock_id', 'exposures', 'camera_id', 'lens_id', 'shot_iso']);
+    const body = clean(Object.fromEntries(keys.map((k) => [k, v[k]])), ['stock_id', 'exposures', 'lens_id', 'shot_iso']);
     body.price_cents = toCents(v.price);
     body.dev_cost_cents = toCents(v.dev_cost);
-    try { await patch(`/api/rolls/${roll.id}`, body); setSaved(true); reload(); }
+    try {
+      await patch(`/api/rolls/${roll.id}`, body);
+      const chosen = cams.filter((c) => c.camera_id);
+      if (JSON.stringify(cams) !== JSON.stringify(startCams)) {
+        if (chosen.length) await put(`/api/rolls/${roll.id}/cameras`, { cameras: chosen });
+        else await patch(`/api/rolls/${roll.id}`, { camera_id: null });
+      }
+      setSaved(true); reload();
+    }
     catch (err) { setError(err); }
   };
   return (
     <form onSubmit={save} className="stack card">
       <p className="muted small" style={{ margin: 0 }}>Correct any field here, including status. Status changes are recorded in the history.</p>
       <Fields fields={fields} value={v} onChange={setV} />
+      <div>
+        <div className="section-label">Camera{cams.length > 1 ? 's' : ''}</div>
+        {cams.map((c, i) => {
+          const change = (o) => setCams(cams.map((x, j) => (j === i ? { ...x, ...o } : x)));
+          return (
+            <div key={i} className="row" style={{ marginBottom: '.4rem' }}>
+              <div style={{ width: 260 }}><GearPicker label={cams.length > 1 ? `Camera ${i + 1}` : 'Camera'} kind="cameras" list={cameras.data} format={v.format} value={c.camera_id} onAdded={cameras.reload} onChange={(x) => change({ camera_id: x })} /></div>
+              {cams.length > 1 && <span className="row">from frame {i === 0 ? '1' : <input aria-label="First frame" type="number" min="2" style={{ width: 80 }} value={c.start_frame} onChange={(e) => change({ start_frame: Number(e.target.value) })} />}</span>}
+              {i > 0 && <button type="button" className="ghost small" onClick={() => setCams(cams.filter((_, j) => j !== i))}>Remove</button>}
+            </div>
+          );
+        })}
+        <button type="button" className="ghost small" onClick={() => setCams([...cams, { camera_id: '', start_frame: (cams.at(-1).start_frame || 1) + 1 }])}>+ Moved to another camera part-way</button>
+      </div>
       <ErrorBox error={error} />
       <div className="row">
         <button type="button" className="danger" onClick={() => setConfirmDelete(true)}>Delete roll</button>

@@ -2,7 +2,7 @@ import { Database } from './sqlite.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { migrations } from './migrations.js';
-import { STOCK_SEED } from './seed.js';
+import { STOCK_SEED, MORE_STOCKS } from './seed.js';
 import { snapshot } from './backup.js';
 
 export function openDb(file) {
@@ -35,15 +35,16 @@ export function migrate(db) {
     if (done.has(m.version)) continue;
     db.transaction(() => {
       db.exec(m.sql);
-      if (m.version === 1) seedStocks(db);
+      if (m.version === 1) addStocks(db, STOCK_SEED);
+      if (m.version === 4) addStocks(db, MORE_STOCKS);
       db.prepare('INSERT INTO schema_migrations (version) VALUES (?)').run(m.version);
     })();
   }
 }
 
-function seedStocks(db) {
-  const ins = db.prepare(
-    'INSERT INTO film_stock (manufacturer, name, box_iso, type, process) VALUES (?, ?, ?, ?, ?)'
-  );
-  for (const s of STOCK_SEED) ins.run(s[0], s[1], s[2], s[3], s[4]);
+/** Adds films, leaving alone any that are already there under the same name. */
+function addStocks(db, stocks) {
+  const ins = db.prepare(`INSERT INTO film_stock (manufacturer, name, box_iso, type, process) SELECT ?, ?, ?, ?, ?
+    WHERE NOT EXISTS (SELECT 1 FROM film_stock WHERE lower(manufacturer) = lower(?) AND lower(name) = lower(?))`);
+  for (const [make, name, iso, type, process] of stocks) ins.run(make, name, iso, type, process, make, name);
 }

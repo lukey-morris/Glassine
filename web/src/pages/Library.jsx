@@ -1,8 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { get, post, patch } from '../api.js';
 import { useLoad, Modal, ErrorBox, StatusBadge } from '../ui.jsx';
 import { dateTime } from '../format.js';
 import ImportDialog from './Import.jsx';
+import GearPicker from '../picker.jsx';
+import BulkEdit from '../BulkEdit.jsx';
+import { filedAt } from '../format.js';
+import { Stars, FlagButtons, ratingKey } from '../rating.jsx';
 
 const desktop = typeof window !== 'undefined' && !!window.glassine?.desktop;
 const thumb = (p, size = 'thumb') => `/api/fs/preview?size=${size}&path=${encodeURIComponent(p)}`;
@@ -168,7 +172,36 @@ function Folder({ path, lib, onAdd }) {
   const [loupe, setLoupe] = useState(null);
   const [size, setSize] = useState(() => Number(localStorage.getItem('libThumb') || 180));
   const data = state.data;
-  const images = data?.images || [];
+  const [filter, setFilter] = useState({ stars: 0, flag: '' });
+  const [error, setError] = useState(null);
+  const [writing, setWriting] = useState(null); // null | 'busy' | result text
+  const all = data?.images || [];
+  const images = useMemo(() => all.filter((i) => (i.scan?.rating || 0) >= filter.stars
+    && (!filter.flag || (filter.flag === 'none' ? !i.scan?.flag : i.scan?.flag === Number(filter.flag)))), [all, filter]);
+  const pending = all.filter((i) => i.scan?.rating_pending);
+
+  /** Rate or flag images straight away; the screen updates first and the server follows. */
+  const rate = async (paths, change) => {
+    const ids = new Set(all.filter((i) => paths.includes(i.path) && i.scan?.frame_id).map((i) => i.scan.frame_id));
+    if (!ids.size) return;
+    const written = (s) => `${s.rating ?? ''},${s.flag ?? ''}` === (s.rating_written ?? ',');
+    state.setData((d) => ({ ...d, images: d.images.map((i) => {
+      if (!ids.has(i.scan?.frame_id)) return i;
+      const scan = { ...i.scan, ...change };
+      return { ...i, scan: { ...scan, rating_pending: !written(scan) } };
+    }) }));
+    setWriting(null); setError(null);
+    try { await post('/api/frames/bulk', { frame_ids: [...ids], set: change }); } catch (e) { setError(e); state.reload(); }
+  };
+  const writeRatings = async () => {
+    setWriting('busy'); setError(null);
+    try {
+      const r = await post('/api/scans/write-ratings', { scan_ids: pending.map((i) => i.scan.id) });
+      setWriting(r.failed ? null : `Wrote ${r.ok} file${r.ok === 1 ? '' : 's'}.`);
+      if (r.failed) setError(new Error(`${r.failed} file${r.failed === 1 ? '' : 's'} couldn't be written: ${r.results.find((x) => !x.ok).error}`));
+    } catch (e) { setWriting(null); setError(e); }
+    state.reload();
+  };
   const node = useMemo(() => {
     const find = (n) => (n.path === path ? n : n.dirs.map(find).find(Boolean));
     return find(lib.tree);
@@ -184,8 +217,17 @@ function Folder({ path, lib, onAdd }) {
     } else { setSel([p]); setAnchor(i); }
   };
 
+  // A filter can hide what was selected or open.
+  useEffect(() => {
+    setSel((s) => (s.every((p) => images.some((i) => i.path === p)) ? s : s.filter((p) => images.some((i) => i.path === p))));
+    setLoupe((l) => (l != null && l >= images.length ? (images.length ? images.length - 1 : null) : l));
+  }, [images]);
+
   useEffect(() => {
     const k = (e) => {
+      if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName) || document.querySelector('.modal')) return;
+      const change = ratingKey(e);
+      if (change && (loupe != null || sel.length)) { e.preventDefault(); rate(loupe != null ? [images[loupe].path] : sel, change); return; }
       if (loupe != null || !images.length || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) return;
       if ((e.metaKey || e.ctrlKey) && e.key === 'a') { e.preventDefault(); setSel(images.map((x) => x.path)); }
       const i = images.findIndex((x) => x.path === sel.at(-1));
@@ -197,11 +239,11 @@ function Folder({ path, lib, onAdd }) {
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, [images, sel, loupe]);
+  }); // re-bound every render so it always sees the current selection
 
   if (state.error) return <section className="lib-main"><ErrorBox error={state.error} /></section>;
   if (!data) return <section className="lib-main"><p className="muted">Loading…</p></section>;
-  const uncatalogued = images.filter((i) => !i.scan).length;
+  const uncatalogued = all.filter((i) => !i.scan).length;
   const selected = images.filter((i) => sel.includes(i.path));
 
   return (
@@ -216,7 +258,7 @@ function Folder({ path, lib, onAdd }) {
                   <strong className="mono">{r.code}</strong><span>{r.stock_manufacturer} {r.stock_name}</span><StatusBadge status={r.status} />
                 </a>
               ))}
-              {!data.rolls.length && <span className="muted">{images.length} image{images.length === 1 ? '' : 's'}{node?.dirs.length ? ` · ${node.dirs.length} subfolder${node.dirs.length > 1 ? 's' : ''}` : ''}</span>}
+              {!data.rolls.length && <span className="muted">{all.length} image{all.length === 1 ? '' : 's'}{node?.dirs.length ? ` · ${node.dirs.length} subfolder${node.dirs.length > 1 ? 's' : ''}` : ''}</span>}
             </div>
           </div>
           <div className="row">
@@ -225,13 +267,32 @@ function Folder({ path, lib, onAdd }) {
               onChange={(e) => { setSize(Number(e.target.value)); localStorage.setItem('libThumb', e.target.value); }} />}
           </div>
         </div>
-        {!images.length && <p className="muted">No images directly in this folder{node?.dirs.length ? '. Pick a subfolder on the left.' : '.'}</p>}
+        {all.some((i) => i.scan) && (
+          <div className="row small lib-filter">
+            <label className="row">Show
+              <select value={filter.stars} onChange={(e) => { setFilter({ ...filter, stars: Number(e.target.value) }); e.target.blur(); }}>
+                <option value="0">any rating</option>
+                {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{'★'.repeat(n)}{n < 5 ? ' and up' : ''}</option>)}
+              </select>
+            </label>
+            <select aria-label="Flag" value={filter.flag} onChange={(e) => { setFilter({ ...filter, flag: e.target.value }); e.target.blur(); }}>
+              <option value="">any flag</option><option value="1">picks</option><option value="none">unflagged</option><option value="-1">rejects</option>
+            </select>
+            {images.length !== all.length && <span className="muted">{images.length} of {all.length}</span>}
+            <span className="grow" />
+            {pending.length > 0 && <button disabled={writing === 'busy'} onClick={writeRatings} title="Writes only the stars and flags; every other tag stays as it is">{writing === 'busy' ? 'Writing…' : `Write ratings to ${pending.length} file${pending.length === 1 ? '' : 's'}`}</button>}
+            {writing && writing !== 'busy' && <span className="muted">{writing}</span>}
+          </div>
+        )}
+        <ErrorBox error={error} />
+        {!images.length && all.length > 0 && <p className="muted">No images match this filter.</p>}
+        {!all.length && <p className="muted">No images directly in this folder{node?.dirs.length ? '. Pick a subfolder on the left.' : '.'}</p>}
         <div className="lib-thumbs" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${size}px, 1fr))` }}>
           {images.map((img, i) => (
-            <figure key={img.path} className={sel.includes(img.path) ? 'on' : ''} onClick={(e) => click(e, i)} onDoubleClick={() => setLoupe(i)}>
+            <figure key={img.path} className={`${sel.includes(img.path) ? 'on' : ''} ${img.scan?.flag === -1 ? 'rejected' : ''}`} onClick={(e) => click(e, i)} onDoubleClick={() => setLoupe(i)}>
               <img loading="lazy" src={thumb(img.path)} alt={img.name} draggable={false} />
               <figcaption className="row spread">
-                <span>{img.scan?.frame_number != null ? <strong>#{img.scan.frame_number}</strong> : <span className="muted">—</span>}</span>
+                <span>{img.scan?.frame_number != null ? <><strong>#{img.scan.frame_number}</strong>{img.scan.flag === 1 && <span title="Pick"> ⚑</span>} <Stars value={img.scan.rating} /></> : <span className="muted">—</span>}</span>
                 <span className="muted" title={img.name}>{img.name}{img.scan?.exif_written_at ? ' ✓' : ''}</span>
               </figcaption>
             </figure>
@@ -240,14 +301,14 @@ function Folder({ path, lib, onAdd }) {
         {data.missing.length > 0 && <p className="muted small">{data.missing.length} catalogued file{data.missing.length > 1 ? 's are' : ' is'} missing from this folder. Run Sync to review.</p>}
       </section>
       <aside className="lib-panel">
-        <Inspector key={sel.join('|')} selected={selected} rolls={data.rolls} reload={state.reload} />
+        <Inspector key={sel.join('|')} selected={selected} rolls={data.rolls} reload={state.reload} onRate={(c) => rate(sel, c)} />
       </aside>
-      {loupe != null && <Loupe images={images} index={loupe} onIndex={(i) => { setLoupe(i); setSel([images[i].path]); setAnchor(i); }} onClose={() => setLoupe(null)} />}
+      {loupe != null && images[loupe] && <Loupe onRate={(c) => rate([images[loupe].path], c)} images={images} index={loupe} onIndex={(i) => { setLoupe(i); setSel([images[i].path]); setAnchor(i); }} onClose={() => setLoupe(null)} />}
     </>
   );
 }
 
-function Loupe({ images, index, onIndex, onClose }) {
+function Loupe({ images, index, onIndex, onClose, onRate }) {
   useEffect(() => {
     const k = (e) => {
       if (e.key === 'ArrowRight' && index < images.length - 1) onIndex(index + 1);
@@ -262,21 +323,26 @@ function Loupe({ images, index, onIndex, onClose }) {
     <div className="loupe" onClick={onClose}>
       <img src={thumb(img.path, 'large')} alt={img.name} />
       <div className="loupe-cap">{img.scan?.frame_number != null ? `#${img.scan.frame_number} · ` : ''}{img.name} · {index + 1} / {images.length}</div>
+      {img.scan?.frame_id && <div className="row loupe-rate" onClick={(e) => e.stopPropagation()}><Stars value={img.scan.rating} onChange={(rating) => onRate({ rating })} /><FlagButtons value={img.scan.flag} onChange={(flag) => onRate({ flag })} /></div>}
     </div>
   );
 }
 
 /* ---------- Right-hand panel: info and metadata editing ---------- */
 
-function Inspector({ selected, rolls, reload }) {
+function Inspector({ selected, rolls, reload, onRate }) {
   if (!selected.length) {
     return <p className="muted small">Select an image to see and edit its camera, lens, location and film. Shift- or ⌘-click to select several.</p>;
   }
   const rollIds = [...new Set(selected.map((i) => i.scan?.roll_id).filter(Boolean))];
   const one = selected.length === 1 ? selected[0] : null;
+  const rated = selected.filter((i) => i.scan?.frame_id);
+  const shared = (k) => (rated.every((i) => i.scan[k] === rated[0].scan[k]) ? rated[0]?.scan[k] : null);
+  const roll = one?.scan && rolls.find((r) => r.id === one.scan.roll_id);
   return (
     <div className="stack">
       {one ? <img className="panel-preview" src={thumb(one.path)} alt="" /> : <div className="muted small">{selected.length} images selected</div>}
+      {rated.length > 0 && <div className="row"><Stars value={shared('rating')} onChange={(rating) => onRate({ rating })} /><FlagButtons value={shared('flag')} onChange={(flag) => onRate({ flag })} /></div>}
       {one && (
         <div className="small">
           <div className="mono">{one.name}</div>
@@ -285,6 +351,8 @@ function Inspector({ selected, rolls, reload }) {
               Frame {one.scan.frame_number ?? '?'}{one.scan.aperture ? ` · f/${one.scan.aperture}` : ''}{one.scan.shutter ? ` · ${one.scan.shutter}` : ''}
               {one.scan.taken_at && <> · {dateTime(one.scan.taken_at)}</>}
               {one.scan.notes && <div style={{ color: 'var(--text)' }}>{one.scan.notes}</div>}
+              {one.scan.filter && <div>Filter: {one.scan.filter}</div>}
+              {filedAt(roll) && <div style={{ color: 'var(--text)' }}>🗂 {filedAt(roll)}, frame {one.scan.frame_number}</div>}
               <div>{one.scan.exif_written_at ? `Metadata written ${dateTime(one.scan.exif_written_at)}` : 'Metadata not written to the file yet'}</div>
             </div>
           ) : <div className="muted">Not in a roll yet.</div>}
@@ -304,8 +372,6 @@ function Inspector({ selected, rolls, reload }) {
   );
 }
 
-const opts = (list, label) => list.map((x) => [x.id, label(x)]);
-
 function MetadataEditor({ roll, scans, reload }) {
   const gear = useLoad(() => Promise.all([get('/api/cameras'), get('/api/lenses'), get('/api/stocks')]));
   const [r, setR] = useState(() => ({
@@ -319,19 +385,22 @@ function MetadataEditor({ roll, scans, reload }) {
   const [status, setStatus] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [bulk, setBulk] = useState(false);
+  const form = useRef(null);
   if (gear.error) return <ErrorBox error={gear.error} />;
   if (!gear.data) return <p className="muted small">Loading…</p>;
-  const [cameras, lenses, stocks] = gear.data;
+  const [cameras, lenses] = gear.data;
   const cameraLens = lenses.find((l) => l.id === cameras.find((c) => String(c.id) === String(r.camera_id))?.default_lens_id)?.name;
   const rollLens = lenses.find((l) => String(l.id) === String(r.lens_id))?.name
     || lenses.find((l) => l.id === cameras.find((c) => String(c.id) === String(r.camera_id))?.default_lens_id)?.name;
 
   const save = async (write) => {
+    if (!form.current.reportValidity()) return; // e.g. a lens typed but not added yet
     setBusy(true); setError(null); setStatus(null);
     try {
       const num = (v) => (v === '' || v == null ? null : Number(v));
       await patch(`/api/rolls/${roll.id}`, {
-        camera_id: num(r.camera_id), lens_id: num(r.lens_id), stock_id: Number(r.stock_id),
+        ...(roll.cameras?.length ? {} : { camera_id: num(r.camera_id) }), lens_id: num(r.lens_id), stock_id: Number(r.stock_id),
         location: r.location || null, lab: r.lab || null, scanned_by: r.scanned_by || null,
       });
       const body = {};
@@ -349,26 +418,26 @@ function MetadataEditor({ roll, scans, reload }) {
     setBusy(false);
   };
 
-  const sel = (label, key, options, { empty, ...extra } = {}) => (
-    <label>{label}
-      <select value={r[key] ?? ''} onChange={(e) => setR({ ...r, [key]: e.target.value })} {...extra}>
-        {!extra.required && <option value="">{empty || '—'}</option>}
-        {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </select>
-    </label>
+  const addTo = (i) => (row) => gear.setData((d) => d.map((l, j) => (j === i ? [...l, row] : l)));
+  const pick = (label, key, i, extra) => (
+    <GearPicker label={label} kind={['cameras', 'lenses', 'stocks'][i]} list={gear.data[i]} onAdded={addTo(i)} format={roll.format}
+      value={r[key] ?? ''} onChange={(v) => setR((x) => ({ ...x, [key]: v }))} {...extra} />
   );
   const text = (label, key, placeholder) => (
     <label>{label}<input value={r[key] ?? ''} placeholder={placeholder} onChange={(e) => setR({ ...r, [key]: e.target.value })} /></label>
   );
 
   return (
-    <div className="stack">
+    <>
+    <form ref={form} className="stack" onSubmit={(e) => { e.preventDefault(); save(false); }}>
       <div className="section-label" style={{ marginBottom: 0 }}>Roll <a href={`#/rolls/${roll.id}`} className="mono">{roll.code}</a> · all frames</div>
       <div className="panel-form">
-        {sel('Camera', 'camera_id', opts(cameras, (c) => c.name))}
-        {sel('Lens', 'lens_id', opts(lenses, (l) => l.name), { empty: cameraLens ? `Camera default (${cameraLens})` : '—' })}
+        {roll.cameras?.length > 0
+          ? <div className="small muted">Cameras: {roll.camera_names}. <a href={`#/rolls/${roll.id}?tab=details`}>Change</a></div>
+          : pick('Camera', 'camera_id', 0)}
+        {pick('Lens', 'lens_id', 1, { empty: cameraLens ? `Camera default (${cameraLens})` : '—' })}
         {text('Location', 'location', 'e.g. Melbourne')}
-        {sel('Film stock', 'stock_id', opts(stocks, (s) => `${s.manufacturer} ${s.name}`), { required: true })}
+        {pick('Film stock', 'stock_id', 2, { required: true })}
         {text('Developed by', 'lab', "Lab name, or 'home'")}
         {text('Scanned by', 'scanned_by', 'Lab name, or you')}
       </div>
@@ -378,30 +447,28 @@ function MetadataEditor({ roll, scans, reload }) {
             {frames.length === 1 ? `Frame ${scans[0].frame_number} only` : `These ${frames.length} frames only`}
           </div>
           <div className="panel-form">
-            <label>Lens
-              <select value={f.lens_id ?? ''} onChange={(e) => { setF({ ...f, lens_id: e.target.value }); setFDirty({ ...fDirty, lens_id: true }); }}>
-                {f.lens_id === null && <option value="" disabled hidden>Mixed</option>}
-                <option value="">{rollLens ? `Roll lens (${rollLens})` : 'Roll lens'}</option>
-                {lenses.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-              </select>
-            </label>
+            <GearPicker label="Lens" kind="lenses" list={lenses} onAdded={addTo(1)} value={f.lens_id} empty={rollLens ? `Roll lens (${rollLens})` : 'Roll lens'}
+              onChange={(v) => { setF((x) => ({ ...x, lens_id: v })); setFDirty((x) => ({ ...x, lens_id: true })); }} />
             <label>Location
               <input value={f.location ?? ''} placeholder={f.location === null ? 'Mixed' : r.location ? `Roll: ${r.location}` : ''}
                 onChange={(e) => { setF({ ...f, location: e.target.value }); setFDirty({ ...fDirty, location: true }); }} />
             </label>
+            <button type="button" onClick={() => setBulk(true)}>Date, filters and notes…</button>
           </div>
         </>
       )}
       <ErrorBox error={error} />
       {status && <div className="muted small">{status}</div>}
       <div className="row">
-        <button disabled={busy} onClick={() => save(false)}>Save</button>
-        <button className="primary grow" disabled={busy} onClick={() => save('selection')}
+        <button type="submit" disabled={busy}>Save</button>
+        <button type="button" className="primary grow" disabled={busy} onClick={() => save('selection')}
           title="Save, then write camera, lens, film and location into the selected image files">
           {busy ? 'Working…' : `Save & write ${scans.length === 1 ? 'file' : `${scans.length} files`}`}
         </button>
       </div>
-      <button className="ghost small" disabled={busy} onClick={() => save('roll')}>Save & write the whole roll</button>
-    </div>
+      <button type="button" className="ghost small" disabled={busy} onClick={() => save('roll')}>Save & write the whole roll</button>
+    </form>
+    {bulk && <BulkEdit frameIds={frames.map((x) => x.frame_id)} lenses={lenses} onClose={() => setBulk(false)} onDone={() => { setBulk(false); reload(); }} />}
+    </>
   );
 }

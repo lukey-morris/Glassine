@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { get, post } from '../api.js';
-import { ErrorBox } from '../ui.jsx';
+import { ErrorBox, Modal } from '../ui.jsx';
 
 function FolderBrowser({ start, onPick }) {
   const [path, setPath] = useState(start || '');
@@ -32,7 +32,61 @@ function FolderBrowser({ start, onPick }) {
   );
 }
 
-export default function ScanIngest({ roll, onDone }) {
+/** Optional renaming of the roll's scans to match the negatives, always previewed. */
+function FileNames({ roll, onDone }) {
+  const [plan, setPlan] = useState(null);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const renamed = roll.scans.filter((s) => s.original_name).length;
+  const open = async () => { setError(null); try { setPlan(await get(`/api/rolls/${roll.id}/rename`, { cache: false })); } catch (e) { setError(e); } };
+  const run = async (undo) => {
+    setBusy(true); setError(null);
+    try { await post(`/api/rolls/${roll.id}/rename${undo ? '/undo' : ''}`); setPlan(null); onDone(); } catch (e) { setError(e); }
+    setBusy(false);
+  };
+  const change = plan?.items.filter((i) => !i.same) || [];
+  const bad = change.filter((i) => !i.ok).length;
+  return (
+    <div className="card stack">
+      <div className="row spread">
+        <div>
+          <h3 style={{ margin: 0 }}>File names</h3>
+          <div className="muted small">Optional: name the scans after the roll and frame, like <span className="mono">{roll.code}_22</span>. {renamed > 0 && `${renamed} renamed so far.`}</div>
+        </div>
+        <div className="row">
+          {renamed > 0 && <button disabled={busy} onClick={() => run(true)}>Put original names back</button>}
+          <button disabled={busy} onClick={open}>Preview new names…</button>
+        </div>
+      </div>
+      {!plan && <ErrorBox error={error} />}
+      {plan && (
+        <Modal title="Rename scans" onClose={() => setPlan(null)}>
+          <div className="stack">
+            {change.length === 0 ? <p>Every scan already has its name.</p> : (
+              <>
+                <p className="small" style={{ margin: 0 }}>Nothing is ever overwritten, and you can put the original names back later. If these files are already in a Lightroom catalogue,
+                  rename them in Lightroom instead, because it loses track of files renamed elsewhere.</p>
+                <div className="table-wrap" style={{ maxHeight: '45vh', overflow: 'auto' }}>
+                  <table>
+                    <thead><tr><th>Now</th><th>New name</th></tr></thead>
+                    <tbody>{change.map((i) => (
+                      <tr key={i.scan_id}><td className="mono small">{i.file}</td><td className="mono small">{i.new_name}{!i.ok && <div style={{ color: 'var(--red)' }}>{i.problem}</div>}</td></tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+              </>
+            )}
+            <ErrorBox error={error} />
+            {bad > 0 && <div className="notice">Sort out the {bad} file{bad === 1 ? '' : 's'} marked in red first. Renaming is all or nothing.</div>}
+            {change.length > 0 && <button className="primary big" disabled={busy || bad > 0} onClick={() => run(false)}>Rename {change.length} file{change.length === 1 ? '' : 's'}</button>}
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+export default function ScanIngest({ roll, onDone, onRenamed }) {
   const [folder, setFolder] = useState(roll.folder || null);
   const [browsing, setBrowsing] = useState(!roll.folder);
   const [offset, setOffset] = useState(0);
@@ -63,6 +117,7 @@ export default function ScanIngest({ roll, onDone }) {
     setBusy(false);
   };
 
+  const names = roll.scans.length > 0 && roll.code && <FileNames roll={roll} onDone={onRenamed} />;
   if (browsing) {
     return (
       <div className="stack">
@@ -78,6 +133,7 @@ export default function ScanIngest({ roll, onDone }) {
 
   return (
     <div className="stack">
+      {names}
       <div className="card form-grid">
         <label className="wide">Folder
           <div className="row" style={{ marginTop: '.25rem' }}>

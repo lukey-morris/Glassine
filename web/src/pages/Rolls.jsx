@@ -1,5 +1,6 @@
 import { get } from '../api.js';
 import { useLoad, Loading, StatusBadge, ExpiryBadge } from '../ui.jsx';
+import { ScanLabelButton } from '../QrScanner.jsx';
 import { STATUSES, STATUS_LABEL, TYPE_LABEL, FORMAT_LABEL, stockName, money } from '../format.js';
 
 export default function Rolls({ query }) {
@@ -22,10 +23,12 @@ export default function Rolls({ query }) {
   );
   return (
     <div className="stack">
-      <h1>Rolls</h1>
+      <div className="row spread"><h1>Rolls</h1>
+        <div className="row"><ScanLabelButton /><a className="btn" href="#/labels">Print sleeve labels…</a></div>
+      </div>
       <div className="form-grid card">
         {sel('status', 'Status', STATUSES.map((s) => [s, STATUS_LABEL[s]]))}
-        {sel('stock', 'Film', (stocks.data || []).map((s) => [s.id, `${s.manufacturer} ${s.name}`]))}
+        {sel('stock', 'Film', (stocks.data || []).filter((s) => s.rolls || String(s.id) === query.stock).map((s) => [s.id, `${s.manufacturer} ${s.name}`]))}
         {sel('camera', 'Camera', (cameras.data || []).map((c) => [c.id, c.name]))}
         {sel('year', 'Year', (years.data || []).map((y) => [y, y]))}
         {sel('type', 'Type', Object.entries(TYPE_LABEL))}
@@ -40,9 +43,9 @@ export default function Rolls({ query }) {
                   <tr key={r.id} className="click" onClick={() => { location.hash = `/rolls/${r.id}`; }}>
                     <td className="mono">{r.code || <span className="muted">—</span>}</td>
                     <td>{stockName(r)} <span className="muted small">{FORMAT_LABEL[r.format]}</span></td>
-                    <td>{r.camera_name}</td>
+                    <td>{r.camera_names || r.camera_name}</td>
                     <td><StatusBadge status={r.status} /> {r.expiry_state && r.expiry_state !== 'ok' && <ExpiryBadge state={r.expiry_state} date={r.expires_on} />}</td>
-                    <td>{r.frame_count || ''}{r.scan_count ? <span className="muted small"> · {r.scan_count} scans</span> : ''}</td>
+                    <td>{r.log_mode === 'roll_only' ? '' : r.frame_count || ''}{r.scan_count ? <span className="muted small"> · {r.scan_count} scans</span> : ''}</td>
                     <td className="small">{r.loaded_on?.slice(0, 10)}</td>
                     <td className="small">{money(r.cost_per_frame_cents)}</td>
                   </tr>
