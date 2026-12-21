@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f1ea"/><stop offset="1" stop-color="#cfc9bf"/></linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f7fc4"/><stop offset=".65" stop-color="#9cc6e8"/><stop offset="1" stop-color="#f1d9a6"/></linearGradient>
+    <linearGradient id="sky2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8823a"/><stop offset="1" stop-color="#f6c86e"/></linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbf3e4" stop-opacity=".74"/><stop offset="1" stop-color="#efe2cc" stop-opacity=".64"/></linearGradient>
+    <clipPath id="sq"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+    <clipPath id="f1"><rect x="414" y="176" width="196" height="232" rx="10"/></clipPath>
+    <clipPath id="sleeve"><path d="M262 470 H442 A70 70 0 0 0 582 470 H762 V950 H262 Z"/></clipPath>
+    <filter id="frost" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="14"/></filter>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="20" stdDeviation="24" flood-color="#000" flood-opacity=".45"/></filter>
+    <g id="strip">
+      <rect x="352" y="150" width="320" height="760" rx="14" fill="#0d0b0a" stroke="#0d0b0a" stroke-width="4"/>
+      <g fill="#fbf8f2"><rect x="370" y="176" width="26" height="36" rx="6"/><rect x="370" y="250" width="26" height="36" rx="6"/><rect x="370" y="324" width="26" height="36" rx="6"/><rect x="370" y="398" width="26" height="36" rx="6"/><rect x="370" y="472" width="26" height="36" rx="6"/><rect x="370" y="546" width="26" height="36" rx="6"/><rect x="370" y="620" width="26" height="36" rx="6"/><rect x="370" y="694" width="26" height="36" rx="6"/><rect x="370" y="768" width="26" height="36" rx="6"/><rect x="370" y="842" width="26" height="36" rx="6"/><rect x="628" y="176" width="26" height="36" rx="6"/><rect x="628" y="250" width="26" height="36" rx="6"/><rect x="628" y="324" width="26" height="36" rx="6"/><rect x="628" y="398" width="26" height="36" rx="6"/><rect x="628" y="472" width="26" height="36" rx="6"/><rect x="628" y="546" width="26" height="36" rx="6"/><rect x="628" y="620" width="26" height="36" rx="6"/><rect x="628" y="694" width="26" height="36" rx="6"/><rect x="628" y="768" width="26" height="36" rx="6"/><rect x="628" y="842" width="26" height="36" rx="6"/></g>
+      <g clip-path="url(#f1)">
+        <rect x="414" y="176" width="196" height="232" fill="url(#sky)"/>
+        <circle cx="560" cy="250" r="24" fill="#fff4d6"/>
+        <path d="M400 408 L400 352 L470 300 L520 340 L560 316 L620 360 L620 408 Z" fill="#2f5a3a"/>
+        <path d="M400 408 L400 380 L480 356 L560 384 L620 370 L620 408 Z" fill="#1f3d28"/>
+      </g>
+      <rect x="414" y="430" width="196" height="232" rx="10" fill="url(#sky2)"/>
+      <rect x="414" y="684" width="196" height="210" rx="10" fill="#7aa6c8"/>
+      
+    </g>
+  </defs>
+  <g clip-path="url(#sq)">
+    <rect width="1024" height="1024" fill="url(#bg)"/>
+    <g transform="translate(512 500) scale(.8) rotate(-8) translate(-512 -540)">
+      <use href="#strip" filter="url(#shadow)"/>
+      <g clip-path="url(#sleeve)">
+        <rect width="1024" height="1024" fill="#e4ded4"/>
+        <use href="#strip" filter="url(#frost)"/>
+        <rect width="1024" height="1024" fill="url(#paper)"/>
+      </g>
+      <path d="M262 470 H442 A70 70 0 0 0 582 470 H762 V950 H262 Z" fill="none" stroke="#fffaf0" stroke-opacity=".55" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M262 470 H442 A70 70 0 0 0 582 470 H762" fill="none" stroke="#fffdf7" stroke-width="7" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>
