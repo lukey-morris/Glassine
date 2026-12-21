@@ -31,6 +31,7 @@ struct RollView: View {
             Section(roll.shots.isEmpty ? "" : "Frames") {
                 ForEach(roll.shots.reversed()) { f in
                     Button { editing = f } label: { FrameRow(frame: f, lens: store.library.lens(f.lensId)?.name, photo: store.photo(f)) }.buttonStyle(.plain)
+                        .accessibilityIdentifier("frame-\(f.number)")
                         .swipeActions { Button("Delete", role: .destructive) { store.delete(f, in: roll); if undo?.id == f.id { undo = nil } } }
                 }
             }

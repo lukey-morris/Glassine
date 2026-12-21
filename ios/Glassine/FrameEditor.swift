@@ -39,7 +39,7 @@ struct FrameEditor: View {
                     }
                     TextField("Filter", text: $draft.filter.orEmpty)
                 }
-                Section("Notes") { TextField("Notes", text: $draft.notes.orEmpty, axis: .vertical).lineLimit(3...) }
+                Section("Notes") { TextField("Notes", text: $draft.notes.orEmpty, axis: .vertical).lineLimit(3...).accessibilityIdentifier("notes") }
                 Section("Reference photo") {
                     if let p = store.photo(frame) { Image(uiImage: p).resizable().scaledToFit().frame(maxHeight: 260).frame(maxWidth: .infinity) }
                     else if frame.hasPhoto { Text("It's on your computer.").foregroundStyle(.secondary) }

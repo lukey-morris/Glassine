@@ -11,6 +11,10 @@ final class GlassineUITests: XCTestCase {
         add(a)
     }
 
+    func labelled(_ text: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).matching(NSPredicate(format: "elementType IN %@", [XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.staticText.rawValue])).firstMatch
+    }
+
     func testLogARollAndSyncIt() throws {
         let link = try XCTUnwrap(ProcessInfo.processInfo.environment["PAIR_URL"], "Start scripts/ios-test-server.js first")
         let app = XCUIApplication()
@@ -28,7 +32,9 @@ final class GlassineUITests: XCTestCase {
 
         // An empty camera: load film, then log.
         app.buttons["Load film"].firstMatch.tap()
-        app.staticTexts["Ilford HP5 Plus"].firstMatch.tap()
+        let film = labelled("Ilford HP5 Plus", in: app)
+        XCTAssertTrue(film.waitForExistence(timeout: 5), app.debugDescription)
+        film.tap()
         shot("3-load")
         app.navigationBars.buttons["Load"].tap()
         let log = app.buttons["logShot"]
@@ -43,8 +49,8 @@ final class GlassineUITests: XCTestCase {
         XCTAssertEqual(log.label, "Log shot 4")
         shot("4-roll")
 
-        app.cells.containing(.staticText, identifier: "3").firstMatch.tap()
-        let notes = app.textViews["Notes"].exists ? app.textViews["Notes"] : app.textFields["Notes"]
+        app.buttons["frame-3"].firstMatch.tap()
+        let notes = app.descendants(matching: .any)["notes"].firstMatch
         XCTAssertTrue(notes.waitForExistence(timeout: 5))
         notes.tap()
         notes.typeText("From the phone")
@@ -57,7 +63,7 @@ final class GlassineUITests: XCTestCase {
         expectation(for: NSPredicate(format: "label == 'Synced'"), evaluatedWith: sync)
         waitForExpectations(timeout: 40)
         sync.tap()
-        XCTAssertTrue(app.staticTexts["Nothing"].waitForExistence(timeout: 5))
+        XCTAssertTrue(labelled("Nothing", in: app).waitForExistence(timeout: 5), app.debugDescription)
         shot("6-sync")
         app.buttons["Done"].tap()
         app.buttons["Add film"].tap()
