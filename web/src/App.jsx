@@ -14,23 +14,28 @@ import Stats from './pages/Stats.jsx';
 import Labels from './pages/Labels.jsx';
 import PrintPage from './pages/Print.jsx';
 import OpenCode from './pages/OpenCode.jsx';
+import { Skeleton } from './ui.jsx';
 import { UpdateBanner } from './updates.jsx';
 import { get } from './api.js';
+import Icon from './icons.jsx';
+import { Toasts } from './toast.jsx';
 import { themePref, resolvedTheme, setThemePref, onThemeChange } from './theme.js';
 
 const MapPage = lazy(() => import('./pages/Map.jsx')); // the map library is only loaded when it's opened
 
 const NAV = [
-  ['/', 'Cameras'],
-  ['/inventory', 'Inventory'],
-  ['/rolls', 'Rolls'],
-  ['/library', 'Library'],
-  ['/map', 'Map'],
-  ['/stats', 'Stats'],
-  ['/search', 'Search'],
-  ['/gear', 'Gear'],
-  ['/settings', 'Settings'],
+  ['/', 'Cameras', 'camera'],
+  ['/inventory', 'Inventory', 'box'],
+  ['/rolls', 'Rolls', 'film'],
+  ['/library', 'Library', 'grid'],
+  ['/map', 'Map', 'pin'],
+  ['/stats', 'Stats', 'chart'],
 ];
+const NAV_END = [
+  ['/gear', 'Gear', 'lens'],
+  ['/settings', 'Settings', 'gear'],
+];
+const mac = /Mac/.test(navigator.platform);
 
 const desktop = !!window.glassine?.desktop;
 
@@ -52,11 +57,32 @@ function ThemeToggle() {
   const [pref, setPref] = useState(themePref);
   useEffect(() => onThemeChange(setPref), []);
   const dark = resolvedTheme(pref) === 'dark';
+  const label = dark ? 'Light mode' : 'Dark mode';
   return (
-    <button className="theme-toggle" onClick={() => setThemePref(dark ? 'light' : 'dark')}
-      title={dark ? 'Switch to light mode' : 'Switch to dark mode'} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>
-      {dark ? '☀︎' : '☾'}
+    <button className="side-btn side-end" onClick={() => setThemePref(dark ? 'light' : 'dark')} title={label} aria-label={label}>
+      <Icon name={dark ? 'sun' : 'moon'} size={18} /><span>{label}</span>
     </button>
+  );
+}
+
+function Sidebar({ active }) {
+  useEffect(() => {
+    const k = (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); go('/search'); } };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, []);
+  const item = ([to, label, icon]) => (
+    <a key={to} href={'#' + to} title={label} className={active === to ? 'active' : ''} aria-current={active === to ? 'page' : undefined}><Icon name={icon} size={18} /><span>{label}</span></a>
+  );
+  return (
+    <nav className="side" aria-label="Main">
+      <a className="brand" href={`#${startPage()}`} title="Go to your start page" onClick={(e) => { e.preventDefault(); go(startPage()); }}><img src="/icon.svg" alt="" /><span>Glassine</span></a>
+      <a className={`side-search ${active === '/search' ? 'active' : ''}`} href="#/search" title="Search"><Icon name="search" size={18} /><span>Search</span><kbd>{mac ? '⌘K' : 'Ctrl K'}</kbd></a>
+      {NAV.map(item)}
+      <hr />
+      {NAV_END.map(item)}
+      <ThemeToggle />
+    </nav>
   );
 }
 
@@ -83,7 +109,7 @@ function Shell({ path, query }) {
   else if ((p = match('/log/:id', path))) page = <Logger key={p.id} id={p.id} />;
   else if (path === '/gear') page = <Gear tab={query.tab} />;
   else if (path === '/library') page = <Library query={query} />;
-  else if (path === '/map') page = <Suspense fallback={<p className="muted">Loading map…</p>}><MapPage /></Suspense>;
+  else if (path === '/map') page = <Suspense fallback={<Skeleton />}><MapPage /></Suspense>;
   else if (path === '/stats') page = <Stats query={query} />;
   else if (path === '/labels') page = <Labels query={query} />;
   else if ((p = match('/open/:code', path))) page = <OpenCode code={p.code} />;
@@ -93,24 +119,20 @@ function Shell({ path, query }) {
 
   const section = '/' + (path.split('/')[1] || '');
   const active = section === '/log' ? '/' : ['/labels', '/open'].includes(section) ? '/rolls' : section;
+  const full = path === '/library' && !setup;
   return (
-    <>
-      <header className="topbar">
-        <nav>
-          <a className="brand" href={`#${startPage()}`} title="Go to your start page" onClick={(e) => { e.preventDefault(); go(startPage()); }}>Glassine</a>
-          {NAV.map(([to, label]) => (
-            <a key={to} href={'#' + to} className={active === to ? 'active' : ''}>{label}</a>
-          ))}
-          <ThemeToggle />
-        </nav>
-      </header>
-      {((!online && !desktop) || pending > 0) && (
-        <div className="offline">
-          {!online && !desktop ? 'Offline. ' : ''}{pending > 0 ? `${pending} change${pending > 1 ? 's' : ''} waiting to sync` : 'Showing saved data'}
-        </div>
-      )}
-      <UpdateBanner />
-      <main className={['/library', '/map'].includes(path) && !setup ? 'wide' : ''}>{page}</main>
-    </>
+    <div className={`shell ${full ? 'rail' : ''}`}>
+      <Sidebar active={active} />
+      <div className="shell-main">
+        {((!online && !desktop) || pending > 0) && (
+          <div className="offline">
+            {!online && !desktop ? 'Offline. ' : ''}{pending > 0 ? `${pending} change${pending > 1 ? 's' : ''} saved here, waiting to sync` : 'Showing saved data'}
+          </div>
+        )}
+        <UpdateBanner />
+        <main className={full ? 'full' : path === '/map' ? 'wide' : ''}>{page}</main>
+      </div>
+      <Toasts />
+    </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { get, post, patch, del } from '../api.js';
-import { useLoad, Loading, Modal, Fields, ErrorBox, clean } from '../ui.jsx';
+import { useLoad, Loading, Modal, Fields, ErrorBox, PageHead, Empty, clean } from '../ui.jsx';
+import Icon from '../icons.jsx';
 import { matches } from '../picker.jsx';
 import { FORMATS, FORMAT_LABEL, TYPE_LABEL, PROCESSES, splitCameraName } from '../format.js';
 
@@ -10,8 +11,8 @@ const TABS = { cameras: 'Cameras', lenses: 'Lenses', stocks: 'Film stocks' };
 export default function Gear({ tab = 'cameras' }) {
   const lenses = useLoad(() => get('/api/lenses'));
   return (
-    <div>
-      <h1>Gear</h1>
+    <div className="page">
+      <PageHead title="Gear" />
       <div className="tabs">
         {Object.entries(TABS).map(([k, l]) => (
           <button key={k} className={tab === k ? 'active' : ''} onClick={() => { location.hash = `/gear?tab=${k}`; }}>{l}</button>
@@ -95,11 +96,13 @@ function Resource({ name, single, fields, columns, numeric, hint, onChange, tran
     <div className="stack">
       <div className="row spread">
         {hint ? <p className="muted small" style={{ margin: 0, maxWidth: 600 }}>{hint}</p> : <span />}
+        <div className="row">
         {state.data?.length > 20 && <input type="search" aria-label={`Find a ${single}`} placeholder={`Find a ${single}…`} style={{ width: 240 }} value={find} onChange={(e) => setFind(e.target.value)} />}
-        <button className="primary" onClick={() => open({})}>+ Add {single}</button>
+        <button className="primary" onClick={() => open({})}><Icon name="plus" size={18} />Add {single}</button>
+        </div>
       </div>
       <Loading state={state}>
-        {(rows) => rows.length === 0 ? <p className="muted">None yet.</p> : (
+        {(rows) => rows.length === 0 ? <div className="card"><Empty icon={name === 'cameras' ? 'camera' : name === 'lenses' ? 'lens' : 'film'} action={<button onClick={() => open({})}>Add {single}</button>}>Nothing here yet.</Empty></div> : (
           <div className="card table-wrap">
             <table>
               <thead><tr>{columns.map(([k, l]) => <th key={k}>{l}</th>)}<th /></tr></thead>
@@ -108,8 +111,8 @@ function Resource({ name, single, fields, columns, numeric, hint, onChange, tran
                   <tr key={r.id} className="click" onClick={() => open(r)}>
                     {columns.map(([k, , fmt]) => <td key={k}>{fmt ? fmt(r[k], r) : r[k]}</td>)}
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
-                      <button className="ghost small" onClick={() => open(r)}>Edit</button>{' '}
-                      <button className="ghost small danger" onClick={() => { setError(null); setDeleting(r); }}>Delete</button>
+                      <button className="pill" aria-label={`Edit ${label(r)}`} onClick={() => open(r)}>Edit</button>{' '}
+                      <button className="ghost pill danger" aria-label={`Delete ${label(r)}`} onClick={() => { setError(null); setDeleting(r); }}>Delete</button>
                     </td>
                   </tr>
                 ))}

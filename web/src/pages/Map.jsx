@@ -4,8 +4,8 @@ import 'leaflet/dist/leaflet.css';
 import { feature } from 'topojson-client';
 import land from 'world-atlas/land-110m.json';
 import { get, post } from '../api.js';
-import { useLoad, Loading, ErrorBox } from '../ui.jsx';
-import { dateTime } from '../format.js';
+import { useLoad, Loading, ErrorBox, Empty } from '../ui.jsx';
+import { when, plural } from '../format.js';
 import { Stars } from '../rating.jsx';
 
 const CELL = 46; // pixels: frames closer than this share a marker
@@ -100,12 +100,12 @@ function MapView({ data, reload }) {
     <div className="map-grid">
       <div className={`map ${placing ? 'placing' : ''}`}>
         <div ref={el} className="map-canvas" />
-        {placing && <div className="map-note">Click where <strong>{placing.place}</strong> is <button onClick={() => setPlacing(null)}>Cancel</button></div>}
+        {placing && <div className="map-note">Click where <strong>{placing.place}</strong> is <button className="pill" onClick={() => setPlacing(null)}>Cancel</button></div>}
         {!placing && offline && <div className="map-note">Map images can't load right now, so only coastlines are shown.</div>}
       </div>
       <aside className="stack map-panel">
         <h1 style={{ marginBottom: 0 }}>Map</h1>
-        <div className="muted small">{frames.length} frame{frames.length === 1 ? '' : 's'} on the map</div>
+        <div className="muted" style={{ marginTop: 4 }}>{plural(frames.length, 'frame')} on the map</div>
         <ErrorBox error={error} />
         {undo && <div className="notice row spread small"><span>Placed {undo.frame_ids.length} frame{undo.frame_ids.length === 1 ? '' : 's'} at {undo.place}.</span><button onClick={undoPlace}>Undo</button></div>}
         {open && (
@@ -113,8 +113,8 @@ function MapView({ data, reload }) {
             {open.map((f) => (
               <a key={f.id} href={`#/rolls/${f.roll_id}?tab=${f.scan_id ? 'sheet' : 'frames'}`} className="row map-frame">
                 {f.scan_id ? <img className="thumb-sm" loading="lazy" src={`/api/files/${f.scan_id}/preview`} alt="" /> : <span className="thumb-sm" />}
-                <span className="small"><span className="mono">{f.roll_code}</span> #{f.number} <Stars value={f.rating} />
-                  <span className="muted" style={{ display: 'block' }}>{[f.place, f.stock, dateTime(f.taken_at)].filter(Boolean).join(' · ')}</span></span>
+                <span className="small"><span className="mono">{f.roll_code}</span> frame {f.number} <Stars value={f.rating} />
+                  <span className="muted" style={{ display: 'block' }}>{[f.place, f.stock, when(f.taken_at)].filter(Boolean).join(' · ')}</span></span>
               </a>
             ))}
           </div>
@@ -124,13 +124,13 @@ function MapView({ data, reload }) {
             <h3>Places without a point</h3>
             <p className="muted small" style={{ margin: 0 }}>These frames have a place name but no coordinates. Click one, then click the map. The point is also written into the scans the next time you write their metadata.</p>
             {data.places.map((p) => (
-              <button key={p.place} className={placing?.place === p.place ? 'primary' : ''} style={{ width: '100%', justifyContent: 'space-between' }} onClick={() => { setUndo(null); setPlacing(p); }}>
+              <button key={p.place} className={placing?.place === p.place ? 'primary' : ''} aria-pressed={placing?.place === p.place} style={{ width: '100%', minHeight: 44, justifyContent: 'space-between', whiteSpace: 'normal', textAlign: 'left' }} onClick={() => { setUndo(null); setPlacing(p); }}>
                 <span>{p.place}</span><span className="small">{p.frame_ids.length}</span>
               </button>
             ))}
           </div>
         )}
-        {!frames.length && !data.places.length && <p className="muted small">Give frames a location, from the Library or the shot logger, and they'll show up here.</p>}
+        {!frames.length && !data.places.length && <div className="card"><Empty icon="pin" action={<a className="btn" href="#/library">Open the Library</a>}>Give frames a location, from the Library or the shot logger, and they'll show up here.</Empty></div>}
         <p className="muted small">Map images come from OpenStreetMap, so it sees which area you look at. Your photos and notes stay on this computer.</p>
       </aside>
     </div>
