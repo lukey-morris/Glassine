@@ -1,4 +1,4 @@
-// Rebuilds server/src/data/places.tsv.gz, the towns, cities and suburbs suggested in Location fields.
+// Rebuilds server/src/places.tsv.gz, the towns, cities and suburbs suggested in Location fields.
 // Source: GeoNames (CC BY 4.0), as packaged on npm. In an empty folder:
 //   npm install cities.json all-the-cities
 //   node /path/to/glassine/scripts/build-places.js .
@@ -35,6 +35,6 @@ const rows = cities.map((c) => ({ ...c, lat: Number(c.lat), lng: Number(c.lng), 
   .sort((a, b) => b.pop - a.pop || a.name.localeCompare(b.name));
 const clean = (s) => s.replace(/[\t\n]/g, ' ');
 const text = rows.map((c) => [clean(c.name), clean(c.region), c.country, c.lat.toFixed(4), c.lng.toFixed(4)].join('\t')).join('\n');
-const out = path.join(path.dirname(fileURLToPath(import.meta.url)), '../server/src/data/places.tsv.gz');
+const out = path.join(path.dirname(fileURLToPath(import.meta.url)), '../server/src/places.tsv.gz');
 fs.writeFileSync(out, zlib.gzipSync(text, { level: 9 }));
 console.log(`${rows.length} places, ${(fs.statSync(out).size / 1e6).toFixed(1)} MB`);

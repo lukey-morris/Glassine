@@ -21,7 +21,7 @@ let cities = null;
 function load() {
   if (cities) return cities;
   const countries = new Map();
-  cities = zlib.gunzipSync(fs.readFileSync(new URL('./data/places.tsv.gz', import.meta.url))).toString('utf8').split('\n').map((line) => {
+  cities = zlib.gunzipSync(fs.readFileSync(new URL('./places.tsv.gz', import.meta.url))).toString('utf8').split('\n').map((line) => {
     const [name, region, cc, lat, lng] = line.split('\t');
     if (!countries.has(cc)) countries.set(cc, { name: country(cc), key: ` ${plain(country(cc))} ${cc.toLowerCase()} ${{ GB: 'uk', US: 'usa', AE: 'uae' }[cc] || ''}` });
     return { name, region, cc, lat, lng, key: ` ${plain(name)}`, country: countries.get(cc) };
