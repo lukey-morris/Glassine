@@ -64,6 +64,22 @@ Point a roll at its folder. Glassine lists the images in natural order (`DSCF2.j
 
 ![Matching scans to frames](docs/screenshots/scan-ingest.png)
 
+### Library
+A Lightroom-style view of your photos folder: the folder tree on the left (with each roll's code), thumbnails in the middle and an info panel on the right. Double-click (or press Space) for a full-size view, and use the arrow keys to move through the roll.
+
+- **Edit metadata** from the panel: camera, lens, location, film stock, developed by and scanned by for the whole roll, plus a lens and location for just the selected frames (shift- or ⌘-click to select several). **Save & write** puts it straight into the files.
+- **Sync** rescans the photos folder. New images in a roll's folder are added to that roll and matched to frames the same way as the existing ones. Files that have gone missing are listed, and folders of images that don't belong to a roll yet are offered for **Add to a roll**.
+
+![Library](docs/screenshots/library.png)
+
+### Light and dark mode
+Follows your computer's setting by default. Choose Light or Dark in **Settings → Appearance**, or switch with the ☀︎/☾ button in the top bar. The accent colour can be Yellow, Green, Red or Purple.
+
+### Import from a lab
+Got your scans back by email? Download them, then **Import…** (or drag the folder or `.zip` onto the Library). Glassine copies the images into your photos folder as `YYYY/CODE_Stock/`, files them under the roll you logged (or a new one, for rolls you never logged) and marks it scanned. If the download has `JPEG/` and `TIFF/` subfolders, you choose which to import. The download itself is left as it is, and existing files are never overwritten.
+
+<p align="center"><img src="docs/screenshots/import.png" alt="Import dialog" width="520"></p>
+
 ### Metadata write-back
 **Preview** shows, file by file, exactly which tags will be set and which will be cleared. **Write** updates the whole roll in one batch and reports each file's result.
 
@@ -74,14 +90,14 @@ What gets written:
 | From | Tags |
 |---|---|
 | Camera | `Make`, `Model` |
-| Lens | `LensModel`, `XMP-aux:Lens`, `FocalLength` |
+| Lens | `LensModel`, `XMP-aux:Lens`, `FocalLength` (the frame's lens, else the roll's, else the camera's default) |
 | Frame | `FNumber`, `ApertureValue`, `ExposureTime`, `ExposureCompensation` |
 | Roll | `ISO` (the ISO you shot at) |
 | Time | `DateTimeOriginal`, `CreateDate`, `XMP:DateCreated` |
-| Location | GPS latitude/longitude (when the frame has one) |
+| Location | GPS latitude/longitude (when the frame has one); the place name in `XMP-iptcCore:Location` (Lightroom's *Sublocation*), from the frame or else the roll |
 | Note | `XMP-dc:Description`, `ImageDescription` |
-| Keywords | `film:Kodak Portra 400`, `roll:2026-002`, `camera:Olympus XA`, `process:C-41`, `type:colour`, `lab:…` |
-| Film fields | Custom `XMP-film` namespace: stock, box ISO, shot ISO, process, format, roll code, frame number, lab, dev notes, scan setup, expired |
+| Keywords | `film:Kodak Portra 400`, `roll:2026-002`, `camera:Olympus XA`, `process:C-41`, `type:colour`, `lab:…`, `scanned:…` |
+| Film fields | Custom `XMP-film` namespace: stock, box ISO, shot ISO, process, format, roll code, frame number, lab, dev notes, scan setup, scanned by, location, expired |
 
 The scanning camera's leftovers are **removed** so they can't mislead: maker notes, lens make, serial numbers, 35mm-equivalent focal length, flash, exposure program, metering mode and similar. If a value is unknown (a Bulb exposure, say), the old value is cleared rather than left behind.
 
@@ -132,11 +148,14 @@ The builds aren't signed with an Apple or Microsoft developer certificate yet, s
 4. **Load a roll** from **Cameras**. It gets a roll code (`2026-001`, `2026-002`, …) and your shot ISO.
 5. **Log frames** as you shoot, then **Finish roll**.
 6. Move the roll along as it goes to the lab and comes back, using the buttons on the roll page.
-7. **Scans tab**: pick the roll's folder, check the matching and save.
+7. **Library → Import…** the lab's scans (or, for scans already in your photos folder, the roll's **Scans tab**: pick the folder, check the matching and save).
 8. **Metadata tab**: preview, then write. Import into Lightroom or digiKam and the film camera, lens and keywords are there.
 
 ### What Glassine touches
-Glassine never creates, moves, renames or deletes your folders or images. The only change it makes to your files is the metadata write, and only when you click **Write**. It writes to the original files, after saving their original EXIF in the database.
+Glassine never moves, renames or deletes your folders or images. It changes your files in two ways only, and only when you ask:
+
+- **Import** copies images into a new folder inside your photos folder. It never overwrites a file, and the folder or `.zip` you imported from is left as it is.
+- **Write** updates the metadata of the original files, after saving their original EXIF in the database.
 
 ### Your data
 Everything is in one SQLite file, `glassine.db`, in the app's data folder (the path is shown in **Settings**):
