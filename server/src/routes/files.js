@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { safeResolve, isImage, photosRoot } from '../paths.js';
 import { notFound, badRequest } from '../util.js';
 
-const SIZES = { thumb: 400, large: 1600 };
+const SIZES = { thumb: 400, print: 800, large: 1600 };
 
 export default async function fileRoutes(app, { db, config, exiftool }) {
   const cacheDir = path.join(config.dataDir, 'thumbs');

@@ -109,4 +109,46 @@ ALTER TABLE film_roll ADD COLUMN scanned_by TEXT;
 ALTER TABLE frame ADD COLUMN location TEXT;
 `,
   },
+  {
+    version: 4,
+    sql: `
+-- Library ratings. NULL = never rated here (a rating already in the file is left alone), 0 = cleared.
+ALTER TABLE frame ADD COLUMN rating INTEGER CHECK (rating BETWEEN 0 AND 5);
+ALTER TABLE frame ADD COLUMN flag INTEGER CHECK (flag IN (-1, 0, 1));
+-- Rating and flag last written to the file ('4,1'), to know which files are behind.
+ALTER TABLE scan_file ADD COLUMN rating_written TEXT;
+
+-- Exposure fields carried over by Quick Shot and not confirmed yet, e.g. 'lens_id,aperture,shutter'.
+ALTER TABLE frame ADD COLUMN assumed TEXT;
+ALTER TABLE frame ADD COLUMN filter TEXT;
+
+-- 'roll_only' rolls aren't expected to have logged frames. The camera holds the default.
+ALTER TABLE film_roll ADD COLUMN log_mode TEXT NOT NULL DEFAULT 'frames' CHECK (log_mode IN ('frames','roll_only'));
+ALTER TABLE camera ADD COLUMN log_mode TEXT NOT NULL DEFAULT 'frames' CHECK (log_mode IN ('frames','roll_only'));
+
+-- Where the negatives are filed.
+ALTER TABLE film_roll ADD COLUMN binder TEXT;
+ALTER TABLE film_roll ADD COLUMN binder_page TEXT;
+ALTER TABLE film_roll ADD COLUMN binder_note TEXT;
+-- File name before Glassine renamed the scan (NULL = never renamed).
+ALTER TABLE scan_file ADD COLUMN original_name TEXT;
+
+-- Only for rolls that moved between cameras: each row's camera shot from start_frame up to
+-- the next row's start_frame. Rolls without rows were shot entirely in film_roll.camera_id.
+CREATE TABLE roll_camera (
+  id INTEGER PRIMARY KEY,
+  roll_id INTEGER NOT NULL REFERENCES film_roll(id) ON DELETE CASCADE,
+  camera_id INTEGER NOT NULL REFERENCES camera(id),
+  start_frame INTEGER NOT NULL CHECK (start_frame >= 1),
+  loaded_on DATETIME,
+  UNIQUE (roll_id, start_frame)
+);
+
+-- Remind when this many rolls or fewer are left (NULL = the general setting, 0 = never).
+ALTER TABLE film_stock ADD COLUMN low_at INTEGER;
+
+-- Original EXIF of files that a restored backup doesn't know were already tagged.
+CREATE TABLE original_exif_archive (path TEXT PRIMARY KEY, original_exif TEXT NOT NULL);
+`,
+  },
 ];

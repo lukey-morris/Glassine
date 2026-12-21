@@ -9,6 +9,8 @@ import { buildMapping, saveMapping } from './scans.js';
 import { getRoll, logEvent } from './rolls.js';
 import { safeResolve, toRelative, isImage, naturalCompare, photosRoot } from '../paths.js';
 import { notFound, badRequest, HttpError } from '../util.js';
+import { ratingKey } from '../tags.js';
+import { cameraSegments } from '../cameras.js';
 import { nextRollCode, nowLocal, today } from '../film.js';
 
 const MAX_DEPTH = 8;
@@ -263,10 +265,10 @@ export default async function libraryRoutes(app, { db, config }) {
     const rel = toRelative(root, String(req.query.path || ''));
     const files = await listImages(root, rel);
     const scans = new Map(db.prepare(`SELECT sf.id, sf.path, sf.kind, sf.roll_id, sf.frame_id, sf.exif_written_at,
-        f.number AS frame_number, f.lens_id, f.location, f.aperture, f.shutter, f.notes, f.taken_at, l.name AS lens_name
+        f.number AS frame_number, f.lens_id, f.location, f.filter, f.aperture, f.shutter, f.notes, f.taken_at, f.rating, f.flag, sf.rating_written, sf.original_name, l.name AS lens_name
       FROM scan_file sf LEFT JOIN frame f ON f.id = sf.frame_id LEFT JOIN lens l ON l.id = f.lens_id
       WHERE sf.path IN (SELECT value FROM json_each(?))`).all(JSON.stringify(files.map((f) => f.path)))
-      .map((s) => [s.path, s]));
+      .map((s) => [s.path, { ...s, rating_pending: ratingKey(s) !== null && ratingKey(s) !== s.rating_written }]));
     const images = files.map((f) => ({ ...f, scan: scans.get(f.path) || null }));
     const rollIds = [...new Set(images.map((i) => i.scan?.roll_id).filter(Boolean))];
     const linked = rollsByFolder().get(rel);
@@ -275,7 +277,7 @@ export default async function libraryRoutes(app, { db, config }) {
     const missing = db.prepare(`SELECT id, path, roll_id FROM scan_file WHERE path LIKE ? ESCAPE '\\' AND path NOT LIKE ? ESCAPE '\\'`)
       .all(prefix.replace(/[\\%_]/g, (c) => '\\' + c) + '%', prefix.replace(/[\\%_]/g, (c) => '\\' + c) + '%/%')
       .filter((s) => !scans.has(s.path) && !fs.existsSync(safeResolve(root, s.path)));
-    return { path: rel, images, missing, rolls: rollIds.map((id) => getRoll(db, id)) };
+    return { path: rel, images, missing, rolls: rollIds.map((id) => ({ ...getRoll(db, id), cameras: cameraSegments(db, id) })) };
   });
 
   // What's in a folder or zip the lab sent, before anything is copied.

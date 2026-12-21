@@ -3,15 +3,29 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { migrations } from './migrations.js';
 import { STOCK_SEED } from './seed.js';
+import { snapshot } from './backup.js';
 
 export function openDb(file) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new Database(file);
+  prepareDb(db);
+  return db;
+}
+
+/** Connection settings, a safety copy if this version changes the schema, then migrations. */
+export function prepareDb(db) {
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');
+  if (db.file !== ':memory:' && needsMigration(db)) snapshot(db, path.join(path.dirname(db.file), 'backups'), 'before-update');
   migrate(db);
-  return db;
+}
+
+/** True for a database with data in it from an older version (not for a brand new one). */
+function needsMigration(db) {
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'schema_migrations'").get()) return false;
+  const v = db.prepare('SELECT MAX(version) FROM schema_migrations').pluck().get();
+  return v != null && v < migrations.at(-1).version;
 }
 
 export function migrate(db) {

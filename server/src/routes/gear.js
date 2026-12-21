@@ -2,21 +2,21 @@ import { pick, insertRow, updateRow, notFound, badRequest, HttpError } from '../
 
 // Things that would silently lose their link if this row went away.
 const IN_USE = {
-  cameras: [['SELECT COUNT(*) FROM film_roll WHERE camera_id = ?', 'roll']],
-  lenses: [['SELECT COUNT(*) FROM frame WHERE lens_id = ?', 'frame']],
-  stocks: [['SELECT COUNT(*) FROM film_roll WHERE stock_id = ?', 'roll']],
+  cameras: [['SELECT COUNT(*) FROM film_roll WHERE camera_id = @id OR id IN (SELECT roll_id FROM roll_camera WHERE camera_id = @id)', 'roll']],
+  lenses: [['SELECT COUNT(*) FROM frame WHERE lens_id = @id', 'frame']],
+  stocks: [['SELECT COUNT(*) FROM film_roll WHERE stock_id = @id', 'roll']],
 };
 
 const RESOURCES = {
   stocks: {
     table: 'film_stock',
-    fields: ['manufacturer', 'name', 'box_iso', 'type', 'process', 'notes'],
+    fields: ['manufacturer', 'name', 'box_iso', 'type', 'process', 'notes', 'low_at'],
     required: ['manufacturer', 'name', 'box_iso', 'type', 'process'],
     order: 'manufacturer COLLATE NOCASE, name COLLATE NOCASE',
   },
   cameras: {
     table: 'camera',
-    fields: ['name', 'make', 'model', 'format', 'default_lens_id', 'notes'],
+    fields: ['name', 'make', 'model', 'format', 'default_lens_id', 'log_mode', 'notes'],
     required: ['name', 'format'],
     order: 'name COLLATE NOCASE',
   },
@@ -66,7 +66,7 @@ export default async function gearRoutes(app, { db }) {
 
     app.delete(`/api/${name}/:id`, async (req, reply) => {
       for (const [sql, what] of IN_USE[name] || []) {
-        const n = db.prepare(sql).pluck().get(req.params.id);
+        const n = db.prepare(sql).pluck().get({ id: Number(req.params.id) });
         if (n) throw new HttpError(409, `Can't delete: ${n} ${what}${n === 1 ? '' : 's'} still use${n === 1 ? 's' : ''} it`);
       }
       try {

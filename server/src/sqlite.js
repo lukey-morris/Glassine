@@ -54,9 +54,12 @@ class Statement {
 
 export class Database {
   constructor(file) {
+    this.file = file;
     this.db = new DatabaseSync(file);
     this.depth = 0;
   }
+  /** Reconnect after the file was replaced (restore). Everyone holding this object sees the new data. */
+  reopen() { this.db = new DatabaseSync(this.file); this.depth = 0; }
   prepare(sql) {
     try { return new Statement(this.db.prepare(sql), sql); } catch (e) { throw wrapError(e); }
   }
