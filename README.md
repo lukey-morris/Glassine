@@ -35,6 +35,7 @@ One card per camera: the roll inside it, the shot ISO (with push/pull noted), ho
 
 ### Inventory
 - **Batch purchases**: add 10 rolls of Portra 400 in one go, with price, supplier, storage and expiry.
+- **Scan a box**: hold a film box's barcode up to your computer's camera, or use a USB scanner. The first time, you choose the film. After that Glassine remembers the box, including how many rolls are in it.
 - **Stock on hand** grouped by film and format, plus every in-stock roll sorted by expiry.
 - **Expiry badges**: red when expired, amber within six months.
 - **Costs**: stock plus development, per roll and per frame.

@@ -1,6 +1,7 @@
 import { pick, updateRow, notFound, badRequest, HttpError } from '../util.js';
 import { STATUSES, STATUS_DATE_FIELD, nextStatuses, expiredSuggestion, expiryState, nextRollCode, nowLocal, today } from '../film.js';
 import { cameraSegments } from '../cameras.js';
+import { normaliseBarcode, rememberBarcode } from './barcodes.js';
 
 export const ROLL_SELECT = `
   SELECT r.*,
@@ -68,6 +69,11 @@ export default async function rollRoutes(app, { db }) {
     if (!b.format) throw badRequest('format is required');
     if (!Number.isInteger(qty) || qty < 1 || qty > 500) throw badRequest('qty must be 1..500');
     if (!db.prepare('SELECT 1 FROM film_stock WHERE id = ?').get(b.stock_id)) throw badRequest('unknown stock');
+    // From a scanned box: its barcode and how many rolls one box holds.
+    const barcode = b.barcode ? normaliseBarcode(b.barcode) : null;
+    if (b.barcode && !barcode) throw badRequest('invalid barcode');
+    const pack = Number(b.pack ?? 1);
+    if (barcode && (!Number.isInteger(pack) || pack < 1 || pack > 500)) throw badRequest('pack must be 1..500');
     const unit = b.unit_price_cents ?? b.price_cents ?? null;
     const ins = db.prepare(`INSERT INTO film_roll
       (stock_id, format, exposures, purchased_on, supplier, price_cents, expires_on, storage, notes)
@@ -80,6 +86,7 @@ export default async function rollRoutes(app, { db }) {
         logEvent(db, id, null, 'in_stock', 'purchased');
         out.push(id);
       }
+      if (barcode) rememberBarcode(db, barcode, { stock_id: b.stock_id, format: b.format, exposures: b.exposures, pack });
       return out;
     })();
     reply.code(201);
