@@ -226,3 +226,7 @@ The tag starts the **Release** workflow: it runs the tests, builds macOS, Window
 To rebuild an existing tag, run the Release workflow from the Actions tab and enter the tag. The install steps in the notes come from `.github/release-notes.md`.
 
 Mac builds are signed and notarized automatically once the Apple secrets are added to the repository. [docs/mac-signing.md](docs/mac-signing.md) walks through the one-time setup.
+
+## License
+
+[MIT](LICENSE) © 2026 Morris Industries

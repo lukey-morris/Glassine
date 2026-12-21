@@ -8,6 +8,7 @@
     "email": "343900134+morris-industries@users.noreply.github.com"
   },
   "homepage": "https://github.com/morris-industries/glassine",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "main": "desktop/main.js",
