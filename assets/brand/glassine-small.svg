@@ -1,12 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <defs><clipPath id="sq"><rect x="40" y="40" width="944" height="944" rx="200"/></clipPath></defs>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f1ea"/><stop offset="1" stop-color="#d6d0c6"/></linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f7fc4"/><stop offset="1" stop-color="#9cc6e8"/></linearGradient>
+    <clipPath id="sq"><rect x="40" y="40" width="944" height="944" rx="200"/></clipPath>
+    <clipPath id="fr"><rect x="418" y="150" width="188" height="220" rx="16"/></clipPath>
+  </defs>
   <g clip-path="url(#sq)">
-    <rect width="1024" height="1024" fill="#1c1815"/>
+    <rect width="1024" height="1024" fill="url(#bg)"/>
     <g transform="translate(512 512) scale(.92) rotate(-8) translate(-512 -505)">
-      <rect x="322" y="110" width="380" height="760" rx="30" fill="#e3913d"/>
-      <g fill="#2a1408"><rect x="344" y="150" width="50" height="70" rx="12"/><rect x="344" y="290" width="50" height="70" rx="12"/><rect x="630" y="150" width="50" height="70" rx="12"/><rect x="630" y="290" width="50" height="70" rx="12"/></g>
-      <rect x="418" y="150" width="188" height="220" rx="16" fill="#5a2a10"/>
-      <path d="M262 440 H422 A90 90 0 0 0 602 440 H762 V880 A24 24 0 0 1 738 904 H286 A24 24 0 0 1 262 880 Z" fill="#e9dfcc"/><rect x="384" y="560" width="256" height="300" rx="16" fill="#d6b99a" opacity=".55"/>
+      <rect x="322" y="110" width="380" height="760" rx="30" fill="#0d0b0a"/>
+      <g fill="#fbf8f2"><rect x="344" y="150" width="50" height="70" rx="12"/><rect x="344" y="290" width="50" height="70" rx="12"/><rect x="630" y="150" width="50" height="70" rx="12"/><rect x="630" y="290" width="50" height="70" rx="12"/></g>
+      <g clip-path="url(#fr)">
+        <rect x="418" y="150" width="188" height="220" fill="url(#sky)"/>
+        <path d="M400 370 L400 320 L480 270 L540 310 L620 290 L620 370 Z" fill="#2f5a3a"/>
+      </g>
+      <path d="M262 440 H422 A90 90 0 0 0 602 440 H762 V880 A24 24 0 0 1 738 904 H286 A24 24 0 0 1 262 880 Z" fill="#efe6d4" stroke="#b9ae9c" stroke-width="10"/>
+      <rect x="384" y="560" width="256" height="300" rx="16" fill="#b7c6cf" opacity=".6"/>
     </g>
   </g>
+  <rect x="40" y="40" width="944" height="944" rx="200" fill="none" stroke="#000" stroke-opacity=".18" stroke-width="16"/>
 </svg>
