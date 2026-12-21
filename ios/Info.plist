@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>Glassine</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>glassine</string>
+			</array>
+		</dict>
+	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<!-- The computer has a self-signed certificate, checked against the fingerprint in the pairing code. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Glassine uses the camera to scan the pairing code and film boxes, and to take reference photos.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Glassine syncs your shots with your computer over your Wi-Fi.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Glassine saves where each shot was taken.</string>
+</dict>
+</plist>

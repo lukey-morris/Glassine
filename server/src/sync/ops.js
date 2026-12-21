@@ -1,0 +1,73 @@
+import { pick } from '../util.js';
+import { normaliseBarcode } from '../routes/barcodes.js';
+
+const FRAME = ['number', 'lens_id', 'aperture', 'shutter', 'exposure_comp', 'taken_at', 'lat', 'lng', 'filter', 'notes', 'assumed'];
+const ROLL = `SELECT r.id, r.code, r.stock_id, r.format, r.exposures, r.status, r.camera_id, r.shot_iso, r.loaded_on, r.expires_on, r.log_mode,
+  s.manufacturer || ' ' || s.name AS film, s.box_iso FROM film_roll r JOIN film_stock s ON s.id = r.stock_id`;
+
+/** Everything the phone needs to work without a connection. */
+export function phoneState(db) {
+  const frames = db.prepare(`SELECT id, client_id, ${FRAME.join(', ')}, photo IS NOT NULL AS has_photo FROM frame WHERE roll_id = ? ORDER BY number`);
+  return {
+    cameras: db.prepare('SELECT id, name, format, default_lens_id, log_mode FROM camera ORDER BY name COLLATE NOCASE').all(),
+    lenses: db.prepare('SELECT id, name, max_aperture FROM lens ORDER BY name COLLATE NOCASE').all(),
+    stocks: db.prepare(`SELECT id, manufacturer || ' ' || name AS name, box_iso FROM film_stock ORDER BY manufacturer COLLATE NOCASE, name COLLATE NOCASE`).all(),
+    barcodes: db.prepare('SELECT code, stock_id, format, exposures, pack FROM film_barcode').all(),
+    loaded: db.prepare(`${ROLL} WHERE r.status = 'loaded' AND r.camera_id IS NOT NULL ORDER BY r.loaded_on DESC`).all().map((r) => ({ ...r, frames: frames.all(r.id) })),
+    in_stock: db.prepare(`${ROLL} WHERE r.status = 'in_stock' ORDER BY r.expires_on IS NULL, r.expires_on, r.id`).all(),
+  };
+}
+
+const fail = (error) => ({ ok: false, error });
+
+/**
+ * Apply one change from the phone. The phone repeats a change until it hears back, so each kind
+ * has to be safe to apply twice. It goes through the normal API, so the same rules hold.
+ */
+export async function applyOp(app, db, op) {
+  const call = async (method, url, payload) => {
+    const res = await app.inject({ method, url, payload });
+    if (res.statusCode >= 500) return fail('Something went wrong on your computer');
+    const body = res.body ? res.json() : null;
+    return res.statusCode < 400 ? { ok: true, body } : fail(body?.error || 'Not accepted');
+  };
+  const done = (r) => (r.ok ? { ok: true } : r);
+
+  if (op.type === 'purchase') {
+    if (!op.id) return fail('Missing id');
+    if (db.prepare('SELECT 1 FROM sync_op WHERE id = ?').get(op.id)) return { ok: true };
+    const barcode = op.barcode ? normaliseBarcode(op.barcode) : null;
+    const r = await call('POST', '/api/rolls/purchase', { ...pick(op, ['stock_id', 'format', 'exposures', 'qty', 'purchased_on', 'expires_on', 'storage']), ...(barcode && { barcode, pack: op.pack }) });
+    if (r.ok) db.prepare('INSERT INTO sync_op (id) VALUES (?)').run(op.id);
+    return done(r);
+  }
+
+  if (!['load', 'finish', 'frame', 'delete_frame'].includes(op.type)) return fail('Update Glassine on your computer to sync this');
+
+  // Ids can be handed out again after restoring a backup, so check it's really the same roll.
+  const roll = db.prepare('SELECT * FROM film_roll WHERE id = ?').get(op.roll_id);
+  if (!roll || roll.stock_id !== op.stock_id || (op.roll_code && op.roll_code !== roll.code)) return fail('That roll is no longer in Glassine on your computer');
+
+  if (op.type === 'load') {
+    if (roll.status !== 'in_stock' && roll.camera_id === op.camera_id) return { ok: true };
+    return done(await call('POST', `/api/rolls/${roll.id}/load`, pick(op, ['camera_id', 'shot_iso', 'date'])));
+  }
+  if (op.type === 'finish') {
+    if (roll.status !== 'loaded') return { ok: true };
+    return done(await call('POST', `/api/rolls/${roll.id}/status`, { to: 'exposed', date: op.date }));
+  }
+
+  if (!op.client_id) return fail('Missing client_id');
+  if (op.type === 'delete_frame') {
+    // frame_id finds a frame logged on the computer, which may have no client_id. Already gone is fine.
+    db.prepare('DELETE FROM frame WHERE roll_id = ? AND (client_id = ? OR (client_id IS NULL AND id = ?))').run(roll.id, op.client_id, op.frame_id ?? null);
+    return { ok: true };
+  }
+  const fields = pick(op, FRAME);
+  const mine = db.prepare('SELECT 1 FROM frame WHERE client_id = ?').get(op.client_id);
+  const taken = !mine && db.prepare('SELECT client_id FROM frame WHERE roll_id = ? AND number = ?').get(roll.id, fields.number);
+  // The same frame was also logged on the computer: add what the phone knows, and clear nothing.
+  if (taken) for (const k of Object.keys(fields)) if (fields[k] == null || k === 'assumed') delete fields[k];
+  const r = await call('POST', `/api/rolls/${roll.id}/frames`, { ...fields, client_id: op.client_id });
+  return r.ok ? { ok: true, client_id: r.body.client_id } : r;
+}

@@ -130,7 +130,7 @@ export class Backups {
    *  - original EXIF of files tagged since the backup (otherwise the next write would save the
    *    already-changed tags as the "original");
    *  - file names changed by Glassine since the backup;
-   *  - the photos folder and backup folder.
+   *  - the photos folder, backup folder and paired iPhones.
    */
   restore(name) {
     if (this.busy) throw new HttpError(409, 'Glassine is still writing files. Try again when it has finished.');
@@ -142,7 +142,9 @@ export class Backups {
     const originals = [...db.prepare('SELECT path, original_exif FROM scan_file WHERE original_exif IS NOT NULL').all(),
       ...db.prepare('SELECT path, original_exif FROM original_exif_archive').all()];
     const renamed = db.prepare('SELECT path, original_name FROM scan_file WHERE original_name IS NOT NULL').all();
-    const keep = db.prepare("SELECT key, value FROM setting WHERE key IN ('photos_dir', 'backup_dir')").all();
+    const keep = db.prepare("SELECT key, value FROM setting WHERE key IN ('photos_dir', 'backup_dir', 'phone_sync')").all();
+    const phones = db.prepare('SELECT name, token_hash, paired_at, last_seen FROM sync_device').all();
+    const purchases = db.prepare('SELECT id, at FROM sync_op').all();
 
     const swap = (from) => {
       db.close();
@@ -166,7 +168,10 @@ export class Backups {
         const archive = db.prepare('INSERT OR IGNORE INTO original_exif_archive (path, original_exif) VALUES (?, ?)');
         for (const o of originals) if (!fill.run(o.original_exif, o.path).changes && !has.get(o.path)) archive.run(o.path, o.original_exif);
         const put = db.prepare('INSERT INTO setting (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
-        db.prepare("DELETE FROM setting WHERE key IN ('photos_dir', 'backup_dir')").run();
+        db.prepare("DELETE FROM setting WHERE key IN ('photos_dir', 'backup_dir', 'phone_sync')").run();
+        db.prepare('DELETE FROM sync_device').run();
+        for (const p of phones) db.prepare('INSERT INTO sync_device (name, token_hash, paired_at, last_seen) VALUES (?, ?, ?, ?)').run(p.name, p.token_hash, p.paired_at, p.last_seen);
+        for (const p of purchases) db.prepare('INSERT OR IGNORE INTO sync_op (id, at) VALUES (?, ?)').run(p.id, p.at);
         for (const k of keep) put.run(k.key, k.value);
       })();
     } catch (e) {

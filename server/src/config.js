@@ -7,6 +7,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const config = {
   port: Number(process.env.PORT || 47311),
   host: process.env.HOST || '127.0.0.1',
+  // The iPhone app connects here once it's turned on in Settings (see sync/phone.js).
+  syncHost: process.env.SYNC_HOST || '0.0.0.0',
+  syncPort: Number(process.env.SYNC_PORT || 47312),
   dataDir: path.resolve(process.env.DATA_DIR || path.join(os.homedir(), '.glassine')),
   // Photos root. Normally chosen in Settings and stored in the DB; PHOTOS_DIR overrides it.
   photosDir: process.env.PHOTOS_DIR ? path.resolve(process.env.PHOTOS_DIR) : null,

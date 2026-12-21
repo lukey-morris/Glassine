@@ -175,4 +175,19 @@ CREATE TABLE film_barcode (
 CREATE INDEX film_barcode_stock ON film_barcode(stock_id);
 `,
   },
+  {
+    // iPhone app: paired phones, purchases already received from them, and a reference photo per frame.
+    version: 7,
+    sql: `
+CREATE TABLE sync_device (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  paired_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_seen DATETIME
+);
+CREATE TABLE sync_op (id TEXT PRIMARY KEY, at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);
+ALTER TABLE frame ADD COLUMN photo TEXT; -- file name in the app's reference-photos folder
+`,
+  },
 ];

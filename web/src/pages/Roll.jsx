@@ -3,6 +3,7 @@ import { get, post, put, patch, del, enqueue, clientId } from '../api.js';
 import { useLoad, Loading, Modal, Fields, ErrorBox, StatusBadge, ExpiryBadge, clean } from '../ui.jsx';
 import { STATUSES, STATUS_LABEL, FORMATS, FORMAT_LABEL, TYPE_LABEL, stockName, isoLabel, money, toCents, fromCents, todayLocal, nowLocal, dateTime, filedAt, isAssumed } from '../format.js';
 import { go } from '../router.js';
+import ReferencePhoto from '../ReferencePhoto.jsx';
 import ScanIngest from './ScanIngest.jsx';
 import ExifWrite from './ExifWrite.jsx';
 import GearPicker from '../picker.jsx';
@@ -229,6 +230,7 @@ function Frames({ roll, reload }) {
   const [anchor, setAnchor] = useState(null);
   const [bulk, setBulk] = useState(false);
   const [range, setRange] = useState(null);
+  const photos = roll.frames.some((f) => f.photo); // reference photos from the phone
   const guesses = roll.frames.filter((f) => f.assumed);
   const tick = (e, i) => {
     const id = roll.frames[i].id;
@@ -289,7 +291,7 @@ function Frames({ roll, reload }) {
       {roll.frames.length === 0 ? <p className="muted">{roll.log_mode === 'roll_only' ? 'This roll is set to whole roll only, so frames aren\'t expected.' : 'No frames logged. That\'s fine:'} Scans can still be tagged with roll-level data.</p> : (
         <div className="card table-wrap">
           <table>
-            <thead><tr><th style={{ width: 30 }}><input type="checkbox" className="tickbox" aria-label="Select all frames" checked={sel.length === roll.frames.length} onChange={(e) => setSel(e.target.checked ? roll.frames.map((f) => f.id) : [])} /></th><th>#</th><th>Lens</th><th>f/</th><th>Shutter</th><th>EV</th><th>Taken</th><th>GPS</th><th>Filter</th><th>Notes</th></tr></thead>
+            <thead><tr><th style={{ width: 30 }}><input type="checkbox" className="tickbox" aria-label="Select all frames" checked={sel.length === roll.frames.length} onChange={(e) => setSel(e.target.checked ? roll.frames.map((f) => f.id) : [])} /></th><th>#</th><th>Lens</th><th>f/</th><th>Shutter</th><th>EV</th><th>Taken</th><th>GPS</th><th>Filter</th><th>Notes</th>{photos && <th>Reference</th>}</tr></thead>
             <tbody>
               {roll.frames.map((f, i) => (
                 <tr key={f.id} className="click" onClick={() => { setError(null); setEdit({ ...f }); }}>
@@ -298,6 +300,7 @@ function Frames({ roll, reload }) {
                   {[['lens_id', f.lens_name], ['aperture', f.aperture], ['shutter', f.shutter]].map(([k, val]) => <td key={k}><span className={isAssumed(f, k) ? 'assumed' : ''} title={isAssumed(f, k) ? 'Assumed' : undefined}>{val}</span></td>)}
                   <td>{f.exposure_comp || ''}</td><td className="small">{dateTime(f.taken_at)}</td>
                   <td className="small">{f.lat != null ? '📍' : ''}</td><td className="small">{f.filter}</td><td className="small">{f.notes}</td>
+                  {photos && <td><ReferencePhoto frame={f} onRemoved={reload} /></td>}
                 </tr>
               ))}
             </tbody>
