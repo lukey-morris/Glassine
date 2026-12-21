@@ -186,3 +186,21 @@ test('search finds frame notes and dev notes', async () => {
   const f = (await ctx.call('GET', '/api/search?q=Line one')).body;
   assert.equal(f.frames.length, 1);
 });
+
+test('gear in use cannot be deleted; unused gear can', async () => {
+  const cams = (await ctx.call('GET', '/api/cameras')).body;
+  const used = cams.find((c) => c.name === 'Nikon FM2');
+  const r = await ctx.call('DELETE', `/api/cameras/${used.id}`);
+  assert.equal(r.status, 409);
+  assert.match(r.body.error, /roll/);
+  const spare = (await ctx.call('POST', '/api/cameras', { name: 'Spare body', format: '120' })).body;
+  assert.equal((await ctx.call('DELETE', `/api/cameras/${spare.id}`)).status, 204);
+});
+
+test('camera Make/Model fall back to the split display name', async () => {
+  const { buildTags } = await import('../src/tags.js');
+  const tags = buildTags({ roll: { format: '35mm' }, camera: { name: 'Leica M4' } });
+  const v = (t) => tags.find((x) => x.tag === t).value;
+  assert.equal(v('EXIF:Make'), 'Leica');
+  assert.equal(v('EXIF:Model'), 'M4');
+});

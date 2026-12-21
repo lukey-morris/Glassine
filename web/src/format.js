@@ -36,3 +36,11 @@ export function isoLabel(roll) {
   const txt = s % 1 === 0 ? String(s) : s.toFixed(1);
   return `ISO ${roll.shot_iso} (${stops > 0 ? 'push' : 'pull'} ${txt})`;
 }
+
+/** Best guess at EXIF Make/Model from a camera's display name: "Leica M4" → Leica / M4. */
+export function splitCameraName(name = '') {
+  const t = name.trim().split(/\s+/).filter(Boolean);
+  if (!t.length) return { make: '', model: '' };
+  if (t.length === 1) return { make: t[0], model: t[0] };
+  return { make: t[0], model: t.slice(1).join(' ') };
+}
