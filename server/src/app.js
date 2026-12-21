@@ -12,6 +12,7 @@ import fsRoutes from './routes/fs.js';
 import scanRoutes from './routes/scans.js';
 import exifRoutes from './routes/exif.js';
 import fileRoutes from './routes/files.js';
+import libraryRoutes from './routes/library.js';
 import searchRoutes from './routes/search.js';
 import settingsRoutes, { applySettings } from './routes/settings.js';
 
@@ -34,7 +35,7 @@ export async function buildApp(config, { db, exiftool, logger = true } = {}) {
 
   const deps = { db, config, exiftool };
   app.get('/api/health', async () => ({ ok: true, exiftool: await exiftool.version().catch(() => null) }));
-  for (const r of [gearRoutes, rollRoutes, frameRoutes, fsRoutes, scanRoutes, exifRoutes, fileRoutes, searchRoutes, settingsRoutes]) {
+  for (const r of [gearRoutes, rollRoutes, frameRoutes, fsRoutes, scanRoutes, exifRoutes, fileRoutes, libraryRoutes, searchRoutes, settingsRoutes]) {
     await app.register(r, deps);
   }
 
