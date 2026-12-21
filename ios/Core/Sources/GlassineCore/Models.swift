@@ -26,6 +26,10 @@ public struct Barcode: Codable, Equatable, Sendable {
     public var format: String
     public var exposures: Int?
     public var pack: Int
+
+    public init(code: String, stockId: Int, format: String, exposures: Int?, pack: Int) {
+        self.code = code; self.stockId = stockId; self.format = format; self.exposures = exposures; self.pack = pack
+    }
 }
 
 public struct Frame: Codable, Identifiable, Equatable, Sendable {
