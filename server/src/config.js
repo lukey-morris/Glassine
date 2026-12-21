@@ -12,6 +12,8 @@ export const config = {
   photosDir: process.env.PHOTOS_DIR ? path.resolve(process.env.PHOTOS_DIR) : null,
   photosDirFromEnv: !!process.env.PHOTOS_DIR,
   webDir: path.resolve(process.env.WEB_DIR || path.join(here, '../../web/dist')),
+  // Search for streets and landmarks (any Nominatim server).
+  placeSearchUrl: process.env.PLACE_SEARCH_URL || 'https://nominatim.openstreetmap.org/search',
   exiftoolBin: process.env.EXIFTOOL_BIN || 'exiftool',
   exiftoolArgs: [],
   exiftoolConfig: path.resolve(process.env.EXIFTOOL_CONFIG || path.join(here, '../exiftool.config')),

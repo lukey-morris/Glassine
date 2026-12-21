@@ -16,6 +16,8 @@ import libraryRoutes from './routes/library.js';
 import searchRoutes from './routes/search.js';
 import insightRoutes from './routes/insights.js';
 import backupRoutes from './routes/backups.js';
+import placeRoutes from './routes/places.js';
+import barcodeRoutes from './routes/barcodes.js';
 import renameRoutes from './routes/rename.js';
 import { Backups } from './backup.js';
 import settingsRoutes, { applySettings } from './routes/settings.js';
@@ -41,7 +43,7 @@ export async function buildApp(config, { db, exiftool, logger = true } = {}) {
   app.decorate('backups', backups);
   const deps = { db, config, exiftool, backups };
   app.get('/api/health', async () => ({ ok: true, exiftool: await exiftool.version().catch(() => null) }));
-  for (const r of [gearRoutes, rollRoutes, frameRoutes, fsRoutes, scanRoutes, exifRoutes, fileRoutes, libraryRoutes, searchRoutes, settingsRoutes, insightRoutes, backupRoutes, renameRoutes]) {
+  for (const r of [gearRoutes, rollRoutes, frameRoutes, fsRoutes, scanRoutes, exifRoutes, fileRoutes, libraryRoutes, searchRoutes, settingsRoutes, insightRoutes, backupRoutes, renameRoutes, placeRoutes, barcodeRoutes]) {
     await app.register(r, deps);
   }
 

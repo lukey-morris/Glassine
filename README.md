@@ -35,6 +35,7 @@ One card per camera: the roll inside it, the shot ISO (with push/pull noted), ho
 
 ### Inventory
 - **Batch purchases**: add 10 rolls of Portra 400 in one go, with price, supplier, storage and expiry.
+- **Scan a box**: hold a film box's barcode up to your computer's camera, or use a USB scanner. The first time, you choose the film. After that Glassine remembers the box, including how many rolls are in it.
 - **Stock on hand** grouped by film and format, plus every in-stock roll sorted by expiry.
 - **Expiry badges**: red when expired, amber within six months.
 - **Costs**: stock plus development, per roll and per frame.
@@ -81,9 +82,10 @@ A Lightroom-style view of your photos folder: the folder tree on the left (with 
 ![Library](docs/screenshots/library.png)
 
 ### Stats, comparisons and the map
-- **Stats** (click the Glassine logo): rolls per year, cost per frame, and your most-used film, cameras and lenses.
+- **Stats**: rolls per year, cost per frame, and your most-used film, cameras and lenses.
 - **Compare film**: the same film side by side across cameras, ISOs or labs.
 - **Map**: every frame that has a location. Map images come from OpenStreetMap, so it can see which area you look at. Your photos and notes aren't sent.
+- **Place search**: start typing in any Location field to find a town, city or suburb. These come with the app and work offline. For a street or landmark, press Enter to search the whole map, which sends what you typed to OpenStreetMap. Choosing a place also puts the frames on the map and its coordinates in your scans, but never replaces a GPS point. You can still type anything you like.
 
 ![Stats](docs/screenshots/stats.png)
 
@@ -93,7 +95,7 @@ A Lightroom-style view of your photos folder: the folder tree on the left (with 
 - **Negative finder**: give a roll a binder and page, and it shows on the roll, its label and its contact sheet.
 
 ### Light and dark mode
-Follows your computer's setting by default. Choose Light or Dark in **Settings → Appearance**, or switch with the ☀︎/☾ button in the top bar. The accent colour can be Yellow, Green, Red or Purple.
+Follows your computer's setting by default. Choose Light or Dark in **Settings → Appearance**, or switch with the ☀︎/☾ button in the top bar. The accent colour can be Yellow, Green, Red or Purple. The same settings choose the **start page**: where Glassine opens, and where clicking its logo takes you.
 
 ### Import from a lab
 Got your scans back by email? Download them, then **Import…** (or drag the folder or `.zip` onto the Library). Glassine copies the images into your photos folder as `YYYY/CODE_Stock/`, files them under the roll you logged (or a new one, for rolls you never logged) and marks it scanned. If the download has `JPEG/` and `TIFF/` subfolders, you choose which to import. The download itself is left as it is, and existing files are never overwritten.
@@ -115,7 +117,7 @@ What gets written:
 | Roll | `ISO` (the ISO you shot at) |
 | Time | `DateTimeOriginal`, `CreateDate`, `XMP:DateCreated` (only `XMP:DateCreated` if you know the day but not the time) |
 | Rating | `XMP:Rating`, and the pick flag for Lightroom Classic |
-| Location | GPS latitude/longitude (when the frame has one); the place name in `XMP-iptcCore:Location` (Lightroom's *Sublocation*), from the frame or else the roll |
+| Location | GPS latitude/longitude (the frame's, else the place chosen for the roll); the place name in `XMP-iptcCore:Location` (Lightroom's *Sublocation*), from the frame or else the roll |
 | Note | `XMP-dc:Description`, `ImageDescription` |
 | Keywords | `film:Kodak Portra 400`, `roll:2026-002`, `camera:Olympus XA`, `process:C-41`, `type:colour`, `lab:…`, `scanned:…` |
 | Film fields | Custom `XMP-film` namespace: stock, box ISO, shot ISO, process, format, roll code, frame number, lab, dev notes, scan setup, scanned by, location, expired |
@@ -254,3 +256,5 @@ Mac builds are signed and notarized automatically once the Apple secrets are add
 ## License
 
 [MIT](LICENSE) © 2026 Morris Industries
+
+Place names: [GeoNames](https://www.geonames.org), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Map and map search: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.

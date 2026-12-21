@@ -1,6 +1,6 @@
 import { pick, updateRow, notFound, badRequest, HttpError } from '../util.js';
 
-const FRAME_FIELDS = ['number', 'lens_id', 'aperture', 'shutter', 'exposure_comp', 'taken_at', 'lat', 'lng', 'location', 'filter', 'notes', 'rating', 'flag', 'assumed'];
+const FRAME_FIELDS = ['number', 'lens_id', 'aperture', 'shutter', 'exposure_comp', 'taken_at', 'lat', 'lng', 'place_point', 'location', 'filter', 'notes', 'rating', 'flag', 'assumed'];
 
 /** Setting a carried-over value by hand confirms it, unless the caller says otherwise. */
 function confirm(existing, fields) {
@@ -8,6 +8,19 @@ function confirm(existing, fields) {
   const left = existing.assumed.split(',').filter((k) => !(k in fields));
   return { ...fields, assumed: left.join(',') || null };
 }
+
+/**
+ * Keeps a frame's point in step with its place name. `place` is the point of a place picked from
+ * the search: it never replaces a point from GPS or one set by hand.
+ */
+function withPoint(existing, fields, place) {
+  if ('lat' in fields || 'lng' in fields) return { place_point: null, ...fields };
+  if (!('location' in fields)) return fields;
+  const own = existing?.lat != null && !existing.place_point;
+  if (own || (!place && existing?.location === fields.location)) return fields;
+  return { ...fields, lat: place?.lat ?? null, lng: place?.lng ?? null, place_point: place ? 1 : null };
+}
+const pointOf = (b) => (Number.isFinite(b?.place?.lat) && Number.isFinite(b?.place?.lng) ? b.place : null);
 
 const getFrame = (db, id) => db.prepare(`SELECT f.*, l.name AS lens_name FROM frame f
   LEFT JOIN lens l ON l.id = f.lens_id WHERE f.id = ?`).get(id);
@@ -58,7 +71,7 @@ export default async function frameRoutes(app, { db }) {
     const fields = pick(req.body, FRAME_FIELDS);
     const existing = db.prepare('SELECT * FROM frame WHERE id = ?').get(req.params.id);
     if (!existing) throw notFound('Frame not found');
-    try { updateRow(db, 'frame', existing.id, confirm(existing, fields)); }
+    try { updateRow(db, 'frame', existing.id, confirm(existing, withPoint(existing, fields, pointOf(req.body)))); }
     catch (e) {
       if (e.code === 'SQLITE_CONSTRAINT_UNIQUE') throw new HttpError(409, 'That frame number is already used on this roll');
       throw e;
@@ -89,7 +102,7 @@ export default async function frameRoutes(app, { db }) {
    * Edit several frames together. `set` holds only the fields to change;
    * `append_notes` adds to each frame's note instead of replacing it.
    */
-  const BULK_FIELDS = ['lens_id', 'aperture', 'shutter', 'taken_at', 'lat', 'lng', 'location', 'filter', 'notes', 'rating', 'flag', 'assumed'];
+  const BULK_FIELDS = ['lens_id', 'aperture', 'shutter', 'taken_at', 'lat', 'lng', 'place_point', 'location', 'filter', 'notes', 'rating', 'flag', 'assumed'];
   app.post('/api/frames/bulk', async (req) => {
     const ids = [...new Set((req.body?.frame_ids || []).map(Number))];
     if (!ids.length) throw badRequest('Select some frames first');
@@ -101,7 +114,7 @@ export default async function frameRoutes(app, { db }) {
       for (const id of ids) {
         const f = get.get(id);
         if (!f) throw notFound('Frame not found');
-        const fields = confirm(f, set);
+        const fields = confirm(f, withPoint(f, set, pointOf(req.body)));
         updateRow(db, 'frame', id, extra ? { ...fields, notes: [f.notes, extra].filter(Boolean).join('\n') } : fields);
       }
     })();

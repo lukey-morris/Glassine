@@ -1,17 +1,21 @@
 import { useState } from 'react';
-import { get, post } from '../api.js';
-import { useLoad, Loading, Modal, ErrorBox, ExpiryBadge, Fields } from '../ui.jsx';
+import { get } from '../api.js';
+import { useLoad, Loading, ExpiryBadge } from '../ui.jsx';
+import PurchaseDialog from '../PurchaseDialog.jsx';
 import { Reminders } from '../reminders.jsx';
-import { money, FORMATS, FORMAT_LABEL, TYPE_LABEL, todayLocal, toCents } from '../format.js';
+import { money, FORMAT_LABEL, TYPE_LABEL } from '../format.js';
 
 export default function Inventory() {
   const state = useLoad(() => get('/api/inventory'));
-  const [buying, setBuying] = useState(false);
+  const [buying, setBuying] = useState(null); // null, 'form' or 'scan'
   return (
     <div className="stack">
       <div className="row spread">
         <h1>Inventory</h1>
-        <button className="primary" onClick={() => setBuying(true)}>+ Add purchase</button>
+        <div className="row">
+          <button onClick={() => setBuying('scan')}>Scan a box</button>
+          <button className="primary" onClick={() => setBuying('form')}>+ Add purchase</button>
+        </div>
       </div>
       <Reminders />
       <Loading state={state}>
@@ -66,55 +70,7 @@ export default function Inventory() {
           </>
         )}
       </Loading>
-      {buying && <PurchaseDialog onClose={() => setBuying(false)} onDone={() => { setBuying(false); state.reload(); }} />}
+      {buying && <PurchaseDialog scan={buying === 'scan'} onClose={() => setBuying(null)} onAdded={state.reload} />}
     </div>
-  );
-}
-
-const DEFAULT_EXPOSURES = { '35mm': 36, '120': 10, sheet: 1, half_frame: 72 };
-
-function PurchaseDialog({ onClose, onDone }) {
-  const stocks = useLoad(() => get('/api/stocks'));
-  const [v, setV] = useState({ format: '35mm', exposures: '36', qty: '1', purchased_on: todayLocal(), storage: 'fridge' });
-  const [error, setError] = useState(null);
-  const onChange = (nv) => {
-    if (nv.format !== v.format) nv.exposures = String(DEFAULT_EXPOSURES[nv.format] ?? '');
-    setV(nv);
-  };
-  const submit = async (e) => {
-    e.preventDefault();
-    setError(null);
-    try {
-      await post('/api/rolls/purchase', {
-        stock_id: Number(v.stock_id), format: v.format, exposures: v.exposures ? Number(v.exposures) : null,
-        qty: Number(v.qty), purchased_on: v.purchased_on || null, supplier: v.supplier || null,
-        unit_price_cents: toCents(v.unit_price), expires_on: v.expires_on || null, storage: v.storage || null, notes: v.notes || null,
-      });
-      onDone();
-    } catch (err) { setError(err); }
-  };
-  return (
-    <Modal title="Add purchase" onClose={onClose}>
-      <Loading state={stocks}>
-        {(list) => (
-          <form onSubmit={submit} className="stack">
-            <Fields value={v} onChange={onChange} fields={[
-              { k: 'stock_id', label: 'Film stock', required: true, wide: true, gear: { kind: 'stocks', list } },
-              { k: 'format', label: 'Format', required: true, options: FORMATS.map((f) => [f, FORMAT_LABEL[f]]) },
-              { k: 'exposures', label: 'Exposures', type: 'number' },
-              { k: 'qty', label: 'Quantity', type: 'number', required: true },
-              { k: 'unit_price', label: 'Price per roll', type: 'number', step: '0.01' },
-              { k: 'purchased_on', label: 'Bought on', type: 'date' },
-              { k: 'expires_on', label: 'Expires', type: 'date' },
-              { k: 'supplier', label: 'Supplier' },
-              { k: 'storage', label: 'Storage', options: ['fridge', 'freezer', 'shelf'] },
-              { k: 'notes', label: 'Notes', type: 'textarea', wide: true },
-            ]} />
-            <ErrorBox error={error} />
-            <button className="primary big" type="submit">Add {v.qty || 1} roll{Number(v.qty) === 1 ? '' : 's'}</button>
-          </form>
-        )}
-      </Loading>
-    </Modal>
   );
 }

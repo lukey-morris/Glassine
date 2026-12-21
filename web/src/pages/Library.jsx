@@ -3,6 +3,7 @@ import { get, post, patch } from '../api.js';
 import { useLoad, Modal, ErrorBox, StatusBadge } from '../ui.jsx';
 import { dateTime } from '../format.js';
 import ImportDialog from './Import.jsx';
+import PlaceInput from '../PlaceInput.jsx';
 import GearPicker from '../picker.jsx';
 import BulkEdit from '../BulkEdit.jsx';
 import { filedAt } from '../format.js';
@@ -375,7 +376,7 @@ function Inspector({ selected, rolls, reload, onRate }) {
 function MetadataEditor({ roll, scans, reload }) {
   const gear = useLoad(() => Promise.all([get('/api/cameras'), get('/api/lenses'), get('/api/stocks')]));
   const [r, setR] = useState(() => ({
-    camera_id: roll.camera_id ?? '', lens_id: roll.lens_id ?? '', location: roll.location ?? '',
+    camera_id: roll.camera_id ?? '', lens_id: roll.lens_id ?? '', location: roll.location ?? '', lat: roll.lat, lng: roll.lng,
     stock_id: roll.stock_id, lab: roll.lab ?? '', scanned_by: roll.scanned_by ?? '',
   }));
   const frames = scans.filter((s) => s.frame_id);
@@ -401,11 +402,11 @@ function MetadataEditor({ roll, scans, reload }) {
       const num = (v) => (v === '' || v == null ? null : Number(v));
       await patch(`/api/rolls/${roll.id}`, {
         ...(roll.cameras?.length ? {} : { camera_id: num(r.camera_id) }), lens_id: num(r.lens_id), stock_id: Number(r.stock_id),
-        location: r.location || null, lab: r.lab || null, scanned_by: r.scanned_by || null,
+        location: r.location || null, lat: r.lat, lng: r.lng, lab: r.lab || null, scanned_by: r.scanned_by || null,
       });
       const body = {};
       if (fDirty.lens_id) body.lens_id = num(f.lens_id);
-      if (fDirty.location) body.location = f.location || null;
+      if (fDirty.location) { body.location = f.location || null; if (f.place) body.place = f.place; }
       if (Object.keys(body).length) for (const fr of frames) await patch(`/api/frames/${fr.frame_id}`, body);
       let msg = 'Saved.';
       if (write) {
@@ -436,7 +437,7 @@ function MetadataEditor({ roll, scans, reload }) {
           ? <div className="small muted">Cameras: {roll.camera_names}. <a href={`#/rolls/${roll.id}?tab=details`}>Change</a></div>
           : pick('Camera', 'camera_id', 0)}
         {pick('Lens', 'lens_id', 1, { empty: cameraLens ? `Camera default (${cameraLens})` : '—' })}
-        {text('Location', 'location', 'e.g. Melbourne')}
+        <PlaceInput label="Location" value={r.location} onChange={(location, p) => setR((x) => ({ ...x, location, lat: p?.lat ?? null, lng: p?.lng ?? null }))} />
         {pick('Film stock', 'stock_id', 2, { required: true })}
         {text('Developed by', 'lab', "Lab name, or 'home'")}
         {text('Scanned by', 'scanned_by', 'Lab name, or you')}
@@ -449,10 +450,8 @@ function MetadataEditor({ roll, scans, reload }) {
           <div className="panel-form">
             <GearPicker label="Lens" kind="lenses" list={lenses} onAdded={addTo(1)} value={f.lens_id} empty={rollLens ? `Roll lens (${rollLens})` : 'Roll lens'}
               onChange={(v) => { setF((x) => ({ ...x, lens_id: v })); setFDirty((x) => ({ ...x, lens_id: true })); }} />
-            <label>Location
-              <input value={f.location ?? ''} placeholder={f.location === null ? 'Mixed' : r.location ? `Roll: ${r.location}` : ''}
-                onChange={(e) => { setF({ ...f, location: e.target.value }); setFDirty({ ...fDirty, location: true }); }} />
-            </label>
+            <PlaceInput label="Location" value={f.location} placeholder={f.location === null ? 'Mixed' : r.location ? `Roll: ${r.location}` : undefined}
+              onChange={(location, p) => { setF((x) => ({ ...x, location, place: p && { lat: p.lat, lng: p.lng } })); setFDirty((x) => ({ ...x, location: true })); }} />
             <button type="button" onClick={() => setBulk(true)}>Date, filters and notes…</button>
           </div>
         </>

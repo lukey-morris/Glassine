@@ -190,7 +190,7 @@ function destinationFor(root, roll) {
 }
 
 const NEW_ROLL_FIELDS = ['stock_id', 'format', 'exposures', 'camera_id', 'lens_id', 'shot_iso', 'loaded_on', 'finished_on',
-  'lab', 'dev_notes', 'returned_on', 'location', 'scanned_by', 'scan_setup', 'notes'];
+  'lab', 'dev_notes', 'returned_on', 'location', 'lat', 'lng', 'scanned_by', 'scan_setup', 'notes'];
 
 /** Create a roll for scans that arrived without one (lab scans of a roll that was never logged). */
 function createRoll(db, b) {
@@ -312,6 +312,7 @@ export default async function libraryRoutes(app, { db, config }) {
       let roll = getRoll(db, rollId);
       const updates = {};
       for (const k of ['lab', 'scanned_by', 'location', 'scan_setup']) if (b[k]) updates[k] = b[k];
+      if (b.location) { updates.lat = b.lat ?? null; updates.lng = b.lng ?? null; }
 
       let folder, copied = null;
       if (inPlace != null) folder = inPlace;

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { useRoute, match } from './router.js';
+import { useRoute, match, go, startPage } from './router.js';
 import { onQueueChange, pendingQueue, sync } from './api.js';
 import Cameras from './pages/Cameras.jsx';
 import Inventory from './pages/Inventory.jsx';
@@ -97,7 +97,7 @@ function Shell({ path, query }) {
     <>
       <header className="topbar">
         <nav>
-          <a className="brand" href="#/stats" title="Stats">Glassine</a>
+          <a className="brand" href={`#${startPage()}`} title="Go to your start page" onClick={(e) => { e.preventDefault(); go(startPage()); }}>Glassine</a>
           {NAV.map(([to, label]) => (
             <a key={to} href={'#' + to} className={active === to ? 'active' : ''}>{label}</a>
           ))}

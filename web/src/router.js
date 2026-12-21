@@ -18,6 +18,14 @@ export function useRoute() {
 
 export const go = (to) => { location.hash = to; };
 
+/** The page Glassine opens on, and where its logo goes. Chosen in Settings. */
+export const START_PAGES = [['/', 'Cameras'], ['/inventory', 'Inventory'], ['/rolls', 'Rolls'], ['/library', 'Library'], ['/map', 'Map'], ['/stats', 'Stats']];
+export function startPage() {
+  const saved = localStorage.getItem('startPage');
+  return START_PAGES.some(([to]) => to === saved) ? saved : '/';
+}
+export const setStartPage = (to) => localStorage.setItem('startPage', to);
+
 /** Match '/rolls/:id' against a path; returns params or null. */
 export function match(pattern, path) {
   const a = pattern.split('/'), b = path.split('/');

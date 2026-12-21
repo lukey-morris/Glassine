@@ -1,6 +1,7 @@
 import { pick, updateRow, notFound, badRequest, HttpError } from '../util.js';
 import { STATUSES, STATUS_DATE_FIELD, nextStatuses, expiredSuggestion, expiryState, nextRollCode, nowLocal, today } from '../film.js';
 import { cameraSegments } from '../cameras.js';
+import { normaliseBarcode, rememberBarcode } from './barcodes.js';
 
 export const ROLL_SELECT = `
   SELECT r.*,
@@ -18,7 +19,7 @@ export const ROLL_SELECT = `
 const ROLL_FIELDS = ['code', 'stock_id', 'format', 'exposures', 'purchased_on', 'supplier', 'price_cents',
   'expires_on', 'storage', 'status', 'camera_id', 'loaded_on', 'shot_iso', 'finished_on', 'lab', 'dev_notes',
   'dev_cost_cents', 'sent_on', 'returned_on', 'scanned_on', 'scan_setup', 'folder', 'notes',
-  'lens_id', 'location', 'scanned_by', 'log_mode', 'binder', 'binder_page', 'binder_note'];
+  'lens_id', 'location', 'lat', 'lng', 'scanned_by', 'log_mode', 'binder', 'binder_page', 'binder_note'];
 
 export function decorate(roll) {
   if (!roll) return roll;
@@ -68,6 +69,11 @@ export default async function rollRoutes(app, { db }) {
     if (!b.format) throw badRequest('format is required');
     if (!Number.isInteger(qty) || qty < 1 || qty > 500) throw badRequest('qty must be 1..500');
     if (!db.prepare('SELECT 1 FROM film_stock WHERE id = ?').get(b.stock_id)) throw badRequest('unknown stock');
+    // From a scanned box: its barcode and how many rolls one box holds.
+    const barcode = b.barcode ? normaliseBarcode(b.barcode) : null;
+    if (b.barcode && !barcode) throw badRequest('invalid barcode');
+    const pack = Number(b.pack ?? 1);
+    if (barcode && (!Number.isInteger(pack) || pack < 1 || pack > 500)) throw badRequest('pack must be 1..500');
     const unit = b.unit_price_cents ?? b.price_cents ?? null;
     const ins = db.prepare(`INSERT INTO film_roll
       (stock_id, format, exposures, purchased_on, supplier, price_cents, expires_on, storage, notes)
@@ -80,6 +86,7 @@ export default async function rollRoutes(app, { db }) {
         logEvent(db, id, null, 'in_stock', 'purchased');
         out.push(id);
       }
+      if (barcode) rememberBarcode(db, barcode, { stock_id: b.stock_id, format: b.format, exposures: b.exposures, pack });
       return out;
     })();
     reply.code(201);
@@ -122,6 +129,8 @@ export default async function rollRoutes(app, { db }) {
     const before = db.prepare('SELECT * FROM film_roll WHERE id = ?').get(req.params.id);
     if (!before) throw notFound('Roll not found');
     const fields = pick(req.body, ROLL_FIELDS);
+    // The point belongs to the place, so a new place without one clears it.
+    if ('location' in fields && !('lat' in fields) && fields.location !== before.location) { fields.lat = null; fields.lng = null; }
     if (fields.status && !STATUSES.includes(fields.status)) throw badRequest('invalid status');
     try {
       db.transaction(() => {

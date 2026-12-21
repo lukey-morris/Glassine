@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { post } from './api.js';
 import { FORMATS, FORMAT_LABEL, TYPE_LABEL, PROCESSES, splitCameraName } from './format.js';
 
@@ -33,6 +33,23 @@ export function parseLens(text) {
   return { name, focal_mm: focal && !zoom ? Number(focal) : null, max_aperture: aperture ? Number(aperture) : null };
 }
 
+/** Keep an open list inside the dialog, side panel or window it's in. */
+export function useFit(ref) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.left = el.style.maxWidth = '';
+    let clip = el.parentElement;
+    while (clip && getComputedStyle(clip).overflowX === 'visible') clip = clip.parentElement;
+    const { left, width } = (clip || document.documentElement).getBoundingClientRect();
+    const right = left + (clip || document.documentElement).clientWidth;
+    el.style.maxWidth = `${Math.min(380, width - 24)}px`;
+    const box = el.getBoundingClientRect();
+    const over = box.right - (right - 8);
+    if (over > 0) el.style.left = `${-Math.max(0, Math.min(over, box.left - left - 8))}px`;
+  });
+}
+
 /**
  * Pick a film, camera or lens by typing, or add one that isn't in the list.
  *  - value: id, '' for none, null for "several different ones"
@@ -52,6 +69,8 @@ export default function GearPicker({ kind, label, list, value, onChange, onAdded
   const [busy, setBusy] = useState(false);
   const latest = useRef(onChange);
   latest.current = onChange; // adding takes a moment, and the form may have changed by then
+
+  useFit(popup);
 
   const all = [...list, ...extra.filter((x) => !list.some((l) => l.id === x.id))];
   const chosen = value === '' || value == null ? null : all.find((x) => String(x.id) === String(value));

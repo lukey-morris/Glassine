@@ -248,7 +248,7 @@ function Frames({ roll, reload }) {
     setError(null);
     const body = clean({
       number: edit.number, lens_id: edit.lens_id, aperture: edit.aperture, shutter: edit.shutter, exposure_comp: edit.exposure_comp,
-      taken_at: edit.taken_at, location: edit.location, filter: edit.filter, lat: edit.lat, lng: edit.lng, notes: edit.notes,
+      taken_at: edit.taken_at, location: edit.location, filter: edit.filter, lat: edit.lat, lng: edit.lng, place_point: edit.place_point, notes: edit.notes,
     }, ['number', 'lens_id', 'aperture', 'exposure_comp', 'lat', 'lng']);
     try {
       if (edit.id) await patch(`/api/frames/${edit.id}`, body);
@@ -307,14 +307,14 @@ function Frames({ roll, reload }) {
       {edit && (
         <Modal title={edit.id ? `Frame ${edit.number}` : 'Add frame'} onClose={() => setEdit(null)}>
           <form onSubmit={save} className="stack">
-            <Fields value={edit} onChange={setEdit} fields={[
+            <Fields value={edit} onChange={(n) => setEdit(n.location === edit.location && (n.lat !== edit.lat || n.lng !== edit.lng) ? { ...n, place_point: null } : n)} fields={[
               { k: 'number', label: 'Frame #', type: 'number' },
               { k: 'lens_id', label: roll.lens_name ? `Lens (blank = ${roll.lens_name})` : 'Lens', gear: { kind: 'lenses', list: lenses.data || [], onAdded: lenses.reload } },
               { k: 'aperture', label: 'Aperture (f/)', type: 'number', step: 'any' },
               { k: 'shutter', label: "Shutter ('1/125', '2', 'B')" },
               { k: 'exposure_comp', label: 'Exposure comp (EV)', type: 'number', step: 'any' },
               { k: 'taken_at', label: 'Taken at', type: 'datetime-local' },
-              { k: 'location', label: 'Location' },
+              { k: 'location', label: 'Location', place: framePoint },
               { k: 'filter', label: 'Filters', placeholder: 'e.g. Yellow, ND8' },
               { k: 'lat', label: 'Latitude', type: 'number', step: 'any' },
               { k: 'lng', label: 'Longitude', type: 'number', step: 'any' },
@@ -332,6 +332,12 @@ function Frames({ roll, reload }) {
   );
 }
 
+/** A chosen place fills in the frame's point, but never replaces one from GPS or typed by hand. */
+const framePoint = (p, v) => {
+  const own = v.lat != null && v.lat !== '' && !v.place_point;
+  return own ? {} : { lat: p?.lat ?? null, lng: p?.lng ?? null, place_point: p ? 1 : null };
+};
+
 const DETAIL_FIELDS = (stocks, lenses) => [
   { k: 'code', label: 'Roll code' },
   { k: 'status', label: 'Status', required: true, options: STATUSES.map((s) => [s, STATUS_LABEL[s]]) },
@@ -345,7 +351,7 @@ const DETAIL_FIELDS = (stocks, lenses) => [
   { k: 'storage', label: 'Storage', options: ['fridge', 'freezer', 'shelf'] },
   { k: 'log_mode', label: 'Logging', required: true, options: [['frames', 'Log each frame'], ['roll_only', 'Whole roll only']] },
   { k: 'lens_id', label: 'Lens (frames without their own)', gear: { kind: 'lenses', list: lenses } },
-  { k: 'location', label: 'Location' },
+  { k: 'location', label: 'Location', place: (p) => ({ lat: p?.lat ?? null, lng: p?.lng ?? null }) },
   { k: 'loaded_on', label: 'Loaded', type: 'datetime-local' },
   { k: 'shot_iso', label: 'Shot ISO', type: 'number' },
   { k: 'finished_on', label: 'Finished', type: 'datetime-local' },
@@ -381,6 +387,7 @@ function Details({ roll, reload }) {
     setError(null); setSaved(false);
     const keys = fields.map((f) => f.k).filter((k) => k !== 'price' && k !== 'dev_cost');
     const body = clean(Object.fromEntries(keys.map((k) => [k, v[k]])), ['stock_id', 'exposures', 'lens_id', 'shot_iso']);
+    body.lat = v.lat ?? null; body.lng = v.lng ?? null;
     body.price_cents = toCents(v.price);
     body.dev_cost_cents = toCents(v.dev_cost);
     try {

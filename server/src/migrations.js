@@ -151,4 +151,28 @@ ALTER TABLE film_stock ADD COLUMN low_at INTEGER;
 CREATE TABLE original_exif_archive (path TEXT PRIMARY KEY, original_exif TEXT NOT NULL);
 `,
   },
+  {
+    // A point on the map for the roll's place, used by frames that have no place or point of their own.
+    // place_point = 1: the frame's point came from choosing its place, not from GPS or by hand.
+    version: 5,
+    sql: `
+ALTER TABLE film_roll ADD COLUMN lat REAL;
+ALTER TABLE film_roll ADD COLUMN lng REAL;
+ALTER TABLE frame ADD COLUMN place_point INTEGER;
+`,
+  },
+  {
+    // What each film box barcode holds, learned the first time the box is added to stock.
+    version: 6,
+    sql: `
+CREATE TABLE film_barcode (
+  code TEXT PRIMARY KEY,
+  stock_id INTEGER NOT NULL REFERENCES film_stock(id) ON DELETE CASCADE,
+  format TEXT NOT NULL,
+  exposures INTEGER,
+  pack INTEGER NOT NULL DEFAULT 1 CHECK (pack >= 1)
+);
+CREATE INDEX film_barcode_stock ON film_barcode(stock_id);
+`,
+  },
 ];

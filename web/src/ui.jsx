@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { STATUS_LABEL } from './format.js';
+import PlaceInput from './PlaceInput.jsx';
 import GearPicker from './picker.jsx';
 
 export function useLoad(fn, deps = []) {
@@ -49,7 +50,7 @@ export function ExpiryBadge({ state, date }) {
 
 export const StatusBadge = ({ status }) => <span className={`badge status-${status}`}>{STATUS_LABEL[status] || status}</span>;
 
-/** Simple form driven by field specs: { k, label, type?, options?, wide?, step?, gear? }. gear: props for a film, camera or lens picker. */
+/** Simple form driven by field specs: { k, label, type?, options?, wide?, step?, gear? }. gear: props for a film, camera or lens picker. place: a place search; (place, value) => other fields to set. */
 export function Fields({ fields, value, onChange }) {
   const set = (k, v) => onChange({ ...value, [k]: v });
   // A required select with no "—" option shows its first option, so make that the
@@ -63,7 +64,9 @@ export function Fields({ fields, value, onChange }) {
   }, [missing.map((f) => f.k).join(), fields.map((f) => f.options?.length ?? 0).join()]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="form-grid">
-      {fields.map((f) => (f.gear ? (
+      {fields.map((f) => (f.place ? (
+        <PlaceInput key={f.k} label={f.label} wide={f.wide} value={value[f.k]} onChange={(v, p) => onChange({ ...value, [f.k]: v, ...f.place(p, value) })} />
+      ) : f.gear ? (
         <GearPicker key={f.k} label={f.label} required={f.required} wide={f.wide} {...f.gear} value={value[f.k] ?? ''} onChange={(v) => set(f.k, v)} />
       ) : (
         <label key={f.k} className={f.wide ? 'wide' : ''}>
