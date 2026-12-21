@@ -25,6 +25,10 @@ async function download(url, file) {
 const meta = await (await fetch('https://fastapi.metacpan.org/v1/release/Image-ExifTool')).json();
 const version = meta.version;
 if (!version) throw new Error('Could not find the current ExifTool version on MetaCPAN');
+// On Windows use the system bsdtar: Git's GNU tar, often first on PATH in Git Bash,
+// reads "C:\\..." as a remote host and can't open zips.
+const winTar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+const tar = process.platform === 'win32' && fs.existsSync(winTar) ? winTar : 'tar';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'exiftool-'));
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
@@ -34,7 +38,7 @@ if (platform === 'win') {
   const url = `https://downloads.sourceforge.net/project/exiftool/exiftool-${version}_64.zip`;
   console.log('Downloading', url);
   await download(url, zip);
-  execFileSync('tar', ['-xf', zip, '-C', tmp]); // bsdtar on Windows/macOS reads zip
+  execFileSync(tar, ['-xf', zip, '-C', tmp]); // bsdtar on Windows/macOS reads zip
   const dir = fs.readdirSync(tmp).find((d) => d.startsWith('exiftool-') && fs.statSync(path.join(tmp, d)).isDirectory()) || '.';
   const base = path.join(tmp, dir);
   const exe = fs.readdirSync(base).find((f) => /^exiftool.*\.exe$/i.test(f));
@@ -45,7 +49,7 @@ if (platform === 'win') {
   const tgz = path.join(tmp, 'exiftool.tar.gz');
   console.log('Downloading', meta.download_url);
   await download(meta.download_url, tgz);
-  execFileSync('tar', ['-xzf', tgz, '-C', tmp]);
+  execFileSync(tar, ['-xzf', tgz, '-C', tmp]);
   const dir = fs.readdirSync(tmp).find((d) => d.startsWith('Image-ExifTool-'));
   fs.cpSync(path.join(tmp, dir, 'exiftool'), path.join(out, 'exiftool'));
   fs.cpSync(path.join(tmp, dir, 'lib'), path.join(out, 'lib'), { recursive: true });
