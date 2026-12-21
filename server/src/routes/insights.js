@@ -48,10 +48,12 @@ function shotRolls(db, where = '', params = []) {
   const cams = new Map(db.prepare('SELECT * FROM camera').all().map((c) => [c.id, c]));
   return rolls.map((r) => {
     const s = segs.get(r.id) || [];
+    const day = String(r.loaded_on || r.finished_on || r.sent_on || r.returned_on || r.scanned_on || r.purchased_on || '');
     return {
       ...r,
       stock: `${r.stock_manufacturer} ${r.stock_name}`,
-      year: String(r.loaded_on || r.finished_on || r.sent_on || r.returned_on || r.scanned_on || r.purchased_on || '').slice(0, 4) || null,
+      year: day.slice(0, 4) || null,
+      month: Number(day.slice(5, 7)) || null,
       camera_ids: [...new Set(s.length ? s.map((x) => x.camera_id) : [r.camera_id])].filter(Boolean),
       frames: (frames.get(r.id) || []).map((f) => {
         const camera_id = cameraIdFor(r, s, f.number);
@@ -83,12 +85,18 @@ const sharp = (list) => list.filter((f) => f.flag !== -1);
 export default async function insightRoutes(app, { db }) {
   app.get('/api/reminders', async () => reminders(db));
 
+  /** ?year=2026 for one year (with its months), ?year=latest for the newest, or everything. */
   app.get('/api/stats', async (req) => {
     const all = shotRolls(db);
     const years = [...new Set(all.map((r) => r.year).filter(Boolean))].sort();
     const byYear = years.length ? Array.from({ length: years.at(-1) - years[0] + 1 }, (_, i) => String(Number(years[0]) + i)) // keep empty years in between
       .map((y) => { const rs = all.filter((r) => r.year === y); return { year: y, rolls: rs.length, frames: rs.reduce((n, r) => n + r.frames.length, 0), ...cost(rs) }; }) : [];
-    const rolls = req.query.year ? all.filter((r) => r.year === req.query.year) : all;
+    const year = (req.query.year === 'latest' ? years.at(-1) : req.query.year) || null;
+    const rolls = year ? all.filter((r) => r.year === year) : all;
+    const months = year && Array.from({ length: 12 }, (_, i) => {
+      const rs = rolls.filter((r) => r.month === i + 1);
+      return { month: i + 1, rolls: rs.length, frames: rs.reduce((n, r) => n + r.frames.length, 0) };
+    });
     const films = new Map(), cameras = new Map(), lenses = new Map();
     for (const r of rolls) {
       count(films, r.stock_id);
@@ -97,7 +105,7 @@ export default async function insightRoutes(app, { db }) {
     }
     const names = (sql) => { const m = new Map(db.prepare(sql).all().map((x) => [x.id, x.name])); return (id) => m.get(id); };
     return {
-      years: byYear,
+      year, months, years: byYear,
       totals: { rolls: rolls.length, frames: rolls.reduce((n, r) => n + r.frames.length, 0), ...cost(rolls) },
       films: top(films, names("SELECT id, manufacturer || ' ' || name AS name FROM film_stock")),
       cameras: top(cameras, names('SELECT id, name FROM camera')),

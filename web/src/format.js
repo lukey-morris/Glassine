@@ -19,6 +19,15 @@ export const stockName = (r) => `${r.stock_manufacturer ?? r.manufacturer} ${r.s
 export const date = (s) => (s ? String(s).slice(0, 10) : '');
 export const dateTime = (s) => (s ? String(s).replace('T', ' ').slice(0, 16) : '');
 
+export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** '2026-12-06…' → '6 Dec 2026'. */
+export const day = (s) => { const [y, m, d] = date(s).split('-'); return MONTHS[m - 1] ? `${d ? `${Number(d)} ` : ''}${MONTHS[m - 1]} ${y}` : date(s); };
+/** '2027-09-01' → 'Sep 2027'. */
+export const month = (s) => day(date(s).slice(0, 7));
+/** '6 Dec 2026, 16:22'. Without a time, just the day. */
+export const when = (s) => { const t = dateTime(s).slice(11); return day(s) + (t ? `, ${t}` : ''); };
+export const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
 export const toCents = (v) => (v === '' || v == null ? null : Math.round(Number(v) * 100));
 export const fromCents = (c) => (c == null ? '' : (c / 100).toFixed(2));
 

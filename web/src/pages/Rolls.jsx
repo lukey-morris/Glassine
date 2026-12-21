@@ -1,60 +1,86 @@
 import { get } from '../api.js';
-import { useLoad, Loading, StatusBadge, ExpiryBadge } from '../ui.jsx';
+import { useLoad, Loading, StatusBadge, ExpiryBadge, PageHead, Empty } from '../ui.jsx';
 import { ScanLabelButton } from '../QrScanner.jsx';
-import { STATUSES, STATUS_LABEL, TYPE_LABEL, FORMAT_LABEL, stockName, money } from '../format.js';
+import Icon from '../icons.jsx';
+import { NextStep } from '../next.jsx';
+import { STATUSES, STATUS_LABEL, TYPE_LABEL, FORMAT_LABEL, stockName, money, day } from '../format.js';
 
 export default function Rolls({ query }) {
-  const qs = new URLSearchParams(Object.entries(query).filter(([, v]) => v)).toString();
+  // Everything but status is filtered on the server, so each status can show its count.
+  const qs = new URLSearchParams(['stock', 'camera', 'year', 'type'].filter((k) => query[k]).map((k) => [k, query[k]])).toString();
   const rolls = useLoad(() => get('/api/rolls' + (qs ? '?' + qs : '')), [qs]);
   const stocks = useLoad(() => get('/api/stocks'));
   const cameras = useLoad(() => get('/api/cameras'));
   const years = useLoad(() => get('/api/rolls/years'));
-  const setQ = (k, v) => {
-    const next = new URLSearchParams(Object.entries({ ...query, [k]: v }).filter(([, x]) => x));
+  const setQ = (o) => {
+    const next = new URLSearchParams(Object.entries({ ...query, ...o }).filter(([, x]) => x));
     location.hash = '/rolls' + (next.toString() ? '?' + next : '');
   };
   const sel = (k, label, opts) => (
-    <label>{label}
-      <select value={query[k] || ''} onChange={(e) => setQ(k, e.target.value)}>
-        <option value="">All</option>
-        {opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </select>
-    </label>
+    <select className={`pill-select ${query[k] ? 'set' : ''}`} aria-label={label} value={query[k] || ''} onChange={(e) => setQ({ [k]: e.target.value })}>
+      <option value="">{label}</option>
+      {opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+    </select>
   );
+  const status = STATUSES.includes(query.status) ? query.status : '';
+  const is = (s) => (r) => (s ? r.status === s : r.status !== 'in_stock');
+  const count = (s) => rolls.data?.filter(is(s)).length ?? 0;
+  const chips = ['', ...STATUSES.slice(1), 'in_stock'].filter((s) => s === '' || s === status || count(s));
   return (
-    <div className="stack">
-      <div className="row spread"><h1>Rolls</h1>
-        <div className="row"><ScanLabelButton /><a className="btn" href="#/labels">Print sleeve labels…</a></div>
-      </div>
-      <div className="form-grid card">
-        {sel('status', 'Status', STATUSES.map((s) => [s, STATUS_LABEL[s]]))}
-        {sel('stock', 'Film', (stocks.data || []).filter((s) => s.rolls || String(s.id) === query.stock).map((s) => [s.id, `${s.manufacturer} ${s.name}`]))}
-        {sel('camera', 'Camera', (cameras.data || []).map((c) => [c.id, c.name]))}
-        {sel('year', 'Year', (years.data || []).map((y) => [y, y]))}
-        {sel('type', 'Type', Object.entries(TYPE_LABEL))}
+    <div className="page">
+      <PageHead title="Rolls" sub={rolls.data ? `${count('')} shot, ${count('in_stock')} in stock` : ' '}>
+        <ScanLabelButton /><a className="btn" href="#/labels"><Icon name="tag" size={18} />Print sleeve labels</a>
+      </PageHead>
+      <div className="row spread">
+        <div className="chips" role="group" aria-label="Status">
+          {chips.map((s) => <button key={s} className={s === status ? 'on' : ''} aria-pressed={s === status} onClick={() => setQ({ status: s })}>{s ? STATUS_LABEL[s] : 'Shot'} <span>{count(s)}</span></button>)}
+        </div>
+        <div className="row" style={{ gap: 0 }}>
+          {sel('stock', 'Film', (stocks.data || []).filter((s) => s.rolls || String(s.id) === query.stock).map((s) => [s.id, `${s.manufacturer} ${s.name}`]))}
+          {sel('camera', 'Camera', (cameras.data || []).map((c) => [c.id, c.name]))}
+          {sel('year', 'Year', (years.data || []).map((y) => [y, y]))}
+          {sel('type', 'Type', Object.entries(TYPE_LABEL))}
+        </div>
       </div>
       <Loading state={rolls}>
-        {(list) => list.length === 0 ? <p className="muted">No rolls match.</p> : (
-          <div className="card table-wrap">
-            <table>
-              <thead><tr><th>Roll</th><th>Film</th><th>Camera</th><th>Status</th><th>Frames</th><th>Loaded</th><th>Cost/frame</th></tr></thead>
-              <tbody>
-                {list.map((r) => (
-                  <tr key={r.id} className="click" onClick={() => { location.hash = `/rolls/${r.id}`; }}>
-                    <td className="mono">{r.code || <span className="muted">—</span>}</td>
-                    <td>{stockName(r)} <span className="muted small">{FORMAT_LABEL[r.format]}</span></td>
-                    <td>{r.camera_names || r.camera_name}</td>
-                    <td><StatusBadge status={r.status} /> {r.expiry_state && r.expiry_state !== 'ok' && <ExpiryBadge state={r.expiry_state} date={r.expires_on} />}</td>
-                    <td>{r.log_mode === 'roll_only' ? '' : r.frame_count || ''}{r.scan_count ? <span className="muted small"> · {r.scan_count} scans</span> : ''}</td>
-                    <td className="small">{r.loaded_on?.slice(0, 10)}</td>
-                    <td className="small">{money(r.cost_per_frame_cents)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        {(all) => {
+          const list = all.filter(is(status));
+          if (!list.length) {
+            return <div className="card">{qs || status ? <Empty action={<button onClick={() => { location.hash = '/rolls'; }}>Clear filters</button>}>No rolls match these filters.</Empty>
+              : <Empty action={<a className="btn primary" href="#/">Load a roll</a>}>Rolls show up here once you load them into a camera.</Empty>}</div>;
+          }
+          return (
+            <section className="card table-wrap">
+              <table>
+                <thead><tr><th>Film</th><th className="least">Camera</th><th>Status</th><th className="least">Frames</th><th className="less">Loaded</th><th className="less">Per frame</th><th className="end">Next step</th></tr></thead>
+                <tbody>
+                  {list.map((r) => (
+                    <tr key={r.id} className="click" onClick={() => { location.hash = `/rolls/${r.id}`; }}>
+                      <td><div className="film-cell">
+                        {r.cover_scan_id ? <img className="cover" loading="lazy" src={`/api/files/${r.cover_scan_id}/preview`} alt="" /> : <span className="cover none"><Icon name="film" size={18} /></span>}
+                        <div><a href={`#/rolls/${r.id}`} onClick={(e) => e.stopPropagation()} style={{ textDecoration: 'none' }}><strong>{stockName(r)}</strong></a>
+                          <span className="muted small">{r.code && <><span className="mono">{r.code}</span> · </>}{FORMAT_LABEL[r.format]}</span></div>
+                      </div></td>
+                      <td className="least">{r.camera_names || r.camera_name}</td>
+                      <td><StatusBadge status={r.status} />{['expired', 'expiring'].includes(r.expiry_state) && <div style={{ marginTop: 4 }}><ExpiryBadge state={r.expiry_state} date={r.expires_on} /></div>}</td>
+                      <td className="num nowrap least">{frames(r)}</td>
+                      <td className="nowrap less" style={{ color: 'var(--mid)' }}>{day(r.loaded_on)}</td>
+                      <td className="num less">{money(r.cost_per_frame_cents)}</td>
+                      <td className="end"><NextStep roll={r} reload={rolls.reload} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          );
+        }}
       </Loading>
     </div>
   );
 }
+
+const frames = (r) => {
+  if (r.log_mode === 'roll_only' && !r.frame_count) return r.scan_count ? `${r.scan_count} scans` : '';
+  if (r.status === 'loaded') return `${r.frame_count} of ${r.exposures ?? '?'}`;
+  return r.frame_count || (r.scan_count ? `${r.scan_count} scans` : '');
+};
