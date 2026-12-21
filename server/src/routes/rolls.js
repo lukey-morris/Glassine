@@ -18,7 +18,7 @@ export const ROLL_SELECT = `
 const ROLL_FIELDS = ['code', 'stock_id', 'format', 'exposures', 'purchased_on', 'supplier', 'price_cents',
   'expires_on', 'storage', 'status', 'camera_id', 'loaded_on', 'shot_iso', 'finished_on', 'lab', 'dev_notes',
   'dev_cost_cents', 'sent_on', 'returned_on', 'scanned_on', 'scan_setup', 'folder', 'notes',
-  'lens_id', 'location', 'scanned_by', 'log_mode', 'binder', 'binder_page', 'binder_note'];
+  'lens_id', 'location', 'lat', 'lng', 'scanned_by', 'log_mode', 'binder', 'binder_page', 'binder_note'];
 
 export function decorate(roll) {
   if (!roll) return roll;
@@ -122,6 +122,8 @@ export default async function rollRoutes(app, { db }) {
     const before = db.prepare('SELECT * FROM film_roll WHERE id = ?').get(req.params.id);
     if (!before) throw notFound('Roll not found');
     const fields = pick(req.body, ROLL_FIELDS);
+    // The point belongs to the place, so a new place without one clears it.
+    if ('location' in fields && !('lat' in fields) && fields.location !== before.location) { fields.lat = null; fields.lng = null; }
     if (fields.status && !STATUSES.includes(fields.status)) throw badRequest('invalid status');
     try {
       db.transaction(() => {

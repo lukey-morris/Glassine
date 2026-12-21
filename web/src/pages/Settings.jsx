@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { START_PAGES, startPage, setStartPage } from '../router.js';
 import { get, post, put } from '../api.js';
 import { ErrorBox, Modal, useLoad, Loading } from '../ui.jsx';
 import { UpdateCard } from '../updates.jsx';
@@ -177,6 +178,7 @@ function RemindersCard({ s }) {
 function Appearance() {
   const [pref, setPref] = useState(themePref);
   const [accent, setAcc] = useState(accentPref);
+  const [start, setStart] = useState(startPage);
   const choose = (p) => { setThemePref(p); setPref(p); };
   return (
     <div className="card stack">
@@ -194,6 +196,12 @@ function Appearance() {
         ))}
       </div>
       <p className="muted small" style={{ margin: 0 }}>System follows your computer's light or dark setting. The ☀︎/☾ button in the top bar switches quickly. The accent colour is used for buttons, highlights and selections.</p>
+      <label style={{ maxWidth: 260 }}>Start page
+        <select value={start} onChange={(e) => { setStartPage(e.target.value); setStart(e.target.value); }}>
+          {START_PAGES.map(([to, l]) => <option key={to} value={to}>{l}</option>)}
+        </select>
+      </label>
+      <p className="muted small" style={{ margin: 0 }}>Glassine opens on this page. Clicking the logo comes here too.</p>
     </div>
   );
 }

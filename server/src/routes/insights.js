@@ -146,7 +146,9 @@ export default async function insightRoutes(app, { db }) {
 
   /** Frames with coordinates, and place names that still need a point on the map. */
   app.get('/api/map', async () => {
-    const rows = db.prepare(`SELECT f.id, f.roll_id, f.number, f.lat, f.lng, f.taken_at, f.notes, f.rating, COALESCE(NULLIF(f.location, ''), r.location) AS place,
+    const rows = db.prepare(`SELECT f.id, f.roll_id, f.number, f.taken_at, f.notes, f.rating,
+        CASE WHEN f.lat IS NULL AND COALESCE(f.location, '') = '' THEN r.lat ELSE f.lat END AS lat,
+        CASE WHEN f.lat IS NULL AND COALESCE(f.location, '') = '' THEN r.lng ELSE f.lng END AS lng, COALESCE(NULLIF(f.location, ''), r.location) AS place,
         r.code AS roll_code, s.manufacturer || ' ' || s.name AS stock,
         (SELECT id FROM scan_file sf WHERE sf.frame_id = f.id ORDER BY sf.kind = 'final' DESC, sf.kind = 'inverted' DESC, sf.id LIMIT 1) AS scan_id
       FROM frame f JOIN film_roll r ON r.id = f.roll_id JOIN film_stock s ON s.id = r.stock_id

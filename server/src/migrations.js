@@ -151,4 +151,14 @@ ALTER TABLE film_stock ADD COLUMN low_at INTEGER;
 CREATE TABLE original_exif_archive (path TEXT PRIMARY KEY, original_exif TEXT NOT NULL);
 `,
   },
+  {
+    // A point on the map for the roll's place, used by frames that have no place or point of their own.
+    // place_point = 1: the frame's point came from choosing its place, not from GPS or by hand.
+    version: 5,
+    sql: `
+ALTER TABLE film_roll ADD COLUMN lat REAL;
+ALTER TABLE film_roll ADD COLUMN lng REAL;
+ALTER TABLE frame ADD COLUMN place_point INTEGER;
+`,
+  },
 ];

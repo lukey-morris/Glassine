@@ -81,11 +81,13 @@ export function buildTags({ roll, stock, camera, frame, lens }) {
   set('EXIF:CreateDate', stamp);
   set('XMP:DateCreated', stamp || taken?.day || exifDate(roll.loaded_on)?.day);
 
-  if (frame?.lat != null && frame?.lng != null) {
-    set('EXIF:GPSLatitude', Math.abs(frame.lat));
-    set('EXIF:GPSLatitudeRef', frame.lat >= 0 ? 'N' : 'S');
-    set('EXIF:GPSLongitude', Math.abs(frame.lng));
-    set('EXIF:GPSLongitudeRef', frame.lng >= 0 ? 'E' : 'W');
+  // The frame's own point, else the roll's when the frame is at the roll's place.
+  const at = frame?.lat != null || frame?.location ? frame : roll;
+  if (at.lat != null && at.lng != null) {
+    set('EXIF:GPSLatitude', Math.abs(at.lat));
+    set('EXIF:GPSLatitudeRef', at.lat >= 0 ? 'N' : 'S');
+    set('EXIF:GPSLongitude', Math.abs(at.lng));
+    set('EXIF:GPSLongitudeRef', at.lng >= 0 ? 'E' : 'W');
   } else {
     for (const g of ['EXIF:GPSLatitude', 'EXIF:GPSLatitudeRef', 'EXIF:GPSLongitude', 'EXIF:GPSLongitudeRef']) set(g, '');
   }

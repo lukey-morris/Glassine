@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { get, post } from '../api.js';
 import { useLoad, Modal, ErrorBox } from '../ui.jsx';
+import PlaceInput from '../PlaceInput.jsx';
 import GearPicker from '../picker.jsx';
 import { FORMATS, FORMAT_LABEL, STATUS_LABEL, stockName, todayLocal } from '../format.js';
 
@@ -111,7 +112,7 @@ function RollChoice({ onSubmit, busy, step }) {
   const submit = (e) => {
     e.preventDefault();
     const num = (v) => (v === '' ? undefined : Number(v));
-    const shared = { lab: extra.lab || undefined, scanned_by: extra.scanned_by || undefined, location: extra.location || undefined };
+    const shared = { lab: extra.lab || undefined, scanned_by: extra.scanned_by || undefined, location: extra.location || undefined, lat: extra.lat, lng: extra.lng };
     if (mode === 'existing') onSubmit({ roll_id: Number(rollId), ...shared });
     else onSubmit({ new_roll: { ...n, stock_id: num(n.stock_id), camera_id: num(n.camera_id), lens_id: num(n.lens_id), exposures: num(n.exposures),
       loaded_on: n.loaded_on || undefined, ...shared }, ...shared });
@@ -146,7 +147,7 @@ function RollChoice({ onSubmit, busy, step }) {
       <div className="form-grid">
         <label>Developed by<input value={extra.lab} placeholder="Lab name, or 'home'" onChange={(e) => setExtra({ ...extra, lab: e.target.value })} /></label>
         <label>Scanned by<input value={extra.scanned_by} placeholder="Lab name, or you" onChange={(e) => setExtra({ ...extra, scanned_by: e.target.value })} /></label>
-        <label>Location<input value={extra.location} placeholder="Where the roll was shot" onChange={(e) => setExtra({ ...extra, location: e.target.value })} /></label>
+        <PlaceInput label="Location" value={extra.location} placeholder="Where the roll was shot" onChange={(location, p) => setExtra((x) => ({ ...x, location, lat: p?.lat, lng: p?.lng }))} />
       </div>
       <p className="muted small" style={{ margin: 0 }}>Files are matched to frames in name order and the roll is marked scanned. You can fix the matching later in the roll's Scans tab.</p>
       <button className="primary big" type="submit" disabled={!ok || busy}>{busy ? 'Importing…' : 'Import'}</button>

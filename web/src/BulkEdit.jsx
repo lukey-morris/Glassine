@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { post } from './api.js';
+import PlaceInput from './PlaceInput.jsx';
 import GearPicker from './picker.jsx';
 import { Modal, ErrorBox } from './ui.jsx';
 
 /** Change several frames together. Only the ticked fields change; typing in one ticks it. */
 export default function BulkEdit({ frameIds, lenses, onClose, onDone }) {
   const [v, setV] = useState({ lens_id: '', date: '', time: '', location: '', filter: '', notes: '' });
+  const [place, setPlace] = useState(null);
   const [on, setOn] = useState({});
   const [append, setAppend] = useState(true);
   const [error, setError] = useState(null);
@@ -21,7 +23,7 @@ export default function BulkEdit({ frameIds, lenses, onClose, onDone }) {
     if (on.filter) s.filter = v.filter.split(',').map((x) => x.trim()).filter(Boolean).join(', ') || null;
     if (on.notes && !append) s.notes = v.notes.trim() || null;
     try {
-      await post('/api/frames/bulk', { frame_ids: ids, set: s, append_notes: on.notes && append ? v.notes : undefined });
+      await post('/api/frames/bulk', { frame_ids: ids, set: s, place: on.location && place ? { lat: place.lat, lng: place.lng } : undefined, append_notes: on.notes && append ? v.notes : undefined });
       onDone(ids.length);
     } catch (err) { setError(err); }
   };
@@ -42,7 +44,7 @@ export default function BulkEdit({ frameIds, lenses, onClose, onDone }) {
             <input type="date" aria-label="Date taken" value={v.date} onChange={(e) => set('date', e.target.value)} />
             <input type="time" aria-label="Time taken (optional)" title="Optional. Leave empty if you only know the day." value={v.time} onChange={(e) => set('time', e.target.value)} />
           </div>))}
-        {row('location', 'Location', <input aria-label="Location" value={v.location} onChange={(e) => set('location', e.target.value)} />)}
+        {row('location', 'Location', <PlaceInput value={v.location} onChange={(x, p) => { set('location', x); setPlace(p); }} />)}
         {row('filter', 'Filters', <input aria-label="Filters" value={v.filter} placeholder="e.g. Yellow, ND8" onChange={(e) => set('filter', e.target.value)} />)}
         {row('notes', 'Notes', (
           <div>
