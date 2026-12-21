@@ -1,6 +1,6 @@
 // Glassine desktop shell (macOS, Windows, Linux): runs the API in-process on
 // 127.0.0.1 and shows the UI. Everything platform-specific lives in this file.
-import { app, BrowserWindow, dialog, ipcMain, shell, Menu } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell, Menu, nativeTheme } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -64,7 +64,7 @@ function createWindow() {
     minWidth: 720,
     minHeight: 500,
     title: 'Glassine',
-    backgroundColor: '#141210',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#141210' : '#f6f3ee',
     webPreferences: { preload: path.join(here, 'preload.cjs'), contextIsolation: true, sandbox: true },
   });
   win.loadURL(baseUrl);
@@ -87,6 +87,25 @@ ipcMain.handle('glassine:pick-folder', async (_e, current) => {
     properties: ['openDirectory', 'createDirectory'],
   });
   return r.canceled ? null : r.filePaths[0];
+});
+
+// Import: a lab's folder or .zip, anywhere on this computer (usually Downloads).
+ipcMain.handle('glassine:pick-import', async (_e, kind) => {
+  const zip = kind === 'zip';
+  const r = await dialog.showOpenDialog(win, {
+    title: zip ? 'Choose the .zip from the lab' : 'Choose the folder of scans',
+    defaultPath: app.getPath('downloads'),
+    properties: zip ? ['openFile'] : ['openDirectory'],
+    filters: zip ? [{ name: 'Zip archive', extensions: ['zip'] }] : undefined,
+  });
+  return r.canceled ? null : r.filePaths[0];
+});
+
+// Theme chosen in the UI ('system', 'light' or 'dark'): native title bar and menus follow it.
+ipcMain.on('glassine:theme', (_e, pref) => {
+  if (!['system', 'light', 'dark'].includes(pref)) return;
+  nativeTheme.themeSource = pref;
+  win?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#141210' : '#f6f3ee');
 });
 
 ipcMain.handle('glassine:reveal', async (_e, absPath) => {
