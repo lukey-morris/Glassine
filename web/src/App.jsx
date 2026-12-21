@@ -79,8 +79,8 @@ function Shell({ path, query }) {
   else if (path === '/') page = <Cameras />;
   else if (path === '/inventory') page = <Inventory />;
   else if (path === '/rolls') page = <Rolls query={query} />;
-  else if ((p = match('/rolls/:id', path))) page = <Roll id={p.id} tab={query.tab} />;
-  else if ((p = match('/log/:id', path))) page = <Logger id={p.id} />;
+  else if ((p = match('/rolls/:id', path))) page = <Roll key={p.id} id={p.id} tab={query.tab} />;
+  else if ((p = match('/log/:id', path))) page = <Logger key={p.id} id={p.id} />;
   else if (path === '/gear') page = <Gear tab={query.tab} />;
   else if (path === '/library') page = <Library query={query} />;
   else if (path === '/map') page = <Suspense fallback={<p className="muted">Loading map…</p>}><MapPage /></Suspense>;
@@ -97,7 +97,7 @@ function Shell({ path, query }) {
     <>
       <header className="topbar">
         <nav>
-          <span className="brand">Glassine</span>
+          <a className="brand" href="#/stats" title="Stats">Glassine</a>
           {NAV.map(([to, label]) => (
             <a key={to} href={'#' + to} className={active === to ? 'active' : ''}>{label}</a>
           ))}

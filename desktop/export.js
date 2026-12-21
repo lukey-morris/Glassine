@@ -16,7 +16,8 @@ async function waitReady(wc, ms = 120000) {
 }
 
 export async function renderPage(url, format) {
-  const w = new BrowserWindow({ show: false, width: 1240, height: 900, webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false } });
+  // A hidden window never paints, so images need offscreen rendering.
+  const w = new BrowserWindow({ show: false, width: 1240, height: 900, webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false, offscreen: format !== 'pdf' } });
   try {
     await w.loadURL(url);
     await waitReady(w.webContents);

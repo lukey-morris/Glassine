@@ -38,7 +38,8 @@ One card per camera: the roll inside it, the shot ISO (with push/pull noted), ho
 - **Stock on hand** grouped by film and format, plus every in-stock roll sorted by expiry.
 - **Expiry badges**: red when expired, amber within six months.
 - **Costs**: stock plus development, per roll and per frame.
-- About 30 common film stocks are included (Portra, Ektar, Gold, Tri-X, HP5, Delta, Velvia, CineStill, Foma and more). You can add your own.
+- **Reminders** when a film you shoot is running low ("2 rolls of HP5 left") or about to expire. Set the limits in **Settings**, or per film under **Gear → Film stocks**.
+- **300 films are included**, from Portra and HP5 to discontinued ones still in people's freezers. Start typing to find one. If yours isn't there, type its name and add it on the spot. Cameras and lenses work the same way wherever you pick one.
 
 ![Inventory](docs/screenshots/inventory.png)
 
@@ -50,7 +51,11 @@ When you load an expired roll, Glassine works out how many years past expiry it 
 ### Shot logger
 Built for speed: big buttons for lens, aperture (full or half stops) and shutter speed, a note, then **Save → next**. The next frame keeps the same lens, aperture and shutter, so most frames take one or two taps. The time is recorded automatically, and everything can be edited later.
 
-Logging is optional. A roll you shot without notes can still be scanned and tagged with the roll's details.
+**Quick Shot** logs a frame with one tap, using the last lens, aperture and shutter speed, and has an **Undo**. Those carried-over settings are marked *assumed*, and an assumed aperture or shutter speed isn't written to your scans until you confirm it.
+
+Moved a part-shot roll to another camera? Use **Move…** and each frame keeps the camera it was shot with.
+
+Logging is optional. For a camera you never log with, set it to **Whole roll only** under Gear. A roll you shot without notes can still be scanned and tagged with the roll's details.
 
 <p align="center"><img src="docs/screenshots/logger.png" alt="Shot logger" width="720"></p>
 
@@ -61,6 +66,7 @@ Point a roll at its folder. Glassine lists the images in natural order (`DSCF2.j
 - **Per-file overrides** handle doubles and skips.
 - Thumbnails let you check the mapping before you save.
 - If you didn't log the roll, frames are created from the files.
+- **File names** (optional): rename the scans after the roll and frame, like `2026-014_22.jpg`. You see every new name first, and you can put the original names back.
 
 ![Matching scans to frames](docs/screenshots/scan-ingest.png)
 
@@ -68,9 +74,23 @@ Point a roll at its folder. Glassine lists the images in natural order (`DSCF2.j
 A Lightroom-style view of your photos folder: the folder tree on the left (with each roll's code), thumbnails in the middle and an info panel on the right. Double-click (or press Space) for a full-size view, and use the arrow keys to move through the roll.
 
 - **Edit metadata** from the panel: camera, lens, location, film stock, developed by and scanned by for the whole roll, plus a lens and location for just the selected frames (shift- or ⌘-click to select several). **Save & write** puts it straight into the files.
+- **Ratings and picks**: press 1 to 5 for stars, P to pick and X to reject, then filter by them. **Write ratings** puts them into the files for Lightroom.
+- **Edit several frames together**: date, lens, location, filters and notes, here or in a roll's Frames tab (which also covers frames without scans).
 - **Sync** rescans the photos folder. New images in a roll's folder are added to that roll and matched to frames the same way as the existing ones. Files that have gone missing are listed, and folders of images that don't belong to a roll yet are offered for **Add to a roll**.
 
 ![Library](docs/screenshots/library.png)
+
+### Stats, comparisons and the map
+- **Stats** (click the Glassine logo): rolls per year, cost per frame, and your most-used film, cameras and lenses.
+- **Compare film**: the same film side by side across cameras, ISOs or labs.
+- **Map**: every frame that has a location. Map images come from OpenStreetMap, so it can see which area you look at. Your photos and notes aren't sent.
+
+![Stats](docs/screenshots/stats.png)
+
+### Contact sheets and sleeve labels
+- **Export contact sheet** saves a roll as a PDF or an image, with your settings and notes under each frame.
+- **Sleeve labels** print on common label sheets with a QR code. Use **Scan a label** with your computer's camera to open the roll, or scan it with another device that has Glassine installed.
+- **Negative finder**: give a roll a binder and page, and it shows on the roll, its label and its contact sheet.
 
 ### Light and dark mode
 Follows your computer's setting by default. Choose Light or Dark in **Settings → Appearance**, or switch with the ☀︎/☾ button in the top bar. The accent colour can be Yellow, Green, Red or Purple.
@@ -93,7 +113,8 @@ What gets written:
 | Lens | `LensModel`, `XMP-aux:Lens`, `FocalLength` (the frame's lens, else the roll's, else the camera's default) |
 | Frame | `FNumber`, `ApertureValue`, `ExposureTime`, `ExposureCompensation` |
 | Roll | `ISO` (the ISO you shot at) |
-| Time | `DateTimeOriginal`, `CreateDate`, `XMP:DateCreated` |
+| Time | `DateTimeOriginal`, `CreateDate`, `XMP:DateCreated` (only `XMP:DateCreated` if you know the day but not the time) |
+| Rating | `XMP:Rating`, and the pick flag for Lightroom Classic |
 | Location | GPS latitude/longitude (when the frame has one); the place name in `XMP-iptcCore:Location` (Lightroom's *Sublocation*), from the frame or else the roll |
 | Note | `XMP-dc:Description`, `ImageDescription` |
 | Keywords | `film:Kodak Portra 400`, `roll:2026-002`, `camera:Olympus XA`, `process:C-41`, `type:colour`, `lab:…`, `scanned:…` |
@@ -142,7 +163,9 @@ You only need to do this once for each new version. If you prefer Terminal: `xat
 **Linux**: make the AppImage executable (`chmod +x Glassine-*.AppImage`) and run it, or install the `.deb` with `sudo apt install ./Glassine-*.deb`.
 
 ### Updating
-Download the new version and install it over the old one. Your rolls live in `glassine.db` in the app's data folder (see [Your data](#your-data)), not inside the app, so they carry over.
+Glassine checks GitHub for new versions, downloads them and asks before restarting to install. You can check by hand or turn this off in **Settings → Updates**. If an update changes your library's format, Glassine backs the library up first.
+
+Version 0.1.0 doesn't have this yet, so install the next version by hand, over the old one. Your rolls carry over. Updates need the signed Mac build; the Linux `.deb` may ask for your password.
 
 ## Getting started
 
@@ -164,10 +187,11 @@ Download the new version and install it over the old one. Your rolls live in `gl
 8. **Metadata tab**: preview, then write. Import into Lightroom or digiKam and the film camera, lens and keywords are there.
 
 ### What Glassine touches
-Glassine never moves, renames or deletes your folders or images. It changes your files in two ways only, and only when you ask:
+Glassine never moves or deletes your folders or images. It changes your files in three ways only, and only when you ask:
 
 - **Import** copies images into a new folder inside your photos folder. It never overwrites a file, and the folder or `.zip` you imported from is left as it is.
 - **Write** updates the metadata of the original files, after saving their original EXIF in the database.
+- **Rename** (optional) names a roll's scans after the roll and frame. It never overwrites a file, and it can be undone.
 
 ### Your data
 Everything is in one SQLite file, `glassine.db`, in the app's data folder (the path is shown in **Settings**):
@@ -178,7 +202,7 @@ Everything is in one SQLite file, `glassine.db`, in the app's data folder (the p
 | Windows | `%APPDATA%\Glassine\` |
 | Linux | `~/.config/Glassine/` |
 
-To back up, copy `glassine.db*` while the app is closed.
+Glassine backs this file up every day it's open and keeps the last 30 days. **Settings → Backups** restores any of them in one click, and backs up what you have now first. Backups don't include the photos themselves. They start on the same disk as the library, so choose a folder in iCloud Drive or on a NAS to be safe if the disk fails.
 
 ## Roadmap
 

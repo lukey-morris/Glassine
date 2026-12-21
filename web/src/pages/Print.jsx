@@ -89,7 +89,7 @@ function Contact({ roll, cols, settings, notes }) {
                 <div className="contact-n"><strong>{f.number}</strong>{f.flag === 1 && ' ⚑'} {f.rating > 0 && '★'.repeat(f.rating)}</div>
                 {settings && (
                   <div>{[f.aperture && `${isAssumed(f, 'aperture') ? '~' : ''}f/${f.aperture}`, f.shutter && `${isAssumed(f, 'shutter') ? '~' : ''}${f.shutter}`,
-                    f.exposure_comp ? `${f.exposure_comp > 0 ? '+' : ''}${(+f.exposure_comp).toFixed(1)} EV` : null, f.lens_name, f.filter, f.location, dateTime(f.taken_at)].filter(Boolean).join(' · ')}</div>
+                    f.exposure_comp ? `${f.exposure_comp > 0 ? '+' : ''}${(+f.exposure_comp).toFixed(1)} EV` : null, f.lens_name, f.filter, f.location, dateTime(f.taken_at).replace(/-/g, '\u2011').replace(' ', '\u00a0')].filter(Boolean).join(' · ')}</div>
                 )}
                 {notes && f.notes && <div className="contact-note">{f.notes}</div>}
               </figcaption>

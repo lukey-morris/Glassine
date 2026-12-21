@@ -136,6 +136,7 @@ export default async function rollRoutes(app, { db }) {
         }
       })();
     } catch (e) {
+      if (/UNIQUE.*film_roll\.code/.test(e.message)) throw new HttpError(409, 'Another roll already has that code');
       if (String(e.code).startsWith('SQLITE_CONSTRAINT')) throw new HttpError(409, e.message);
       throw e;
     }
