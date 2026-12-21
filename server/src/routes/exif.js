@@ -16,7 +16,9 @@ function loadContext(db, rollId, scanIds) {
     const want = new Set(scanIds.map(Number));
     scans = scans.filter((s) => want.has(s.id));
   }
-  const defaultLens = camera?.default_lens_id ? lensById.get(camera.default_lens_id) : null;
+  // Lens precedence: the frame's own lens, then the roll's lens, then the camera's default.
+  const defaultLens = (roll.lens_id && lensById.get(roll.lens_id))
+    || (camera?.default_lens_id ? lensById.get(camera.default_lens_id) : null);
   return scans.map((scan) => {
     const frame = scan.frame_id ? frames.get(scan.frame_id) : null;
     const lens = (frame?.lens_id && lensById.get(frame.lens_id)) || defaultLens || null;

@@ -1,6 +1,6 @@
 import { pick, updateRow, notFound, HttpError } from '../util.js';
 
-const FRAME_FIELDS = ['number', 'lens_id', 'aperture', 'shutter', 'exposure_comp', 'taken_at', 'lat', 'lng', 'notes'];
+const FRAME_FIELDS = ['number', 'lens_id', 'aperture', 'shutter', 'exposure_comp', 'taken_at', 'lat', 'lng', 'location', 'notes'];
 
 const getFrame = (db, id) => db.prepare(`SELECT f.*, l.name AS lens_name FROM frame f
   LEFT JOIN lens l ON l.id = f.lens_id WHERE f.id = ?`).get(id);

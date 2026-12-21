@@ -98,4 +98,15 @@ CREATE INDEX scan_file_roll ON scan_file(roll_id);
     version: 2,
     sql: `CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT);`,
   },
+  {
+    // Roll-level lens and location (defaults for frames that don't set their own),
+    // who scanned the roll, and a free-text location per frame.
+    version: 3,
+    sql: `
+ALTER TABLE film_roll ADD COLUMN lens_id INTEGER REFERENCES lens(id) ON DELETE SET NULL;
+ALTER TABLE film_roll ADD COLUMN location TEXT;
+ALTER TABLE film_roll ADD COLUMN scanned_by TEXT;
+ALTER TABLE frame ADD COLUMN location TEXT;
+`,
+  },
 ];

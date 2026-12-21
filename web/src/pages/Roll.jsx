@@ -30,7 +30,10 @@ function RollView({ roll, tab, reload }) {
           <div className="muted small">
             {TYPE_LABEL[roll.stock_type]}{roll.stock_process !== 'BW' ? ` · ${roll.stock_process}` : ''} · {isoLabel(roll)}
             {roll.camera_name && <> · {roll.camera_name}</>}
-            {roll.lab && <> · lab: {roll.lab}</>}
+            {roll.lens_name && <> · {roll.lens_name}</>}
+            {roll.location && <> · {roll.location}</>}
+            {roll.lab && <> · developed by {roll.lab}</>}
+            {roll.scanned_by && <> · scanned by {roll.scanned_by}</>}
           </div>
         </div>
         <div className="row">
@@ -77,20 +80,20 @@ function StepDialog({ roll, to, onClose, onDone }) {
   const [v, setV] = useState({
     date: datetime ? nowLocal().slice(0, 16) : todayLocal(),
     lab: roll.lab || (to === 'developed' && roll.status === 'exposed' ? 'home' : ''),
-    dev_notes: roll.dev_notes || '', dev_cost: fromCents(roll.dev_cost_cents), scan_setup: roll.scan_setup || '', note: '',
+    dev_notes: roll.dev_notes || '', dev_cost: fromCents(roll.dev_cost_cents), scan_setup: roll.scan_setup || '', scanned_by: roll.scanned_by || '', note: '',
   });
   const [error, setError] = useState(null);
   const fields = [{ k: 'date', label: 'Date', type: datetime ? 'datetime-local' : 'date' }];
-  if (to === 'at_lab' || to === 'developed') fields.push({ k: 'lab', label: "Lab (or 'home')" }, { k: 'dev_cost', label: 'Dev cost', type: 'number', step: '0.01' });
+  if (to === 'at_lab' || to === 'developed') fields.push({ k: 'lab', label: "Developed by (lab, or 'home')" }, { k: 'dev_cost', label: 'Dev cost', type: 'number', step: '0.01' });
   if (to === 'developed') fields.push({ k: 'dev_notes', label: 'Dev notes (developer, dilution, time, temp)', type: 'textarea', wide: true });
-  if (to === 'scanned') fields.push({ k: 'scan_setup', label: 'Scan setup', wide: true });
+  if (to === 'scanned') fields.push({ k: 'scanned_by', label: 'Scanned by' }, { k: 'scan_setup', label: 'Scan setup' });
   fields.push({ k: 'note', label: 'Note for history', wide: true });
   const submit = async (e) => {
     e.preventDefault();
     const body = { to, date: v.date || null, note: v.note || null };
     if (fields.find((f) => f.k === 'lab')) { body.lab = v.lab || null; body.dev_cost_cents = toCents(v.dev_cost); }
     if (to === 'developed') body.dev_notes = v.dev_notes || null;
-    if (to === 'scanned') body.scan_setup = v.scan_setup || null;
+    if (to === 'scanned') { body.scan_setup = v.scan_setup || null; body.scanned_by = v.scanned_by || null; }
     try { await enqueue('POST', `/api/rolls/${roll.id}/status`, body, { wait: true }); onDone(); }
     catch (err) { setError(err); }
   };
@@ -153,6 +156,7 @@ function ContactSheet({ roll }) {
   if (!roll.scans.length) return <p className="muted">No scans yet. Use the <a href={`#/rolls/${roll.id}?tab=scans`}>Scans</a> tab to link the folder.</p>;
   return (
     <>
+      {roll.folder && <p className="small" style={{ marginTop: 0 }}><a href={`#/library?path=${encodeURIComponent(roll.folder)}`}>Open in Library</a> <span className="muted">to edit camera, lens and location per frame</span></p>}
       <div className="sheet">
         {roll.scans.map((s) => {
           const f = frames.get(s.frame_id);
@@ -185,7 +189,7 @@ function ScanModal({ scan, frame, onClose }) {
   const [exif, setExif] = useState(null);
   return (
     <Modal title={scan.path.split('/').pop()} onClose={onClose}>
-      <img src={`/api/files/${scan.id}/preview?size=large`} alt="" style={{ width: '100%', background: '#000', borderRadius: 8 }} />
+      <img src={`/api/files/${scan.id}/preview?size=large`} alt="" style={{ width: '100%', background: 'var(--photo-bg)', borderRadius: 8 }} />
       <div className="small" style={{ margin: '.5rem 0' }}><strong>Frame {frame?.number ?? '?'}</strong> <FrameLine f={frame} /></div>
       <div className="row">
         <button onClick={() => get(`/api/scans/${scan.id}/exif`, { cache: false }).then((d) => setExif({ label: 'Current file tags', d }))}>Current tags</button>
@@ -209,7 +213,7 @@ function Frames({ roll, reload }) {
     setError(null);
     const body = clean({
       number: edit.number, lens_id: edit.lens_id, aperture: edit.aperture, shutter: edit.shutter, exposure_comp: edit.exposure_comp,
-      taken_at: edit.taken_at, lat: edit.lat, lng: edit.lng, notes: edit.notes,
+      taken_at: edit.taken_at, location: edit.location, lat: edit.lat, lng: edit.lng, notes: edit.notes,
     }, ['number', 'lens_id', 'aperture', 'exposure_comp', 'lat', 'lng']);
     try {
       if (edit.id) await patch(`/api/frames/${edit.id}`, body);
@@ -245,11 +249,12 @@ function Frames({ roll, reload }) {
           <form onSubmit={save} className="stack">
             <Fields value={edit} onChange={setEdit} fields={[
               { k: 'number', label: 'Frame #', type: 'number' },
-              { k: 'lens_id', label: 'Lens', options: (lenses.data || []).map((l) => [l.id, l.name]) },
+              { k: 'lens_id', label: roll.lens_name ? `Lens (blank = ${roll.lens_name})` : 'Lens', options: (lenses.data || []).map((l) => [l.id, l.name]) },
               { k: 'aperture', label: 'Aperture (f/)', type: 'number', step: 'any' },
               { k: 'shutter', label: "Shutter ('1/125', '2', 'B')" },
               { k: 'exposure_comp', label: 'Exposure comp (EV)', type: 'number', step: 'any' },
               { k: 'taken_at', label: 'Taken at', type: 'datetime-local' },
+              { k: 'location', label: 'Location', wide: true },
               { k: 'lat', label: 'Latitude', type: 'number', step: 'any' },
               { k: 'lng', label: 'Longitude', type: 'number', step: 'any' },
               { k: 'notes', label: 'Notes', type: 'textarea', wide: true },
@@ -266,7 +271,7 @@ function Frames({ roll, reload }) {
   );
 }
 
-const DETAIL_FIELDS = (stocks, cameras) => [
+const DETAIL_FIELDS = (stocks, cameras, lenses) => [
   { k: 'code', label: 'Roll code' },
   { k: 'status', label: 'Status', required: true, options: STATUSES.map((s) => [s, STATUS_LABEL[s]]) },
   { k: 'stock_id', label: 'Film stock', required: true, options: stocks.map((s) => [s.id, `${s.manufacturer} ${s.name}`]) },
@@ -278,14 +283,17 @@ const DETAIL_FIELDS = (stocks, cameras) => [
   { k: 'expires_on', label: 'Expires', type: 'date' },
   { k: 'storage', label: 'Storage', options: ['fridge', 'freezer', 'shelf'] },
   { k: 'camera_id', label: 'Camera', options: cameras.map((c) => [c.id, c.name]) },
+  { k: 'lens_id', label: 'Lens (frames without their own)', options: lenses.map((l) => [l.id, l.name]) },
+  { k: 'location', label: 'Location' },
   { k: 'loaded_on', label: 'Loaded', type: 'datetime-local' },
   { k: 'shot_iso', label: 'Shot ISO', type: 'number' },
   { k: 'finished_on', label: 'Finished', type: 'datetime-local' },
-  { k: 'lab', label: 'Lab' },
+  { k: 'lab', label: 'Developed by (lab)' },
   { k: 'sent_on', label: 'Sent to lab', type: 'date' },
   { k: 'returned_on', label: 'Developed / returned', type: 'date' },
   { k: 'dev_cost', label: 'Dev cost', type: 'number', step: '0.01' },
   { k: 'scanned_on', label: 'Scanned', type: 'date' },
+  { k: 'scanned_by', label: 'Scanned by' },
   { k: 'scan_setup', label: 'Scan setup' },
   { k: 'folder', label: 'Folder (inside the photos folder)', wide: true },
   { k: 'dev_notes', label: 'Dev notes', type: 'textarea', wide: true },
@@ -295,17 +303,18 @@ const DETAIL_FIELDS = (stocks, cameras) => [
 function Details({ roll, reload }) {
   const stocks = useLoad(() => get('/api/stocks'));
   const cameras = useLoad(() => get('/api/cameras'));
+  const lenses = useLoad(() => get('/api/lenses'));
   const [v, setV] = useState(() => ({ ...roll, price: fromCents(roll.price_cents), dev_cost: fromCents(roll.dev_cost_cents) }));
   const [error, setError] = useState(null);
   const [saved, setSaved] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  if (!stocks.data || !cameras.data) return <p className="muted">Loading…</p>;
-  const fields = DETAIL_FIELDS(stocks.data, cameras.data);
+  if (!stocks.data || !cameras.data || !lenses.data) return <p className="muted">Loading…</p>;
+  const fields = DETAIL_FIELDS(stocks.data, cameras.data, lenses.data);
   const save = async (e) => {
     e.preventDefault();
     setError(null); setSaved(false);
     const keys = fields.map((f) => f.k).filter((k) => k !== 'price' && k !== 'dev_cost');
-    const body = clean(Object.fromEntries(keys.map((k) => [k, v[k]])), ['stock_id', 'exposures', 'camera_id', 'shot_iso']);
+    const body = clean(Object.fromEntries(keys.map((k) => [k, v[k]])), ['stock_id', 'exposures', 'camera_id', 'lens_id', 'shot_iso']);
     body.price_cents = toCents(v.price);
     body.dev_cost_cents = toCents(v.dev_cost);
     try { await patch(`/api/rolls/${roll.id}`, body); setSaved(true); reload(); }

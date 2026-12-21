@@ -37,6 +37,36 @@ export function buildMapping(files, frames, { offset = 0, overrides = {} } = {})
   });
 }
 
+/**
+ * Save a file → frame mapping for a roll: creates missing frames, upserts scan rows,
+ * links the folder and optionally marks the roll scanned. Shared by ingest, import and sync.
+ */
+export function saveMapping(db, roll, folder, mapping, { kind = 'final', mark_scanned = false, scan_setup = null, note = null } = {}) {
+  return db.transaction(() => {
+    let created = 0, saved = 0;
+    const frameIds = new Map(db.prepare('SELECT number, id FROM frame WHERE roll_id = ?').all(roll.id).map((f) => [f.number, f.id]));
+    const insFrame = db.prepare('INSERT INTO frame (roll_id, number) VALUES (?, ?)');
+    const upsert = db.prepare(`INSERT INTO scan_file (roll_id, frame_id, path, kind) VALUES (?, ?, ?, ?)
+      ON CONFLICT(path) DO UPDATE SET frame_id = excluded.frame_id, kind = excluded.kind`);
+    for (const m of mapping) {
+      if (m.skipped) continue;
+      let fid = frameIds.get(m.frame_number);
+      if (!fid) { fid = insFrame.run(roll.id, m.frame_number).lastInsertRowid; frameIds.set(m.frame_number, fid); created++; }
+      upsert.run(roll.id, fid, m.path, kind);
+      saved++;
+    }
+    if (folder != null) db.prepare('UPDATE film_roll SET folder = ? WHERE id = ?').run(folder, roll.id);
+    if (mark_scanned && roll.status !== 'scanned') {
+      db.prepare("UPDATE film_roll SET status = 'scanned', scanned_on = COALESCE(scanned_on, ?), scan_setup = COALESCE(?, scan_setup) WHERE id = ?")
+        .run(today(), scan_setup || null, roll.id);
+      logEvent(db, roll.id, roll.status, 'scanned', note || `${saved} scans ingested`);
+    } else if (scan_setup) {
+      db.prepare('UPDATE film_roll SET scan_setup = ? WHERE id = ?').run(scan_setup, roll.id);
+    }
+    return { saved, frames_created: created };
+  })();
+}
+
 export default async function scanRoutes(app, { db, config }) {
   const prepare = async (req) => {
     const roll = db.prepare('SELECT * FROM film_roll WHERE id = ?').get(req.params.id);
@@ -80,29 +110,7 @@ export default async function scanRoutes(app, { db, config }) {
     const conflicts = mapping.filter((m) => m.other_roll && !m.skipped);
     if (conflicts.length) throw badRequest(`${conflicts.length} file(s) already belong to another roll`);
 
-    const result = db.transaction(() => {
-      let created = 0, saved = 0;
-      const frameIds = new Map(db.prepare('SELECT number, id FROM frame WHERE roll_id = ?').all(roll.id).map((f) => [f.number, f.id]));
-      const insFrame = db.prepare('INSERT INTO frame (roll_id, number) VALUES (?, ?)');
-      const upsert = db.prepare(`INSERT INTO scan_file (roll_id, frame_id, path, kind) VALUES (?, ?, ?, ?)
-        ON CONFLICT(path) DO UPDATE SET frame_id = excluded.frame_id, kind = excluded.kind`);
-      for (const m of mapping) {
-        if (m.skipped) continue;
-        let fid = frameIds.get(m.frame_number);
-        if (!fid) { fid = insFrame.run(roll.id, m.frame_number).lastInsertRowid; frameIds.set(m.frame_number, fid); created++; }
-        upsert.run(roll.id, fid, m.path, kind);
-        saved++;
-      }
-      db.prepare('UPDATE film_roll SET folder = ? WHERE id = ?').run(folder, roll.id);
-      if (b.mark_scanned && roll.status !== 'scanned') {
-        db.prepare("UPDATE film_roll SET status = 'scanned', scanned_on = COALESCE(scanned_on, ?), scan_setup = COALESCE(?, scan_setup) WHERE id = ?")
-          .run(today(), b.scan_setup || null, roll.id);
-        logEvent(db, roll.id, roll.status, 'scanned', `${saved} scans ingested`);
-      } else if (b.scan_setup) {
-        db.prepare('UPDATE film_roll SET scan_setup = ? WHERE id = ?').run(b.scan_setup, roll.id);
-      }
-      return { saved, frames_created: created };
-    })();
+    const result = saveMapping(db, roll, folder, mapping, { kind, mark_scanned: b.mark_scanned, scan_setup: b.scan_setup });
     return { ...result, folder };
   });
 
