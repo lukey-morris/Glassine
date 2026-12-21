@@ -75,10 +75,11 @@ export function Fields({ fields, value, onChange }) {
           ) : f.type === 'textarea' ? (
             <textarea value={value[f.k] ?? ''} onChange={(e) => set(f.k, e.target.value)} />
           ) : (
-            <input type={f.type || 'text'} step={f.step} value={value[f.k] ?? ''} required={f.required}
+            <input type={f.type || 'text'} step={f.step} value={value[f.k] ?? ''} required={f.required} placeholder={f.placeholder}
               inputMode={f.type === 'number' ? 'decimal' : undefined}
               onChange={(e) => set(f.k, e.target.value)} />
           )}
+          {f.hint && <span className="small" style={{ display: 'block', marginTop: '.25rem' }}>{f.hint}</span>}
         </label>
       ))}
     </div>
@@ -89,7 +90,7 @@ export function Fields({ fields, value, onChange }) {
 export function clean(value, numeric = []) {
   const out = {};
   for (const [k, v] of Object.entries(value)) {
-    if (v === '' || v === undefined) out[k] = null;
+    if (v === '' || v === undefined || v === null) out[k] = null; // never Number(null) → 0
     else if (numeric.includes(k)) out[k] = Number(v);
     else out[k] = v;
   }
