@@ -58,7 +58,7 @@ export default function PhoneCard() {
           ) : (
             <div className="stack" style={{ alignItems: 'center' }}>
               <p style={{ margin: 0 }}>Open Glassine on your iPhone and scan this code. It works once, for 10 minutes.</p>
-              <Qr text={pairing.url} style={{ width: '100%', maxWidth: 320 }} />
+              <Qr text={pairing.url} style={{ width: '100%', maxWidth: 320, margin: '0 auto' }} />
             </div>
           )}
         </Modal>
