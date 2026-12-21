@@ -58,7 +58,7 @@ jobs:
   build:
     needs: check
     strategy:
-      fail-fast: true
+      fail-fast: false   # let every platform finish so one failure doesn't hide another
       matrix:
         include:
           - os: macos-latest
@@ -95,7 +95,10 @@ jobs:
           node-version: 22
       - run: npm ci
       # Predictable, space-free file names, e.g. Glassine-0.2.0-mac-arm64.dmg
-      - run: npm run ${{ matrix.script }} -- "-c.artifactName=\${productName}-\${version}-\${os}-\${arch}.\${ext}"
+      # bash on every OS so the quoting is the same (PowerShell can drop the `--`).
+      # On Windows this puts Git's GNU tar on PATH, so fetch-exiftool.js calls
+      # the system bsdtar by full path.
+      - run: npm run ${{ matrix.script }} -- '-c.artifactName=${productName}-${version}-${os}-${arch}.${ext}'
         shell: bash
       - name: Check the Mac app is signed and notarized
         if: matrix.os == 'macos-latest' && env.MAC_SIGNED == 'true'
