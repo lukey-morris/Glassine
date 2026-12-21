@@ -1,0 +1,152 @@
+name: Release
+
+# Push a version tag to build Glassine for macOS, Windows and Linux and attach
+# the installers to a draft GitHub Release:
+#
+#   npm version 0.2.0 -m "Release %s"   # bumps package.json and tags v0.2.0
+#   git push --follow-tags
+#
+# Review the draft on the Releases page, then click Publish. Tags with a
+# hyphen (v0.2.0-beta.1) are marked as pre-releases.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to (re)build, e.g. v0.1.0
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - id: version
+        name: Tag matches package.json version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::Tag $TAG does not match package.json version $version. Use 'npm version' to bump and tag together."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update && sudo apt-get install -y libimage-exiftool-perl
+      - run: npm ci
+      - run: npm test
+
+  build:
+    needs: check
+    strategy:
+      fail-fast: false   # let every platform finish so one failure doesn't hide another
+      matrix:
+        include:
+          - os: macos-latest
+            script: dist:mac
+            files: |
+              release/*.dmg
+              release/*.zip
+          - os: windows-latest
+            script: dist:win
+            files: release/*.exe
+          - os: ubuntu-latest
+            script: dist:linux
+            files: |
+              release/*.AppImage
+              release/*.deb
+    runs-on: ${{ matrix.os }}
+    env:
+      # macOS signing and notarization switch on once the Apple secrets exist
+      # (see docs/mac-signing.md). Without them the Mac app is ad-hoc signed
+      # and users need "Open Anyway" on first launch.
+      MAC_SIGNED: ${{ secrets.CSC_LINK != '' && 'true' || 'false' }}
+      CSC_IDENTITY_AUTO_DISCOVERY: ${{ matrix.os == 'macos-latest' && secrets.CSC_LINK != '' && 'true' || 'false' }}
+      CSC_LINK: ${{ matrix.os == 'macos-latest' && secrets.CSC_LINK || '' }}
+      CSC_KEY_PASSWORD: ${{ matrix.os == 'macos-latest' && secrets.CSC_KEY_PASSWORD || '' }}
+      APPLE_ID: ${{ matrix.os == 'macos-latest' && secrets.APPLE_ID || '' }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ matrix.os == 'macos-latest' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+      APPLE_TEAM_ID: ${{ matrix.os == 'macos-latest' && secrets.APPLE_TEAM_ID || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      # Predictable, space-free file names, e.g. Glassine-0.2.0-mac-arm64.dmg
+      # bash on every OS so the quoting is the same (PowerShell can drop the `--`).
+      # On Windows this puts Git's GNU tar on PATH, so fetch-exiftool.js calls
+      # the system bsdtar by full path.
+      - run: npm run ${{ matrix.script }} -- '-c.artifactName=${productName}-${version}-${os}-${arch}.${ext}'
+        shell: bash
+      - name: Check the Mac app is signed and notarized
+        if: matrix.os == 'macos-latest' && env.MAC_SIGNED == 'true'
+        run: |
+          app="$(ls -d release/mac-arm64/*.app)"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose=2 "$app"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.os }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+
+  release:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    env:
+      MAC_SIGNED: ${{ secrets.CSC_LINK != '' && 'true' || 'false' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: release-*
+          merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Release notes
+        # Drop the Mac "Open Anyway" steps once the Mac build is notarized
+        run: |
+          sed "s/{{VERSION}}/${{ needs.check.outputs.version }}/g" .github/release-notes.md > notes.md
+          if [ "$MAC_SIGNED" = true ]; then
+            sed -i '/<!-- unsigned-mac -->/,/<!-- \/unsigned-mac -->/d' notes.md
+          else
+            sed -i '/<!-- signed-mac -->/,/<!-- \/signed-mac -->/d' notes.md
+          fi
+      - name: Create or update the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            flags=(--draft --verify-tag --title "Glassine ${TAG#v}" --notes-file notes.md --generate-notes)
+            [[ "$TAG" == *-* ]] && flags+=(--prerelease)
+            gh release create "$TAG" "${flags[@]}" dist/*
+          fi
