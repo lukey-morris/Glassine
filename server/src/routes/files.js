@@ -50,7 +50,8 @@ export default async function fileRoutes(app, { db, config, exiftool, activity, 
 
   async function render(abs, width, out) {
     try {
-      await sharp(abs, { failOn: 'none' }).rotate().resize({ width, height: width, fit: 'inside', withoutEnlargement: true })
+      // unlimited: edited TIFFs can carry more extra data (layers, history) than the reader allows by default.
+      await sharp(abs, { failOn: 'none', unlimited: true }).rotate().resize({ width, height: width, fit: 'inside', withoutEnlargement: true })
         .jpeg({ quality: 82 }).toFile(out + '.tmp');
     } catch (e) {
       // DNG and some TIFFs: fall back to the embedded preview via ExifTool.

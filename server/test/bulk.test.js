@@ -2,6 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import sharp from 'sharp';
 import { makeApp, fujiScan } from './helpers.js';
 import { readFolderName } from '../src/foldername.js';
 import { PreviewQueue } from '../src/routes/files.js';
@@ -115,5 +116,14 @@ test('scans still in the cloud are downloaded before their previews, without hol
   }
   assert.deepEqual([job.done, job.detail], [2, "Previews ready. 1 file couldn't be read."]);
   assert.ok(details.has('Waiting for 1 to download from the cloud'), [...details].join());
+  await c.app.close();
+});
+
+test('an edited TIFF with a lot of extra data in it still gets a preview', async () => {
+  const c = await makeApp();
+  await c.call('PUT', '/api/settings', { photos_dir: c.photos });
+  await sharp({ create: { width: 60, height: 40, channels: 3, background: '#884422' } })
+    .withXmp(`<x:xmpmeta xmlns:x="adobe:ns:meta/"><a>${'x'.repeat(60e6)}</a></x:xmpmeta>`).tiff().toFile(path.join(c.photos, 'edit.tif'));
+  assert.equal((await c.call('GET', '/api/fs/preview?path=edit.tif')).status, 200);
   await c.app.close();
 });
