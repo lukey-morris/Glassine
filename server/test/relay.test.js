@@ -144,19 +144,34 @@ test('photos are collected a few at a time, and a busy website is left alone for
   try {
     await relay.sync();
     assert.match(relay.error, /busy/);
-    assert.equal(wait(), 60);
+    assert.equal(wait(), 300);
     await relay.sync();
     assert.equal(calls, 1, 'nothing is asked while waiting');
     relay.busyUntil = 0;
     await relay.sync();
-    assert.equal(wait(), 120, 'longer after each one');
-    globalThis.fetch = async () => new Response('', { status: 503, headers: { 'retry-after': '300' } });
+    assert.equal(wait(), 600, 'longer after each one');
+    globalThis.fetch = async () => new Response('', { status: 503, headers: { 'retry-after': '800' } });
     relay.busyUntil = 0;
     await relay.sync();
-    assert.equal(wait(), 300);
+    assert.equal(wait(), 900, 'never more than 15 minutes');
   } finally { globalThis.fetch = real; relay.busyUntil = 0; }
   await relay.sync();
   assert.deepEqual([relay.error, relay.strikes], [null, 0]);
+});
+
+test('it asks less often when nothing is happening', { skip }, async () => {
+  const relay = ctx.app.phone.relay;
+  await leave({ id: 'm3', ops: [], photos: [] });
+  await relay.sync();
+  relay.asked = [];
+  const after = (s) => relay.due(relay.last + s * 1000);
+  assert.deepEqual([after(59), after(60)], [false, true], 'soon again after hearing from the phone');
+  for (let i = 0; i < 5; i++) await relay.sync();
+  assert.equal(after(150), false, 'too many requests lately');
+  assert.deepEqual([after(299), after(300)], [false, true]);
+  relay.asked = [];
+  await ok('POST', '/api/lenses', { name: 'Elmar 90' });
+  assert.deepEqual([after(119), after(120)], [false, true], 'sooner for a change made here');
 });
 
 test('turning it off takes everything off the website and tells the phone', { skip }, async () => {

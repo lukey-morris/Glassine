@@ -13,6 +13,7 @@ final class CloudClient {
     private var files: Set<String> = []
     private var resumeAt = Date.distantPast // web hosts turn away anyone who asks too often
     private var strikes = 0
+    private var asked: [Date] = []
 
     init(relay: Relay, token: String) {
         self.relay = relay
@@ -63,7 +64,10 @@ final class CloudClient {
     }
 
     private func send(_ what: String, file: String, extra: [String: String] = [:], body: Data? = nil) async throws -> (Int, String, Data) {
-        guard Date.now >= resumeAt else { throw SyncError.busy }
+        // Logging a roll would otherwise ask once per frame, and some hosts block after about ten requests in three minutes.
+        asked.removeAll { $0 < .now - 180 }
+        guard Date.now >= resumeAt, asked.count < 8 else { throw SyncError.busy }
+        asked.append(.now)
         guard var c = URLComponents(string: relay.url), c.scheme == "https" else { throw SyncError.message("The cloud sync address isn't secure. Set it up again on your computer.") }
         c.queryItems = ["do": what, "box": box.id, "file": file].merging(extra) { $1 }.map { URLQueryItem(name: $0, value: $1) }
         var r = URLRequest(url: c.url!)
@@ -76,8 +80,8 @@ final class CloudClient {
         // The web host's own limit, so it comes without our header. Wait longer each time, up to 15 minutes.
         if let h = response as? HTTPURLResponse, h.statusCode == 429 || h.statusCode == 503 {
             let asked = h.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init) ?? 0
-            resumeAt = .now + min(max(asked, 60 * pow(2, Double(strikes))), 900)
-            strikes = min(strikes + 1, 4)
+            resumeAt = .now + min(max(asked, 300 * pow(2, Double(strikes))), 900)
+            strikes = min(strikes + 1, 2)
             throw SyncError.busy
         }
         guard let h = response as? HTTPURLResponse, h.value(forHTTPHeaderField: "X-Glassine") == "relay" else { throw SyncError.message("The Glassine file is missing from \(relay.host). Check cloud sync in Glassine on your computer.") }

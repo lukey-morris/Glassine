@@ -43,7 +43,7 @@ struct SyncView: View {
         case .syncing: "Syncing…"
         case .offline: "Your computer isn't reachable. Shots are saved here and sync when Glassine is open there and both are on the same Wi-Fi."
         case .left: "Your changes are on your website. Your computer collects them when Glassine is open there."
-        case .busy: "Your website is busy. Glassine will try again in a few minutes. Your changes are saved here."
+        case .busy: "Your website only takes so many requests at a time. Your changes are saved here, and Glassine will try again in a few minutes."
         case .failed(let why): why
         case .idle: ""
         }
