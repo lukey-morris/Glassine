@@ -61,7 +61,7 @@ struct AddFilmView: View {
             if code != nil { Section { Text(known ? "Glassine knows this box. Check the details and add it." : "This box is new to Glassine. Choose its film once, and the next scan fills it in.") } }
             Section {
                 NavigationLink { StockPicker(stockId: $stockId) } label: { LabeledContent("Film", value: store.library.stocks.first { $0.id == stockId }?.name ?? "Choose") }
-                Picker("Format", selection: $format) { ForEach(["35mm", "120", "sheet", "half_frame"], id: \.self) { Text(formatNames[$0]!).tag($0) } }
+                Picker("Format", selection: $format) { ForEach(["35mm", "120", "sheet", "half_frame"] + own.map(\.name), id: \.self) { Text(formatNames[$0] ?? $0).tag($0) } }
                 LabeledContent("Exposures") { TextField("None", text: $exposures).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
                 Stepper("Rolls in each box: \(pack)", value: $pack, in: 1...100)
                 Stepper("Boxes: \(boxes)", value: $boxes, in: 1...50)
@@ -77,8 +77,9 @@ struct AddFilmView: View {
                 Button("Add \(counted(boxes * pack, "roll"))") { add() }.buttonStyle(InkButton()).disabled(stockId == nil || boxes * pack > 500 || (!price.isEmpty && Cents.parse(price) == nil)).listRowInsets(.init()).listRowBackground(Color.clear)
             }
         }
-        .onChange(of: format) { _, f in if !known { exposures = usualExposures[f] ?? "" } }
+        .onChange(of: format) { _, f in if !known { exposures = usualExposures[f] ?? own.first { $0.name == f }?.exposures.map(String.init) ?? "" } }
     }
+    private var own: [FilmFormat] { store.library.formats ?? [] }
 
     private func found(_ text: String) -> Bool {
         guard let c = BarcodeText.normalise(text) else { return false }

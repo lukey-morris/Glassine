@@ -4,7 +4,11 @@ export const STATUS_LABEL = {
 export const STATUSES = Object.keys(STATUS_LABEL);
 export const TYPE_LABEL = { bw: 'B&W', colour_neg: 'Colour neg', slide: 'Slide' };
 export const FORMATS = ['35mm', '120', 'sheet', 'half_frame'];
-export const FORMAT_LABEL = { '35mm': '35mm', '120': '120', sheet: 'Sheet', half_frame: 'Half frame' };
+const FORMAT_LABEL = { '35mm': '35mm', '120': '120', sheet: 'Sheet', half_frame: 'Half frame' };
+/** Formats of your own are stored by name. */
+export const formatLabel = (f) => FORMAT_LABEL[f] || f;
+export const MODE_LABEL = { manual: 'Manual', aperture: 'Aperture priority', shutter: 'Shutter priority', program: 'Program' };
+export const focusLabel = (f) => (!f ? '' : f === 'inf' ? '∞' : `${f} m`);
 export const PROCESSES = ['C-41', 'E-6', 'BW', 'ECN-2'];
 
 const REGION_CURRENCY = { GB: 'GBP', US: 'USD', CA: 'CAD', AU: 'AUD', NZ: 'NZD', JP: 'JPY', CH: 'CHF', SE: 'SEK', NO: 'NOK', DK: 'DKK' };

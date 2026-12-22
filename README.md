@@ -37,6 +37,7 @@ One card per camera: the roll inside it, the shot ISO (with push/pull noted), ho
 - **Batch purchases**: add 10 rolls of Portra 400 in one go, with price, supplier, storage and expiry.
 - **Scan a box**: hold a film box's barcode up to your computer's camera, or use a USB scanner. The first time, you choose the film. After that Glassine remembers the box, including how many rolls are in it.
 - **iPhone app** (new, in [`ios/`](ios/README.md)): log shots with their location, take a reference photo for each frame, and sync over your own Wi-Fi. Turn it on under **Settings → iPhone**. Reference photos show beside your scans when you match them to frames.
+- **Cloud sync** (optional, off by default): keep the iPhone and computer in step from anywhere, through one small file on a website of your own. Messages are encrypted, there's no Glassine account, and scans never leave your computer. See [`relay/`](relay/README.md).
 - **Stock on hand** grouped by film and format, plus every in-stock roll sorted by expiry.
 - **Expiry badges**: red when expired, amber within six months.
 - **Costs**: stock plus development, per roll and per frame.
@@ -55,6 +56,8 @@ Built for speed: big buttons for lens, aperture (full or half stops) and shutter
 
 **Quick Shot** logs a frame with one tap, using the last lens, aperture and shutter speed, and has an **Undo**. Those carried-over settings are marked *assumed*, and an assumed aperture or shutter speed isn't written to your scans until you confirm it.
 
+For each frame you can also keep the **focus distance** and **exposure mode**, and log a **double exposure** as a second shot on the same frame. If a lens has unusual aperture stops, list them under **Gear → Lenses** and the logger shows those. Film in another format, like Minox or 110, goes under **Gear → Film formats**.
+
 Moved a part-shot roll to another camera? Use **Move…** and each frame keeps the camera it was shot with.
 
 Logging is optional. For a camera you never log with, set it to **Whole roll only** under Gear. A roll you shot without notes can still be scanned and tagged with the roll's details.
@@ -68,6 +71,7 @@ Point a roll at its folder. Glassine lists the images in natural order (`DSCF2.j
 - **Per-file overrides** handle doubles and skips.
 - Thumbnails let you check the mapping before you save.
 - If you didn't log the roll, frames are created from the files.
+- **Scan recipes**: save the light levels, camera, lens and exposure that worked for a film. Glassine suggests the recipe the next time you scan that film, keeps it with the roll and writes it into the scans. Manage them under **Gear → Scan recipes**.
 - **File names** (optional): rename the scans after the roll and frame, like `2026-014_22.jpg`. You see every new name first, and you can put the original names back.
 
 ![Matching scans to frames](docs/screenshots/scan-ingest.png)
@@ -213,7 +217,6 @@ Glassine backs this file up every day it's open and keeps the last 30 days. **Se
 
 ## Roadmap
 
-- **Cloud sync** between the iPhone and the computer, without sharing Wi-Fi.
 - Signed Windows builds; an Intel Mac build.
 
 ## Development

@@ -4,12 +4,14 @@ import { ErrorBox, PageHead, Skeleton, Ticks } from '../ui.jsx';
 import Icon from '../icons.jsx';
 import { finishRoll } from '../next.jsx';
 import GearPicker from '../picker.jsx';
-import { stockName, isoLabel, nowLocal, dateTime, isAssumed, STATUS_LABEL } from '../format.js';
+import { focusText } from '../Exposures.jsx';
+import { stockName, isoLabel, nowLocal, dateTime, isAssumed, STATUS_LABEL, MODE_LABEL } from '../format.js';
 import { go } from '../router.js';
 
 const FULL = [1, 1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22, 32];
 const HALF = [1.2, 1.7, 2.4, 3.3, 4.8, 6.7, 9.5, 13, 19, 27];
 const SHUTTERS = ['B', '30', '15', '8', '4', '2', '1', '1/2', '1/4', '1/8', '1/15', '1/30', '1/60', '1/125', '1/250', '1/500', '1/1000', '1/2000', '1/4000'];
+const FOCUS = /^\s*(\d+([.,]\d+)?|[.,]\d+)\s*(m|cm|ft|feet|')?\s*$|^\s*(∞|inf|infinity)\s*$/i; // what the server accepts
 const CARRY = ['lens_id', 'aperture', 'shutter'];
 
 /** Apply queued (not yet synced) writes for this roll on top of the last known frames. */
@@ -76,6 +78,7 @@ export default function Logger({ id }) {
   const [error, setError] = useState(null);
   const [draft, setDraft] = useState(null);
   const [editing, setEditing] = useState(null); // frame being edited (else: new frame)
+  const [twice, setTwice] = useState(null); // number of the frame getting another exposure
   const [halfStops, setHalfStops] = useState(() => pref('halfStops', false));
   const [useGps, setUseGps] = useState(() => pref('useGps', !window.glassine?.desktop));
   const [otherLens, setOtherLens] = useState(false);
@@ -120,8 +123,8 @@ export default function Logger({ id }) {
   const newDraft = useCallback((list = frames) => {
     const last = list[list.length - 1];
     const base = last ? Object.fromEntries(CARRY.map((k) => [k, last[k] ?? null])) : { lens_id: roll?.camera?.default_lens_id ?? null, aperture: null, shutter: null };
-    setEditing(null);
-    setDraft({ ...base, number: list.reduce((m, f) => Math.max(m, f.number), 0) + 1, exposure_comp: null, notes: '', taken_at: '', manualGps: false, lat: null, lng: null });
+    setEditing(null); setTwice(null);
+    setDraft({ ...base, focus: '', exposure_mode: last?.exposure_mode ?? null, number: list.reduce((m, f) => Math.max(m, f.number), 0) + 1, exposure_comp: null, notes: '', taken_at: '', manualGps: false, lat: null, lng: null });
   }, [frames, roll]);
 
   useEffect(() => { if (roll && !draft) newDraft(); }, [roll, draft, newDraft]);
@@ -174,9 +177,15 @@ export default function Logger({ id }) {
   const toggle = (k, v) => setDraft((d) => ({ ...d, [k]: d[k] === v ? null : v }));
 
   const lens = lenses.find((l) => l.id === Number(draft?.lens_id));
-  const apertures = (halfStops ? [...FULL, ...HALF].sort((a, b) => a - b) : FULL)
+  const own = lens?.apertures?.split(',').map(Number); // a lens with stops of its own
+  const apertures = own ?? (halfStops ? [...FULL, ...HALF].sort((a, b) => a - b) : FULL)
     .filter((a) => !lens?.max_aperture || a >= lens.max_aperture - 0.05);
 
+  const saved = (text) => {
+    clearTimeout(flashTimer.current);
+    setFlash(text);
+    flashTimer.current = setTimeout(() => setFlash(null), 1500);
+  };
   const save = async () => {
     const d = draft;
     const body = {
@@ -185,10 +194,22 @@ export default function Logger({ id }) {
       aperture: d.aperture ?? null,
       shutter: d.shutter || null,
       exposure_comp: d.exposure_comp || null,
+      focus: d.focus?.trim() || null,
+      exposure_mode: d.exposure_mode || null,
       notes: d.notes?.trim() || null,
       assumed: null, // saved by hand, so no longer a guess
     };
     const cid = clientId();
+    setError(null);
+    if (body.focus && !FOCUS.test(body.focus)) return setError(new Error('Enter the focus distance in metres, e.g. 1.5, or ∞'));
+    if (twice) {
+      const { assumed, number, ...exposure } = body;
+      const p = d.manualGps ? { lat: d.lat, lng: d.lng } : useGps ? geo.pos : null;
+      await enqueue('POST', `/api/rolls/${rollId}/exposures`, { ...exposure, number: twice, client_id: cid, taken_at: d.taken_at || nowLocal(), lat: p?.lat ?? null, lng: p?.lng ?? null });
+      saved(`Exposure added to frame ${twice}`);
+      await refresh();
+      return newDraft();
+    }
     if (editing) {
       body.taken_at = d.taken_at || editing.taken_at || null;
       body.lat = d.lat ?? null; body.lng = d.lng ?? null;
@@ -203,12 +224,11 @@ export default function Logger({ id }) {
       top.current.last = Math.max(top.current.last, body.number);
     }
     setUndo(null);
-    clearTimeout(flashTimer.current);
-    setFlash(`Frame ${body.number} saved`);
-    flashTimer.current = setTimeout(() => setFlash(null), 1500);
+    saved(`Frame ${body.number} saved`);
     const q = await pendingQueue();
     newDraft(merge(q, editing ? [] : [{ ...body, client_id: cid }]));
     if (navigator.vibrate) navigator.vibrate(15);
+    return undefined;
   };
 
   const remove = async () => {
@@ -220,9 +240,9 @@ export default function Logger({ id }) {
   };
 
   const edit = (f) => {
-    setEditing(f);
+    setEditing(f); setTwice(null);
     setShowMore(true);
-    setDraft({ ...f, notes: f.notes || '', taken_at: f.taken_at || '', manualGps: true });
+    setDraft({ ...f, focus: focusText(f.focus), notes: f.notes || '', taken_at: f.taken_at || '', manualGps: true });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -259,21 +279,22 @@ export default function Logger({ id }) {
             <div className="muted small"><span className="mono">{roll.code}</span> · {isoLabel(roll)} · {roll.camera_name}</div>
           </div>
           <div>
-            <div className="lbl">{editing ? 'Editing frame' : 'Next frame'}</div>
-            <div className="frame-no">{draft.number}</div>
+            <div className="lbl">{editing ? 'Editing frame' : twice ? 'Another exposure on frame' : 'Next frame'}</div>
+            <div className="frame-no">{twice || draft.number}</div>
             <Ticks done={logged} total={roll.exposures} />
             <div className="row spread muted small" style={{ marginTop: 8 }}>
               <span>{logged} logged</span>{left != null && <span>{left > 0 ? `${left} left` : left ? `${-left} extra` : 'Full'}</span>}
             </div>
           </div>
           {over && !editing && <div className="notice small row spread"><span>Past {roll.exposures} exposures. Bonus frame?</span><button className="pill" onClick={finish}>Finish roll</button></div>}
-          {!editing && (
+          {!editing && !twice && (
             <div>
               <button className="primary quick-btn" onClick={quickShot}>Quick Shot <span className="small">frame {Math.max(top.current.last, nextNumber - 1) + 1}, same settings</span></button>
               <div className="row spread small" style={{ minHeight: 44, marginTop: 8 }} aria-live="polite">
                 {undo ? <><span>Frame {undo.number} logged{undo.assumed ? ', settings assumed' : ''}</span><button className="pill" onClick={undoQuick}>Undo</button></>
                   : <span className="muted">One tap logs the next frame with the last lens, aperture and shutter.</span>}
               </div>
+              {frames.length > 0 && <button className="ghost small" style={{ padding: 0 }} onClick={() => { setTwice(frames.at(-1).number); setUndo(null); }}><Icon name="plus" size={18} />Double exposure on frame {frames.at(-1).number}</button>}
             </div>
           )}
           <div>
@@ -285,6 +306,7 @@ export default function Logger({ id }) {
                   <span className="grow">
                     <Settings f={f} lensName={lenses.find((l) => l.id === f.lens_id)?.name} />
                     {f.assumed && <button className="linkish small confirm" onClick={(e) => { e.stopPropagation(); confirmFrame(f); }}>Confirm</button>}
+                    {f.exposures && <span className="badge" style={{ marginLeft: 6 }}>{f.exposures.length + 1} exposures</span>}
                     {f.notes && <div className="muted small">{f.notes}</div>}
                   </span>
                   <span className="muted small row" style={{ flexWrap: 'nowrap', gap: 4 }}>{dateTime(f.taken_at).slice(11)}{f.pending && <Icon name="sync" size={14} label="Waiting to sync" />}</span>
@@ -312,11 +334,11 @@ export default function Logger({ id }) {
           </div>
           <div>
             <div className="row spread" style={{ marginBottom: 4 }}><h3 className="lbl">Aperture</h3>
-              <label className="check small"><input type="checkbox" checked={halfStops} onChange={(e) => { setHalfStops(e.target.checked); localStorage.setItem('halfStops', e.target.checked ? '1' : '0'); }} /> Half stops</label>
+              {!own && <label className="check small"><input type="checkbox" checked={halfStops} onChange={(e) => { setHalfStops(e.target.checked); localStorage.setItem('halfStops', e.target.checked ? '1' : '0'); }} /> Half stops</label>}
             </div>
             <div className="pad">
               {apertures.map((a) => (
-                <button key={a} className={`${draft.aperture === a ? 'on' : ''} ${HALF.includes(a) ? 'half' : ''}`} aria-pressed={draft.aperture === a} onClick={() => toggle('aperture', a)}>f/{a}</button>
+                <button key={a} className={`${draft.aperture === a ? 'on' : ''} ${!own && HALF.includes(a) ? 'half' : ''}`} aria-pressed={draft.aperture === a} onClick={() => toggle('aperture', a)}>f/{a}</button>
               ))}
             </div>
           </div>
@@ -333,7 +355,7 @@ export default function Logger({ id }) {
           </label>
           <div>
             <button className="ghost small" style={{ padding: 0 }} aria-expanded={showMore} onClick={() => setShowMore(!showMore)}>
-              <Icon name={showMore ? 'down' : 'right'} size={18} />Exposure comp, time, location, frame number
+              <Icon name={showMore ? 'down' : 'right'} size={18} />Exposure comp, focus, mode, time, location, frame number
             </button>
             {showMore && (
               <div className="stack card" style={{ marginTop: 8 }}>
@@ -344,6 +366,9 @@ export default function Logger({ id }) {
                   <button onClick={() => set('exposure_comp', Math.min(3, Math.round(((draft.exposure_comp || 0) + 1 / 3) * 3) / 3))} aria-label="More exposure"><Icon name="plus" size={18} /></button>
                 </div>
                 <div className="form-grid">
+                  <label>Focus distance (m)<input value={draft.focus || ''} placeholder="e.g. 1.5 or ∞" onChange={(e) => set('focus', e.target.value)} /></label>
+                  <label>Exposure mode<select value={draft.exposure_mode || ''} onChange={(e) => set('exposure_mode', e.target.value || null)}>
+                    <option value="">—</option>{Object.entries(MODE_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
                   <label>Frame number<input type="number" inputMode="numeric" value={draft.number} onChange={(e) => set('number', e.target.value)} /></label>
                   <label>Taken at {!editing && <span>(blank = now)</span>}
                     <input type="datetime-local" step="1" value={draft.taken_at || ''} onChange={(e) => set('taken_at', e.target.value)} />
@@ -368,7 +393,13 @@ export default function Logger({ id }) {
           </div>
           <div className="sticky-bottom">
             {flash && <div className="badge green" style={{ marginBottom: 8 }} role="status">{flash}</div>}
-            {editing ? (
+            <ErrorBox error={error} />
+            {twice ? (
+              <div className="row">
+                <button onClick={() => setTwice(null)}>Cancel</button>
+                <button className="primary grow" onClick={save}>Add to frame {twice}</button>
+              </div>
+            ) : editing ? (
               <div className="row">
                 <button className="danger" onClick={remove}>Delete</button>
                 <button onClick={() => newDraft()}>Cancel</button>

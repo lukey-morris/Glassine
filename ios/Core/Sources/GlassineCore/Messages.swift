@@ -66,10 +66,29 @@ public enum BarcodeText {
     }
 }
 
+/// Focus distances, kept as metres or "inf".
+public enum Focus {
+    public static func shown(_ stored: String?) -> String { stored == "inf" ? "∞" : stored ?? "" }
+    public static func stored(_ typed: String) -> String? {
+        let t = typed.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        return t.isEmpty ? nil : t == "∞" ? "inf" : t
+    }
+    public static func isValid(_ typed: String) -> Bool {
+        guard let s = stored(typed), s != "inf" else { return true }
+        return s.range(of: #"^(\d+(\.\d+)?|\.\d+)$"#, options: .regularExpression) != nil && (Double(s) ?? 0) > 0 && Double(s)! <= 10000
+    }
+}
+
 public enum Scales {
     static let full = [1, 1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22, 32]
     static let half = [1.2, 1.7, 2.4, 3.3, 4.8, 6.7, 9.5, 13, 19, 27]
     public static let shutters = ["B", "30", "15", "8", "4", "2", "1", "1/2", "1/4", "1/8", "1/15", "1/30", "1/60", "1/125", "1/250", "1/500", "1/1000", "1/2000", "1/4000"]
+    /// The lens's own stops if it has them, or the usual ones it can do.
+    public static func apertures(for lens: Lens?, including: Double? = nil, halfStops: Bool = false) -> [Double] {
+        let own = (lens?.apertures ?? "").split(separator: ",").compactMap { Double($0) }
+        guard !own.isEmpty else { return apertures(widest: lens?.maxAperture, including: including, halfStops: halfStops) }
+        return Set(own + [including].compactMap { $0 }).sorted()
+    }
     /// Stops the lens can do, always including the value already set.
     public static func apertures(widest: Double?, including: Double? = nil, halfStops: Bool = false) -> [Double] {
         var list = (halfStops ? full + half : full).filter { $0 >= (widest ?? 0) - 0.05 }

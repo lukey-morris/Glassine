@@ -6,9 +6,12 @@ struct FrameEditor: View {
     @Environment(\.dismiss) private var dismiss
     let frame: Frame, roll: Roll
     @State private var draft: Frame
+    @State private var focus: String
+    @State private var exposure: ExtraExposure?
+    @State private var adding = false
     @State private var takingPhoto = false
 
-    init(frame: Frame, roll: Roll) { self.frame = frame; self.roll = roll; _draft = State(initialValue: frame) }
+    init(frame: Frame, roll: Roll) { self.frame = frame; self.roll = roll; _draft = State(initialValue: frame); _focus = State(initialValue: Focus.shown(frame.focus)) }
 
     var body: some View {
         let lib = store.library
@@ -27,7 +30,7 @@ struct FrameEditor: View {
                     }
                     Picker(label("Aperture", "aperture"), selection: $draft.aperture) {
                         Text("Not recorded").tag(Double?.none)
-                        ForEach(Scales.apertures(widest: lib.lens(draft.lensId)?.maxAperture, including: frame.aperture, halfStops: true), id: \.self) { Text(apertureText($0)!).tag(Double?.some($0)) }
+                        ForEach(Scales.apertures(for: lib.lens(draft.lensId), including: frame.aperture, halfStops: true), id: \.self) { Text(apertureText($0)!).tag(Double?.some($0)) }
                     }
                     Picker(label("Shutter", "shutter"), selection: $draft.shutter) {
                         Text("Not recorded").tag(String?.none)
@@ -37,9 +40,18 @@ struct FrameEditor: View {
                         Text("None").tag(Double?.none)
                         ForEach(compensations, id: \.self) { Text($0.formatted(.number.sign(strategy: .always()).precision(.fractionLength(0...2)))).tag(Double?.some($0)) }
                     }
+                    if lib.canLogDetails { FocusAndMode(focus: $focus, mode: $draft.exposureMode) }
                     TextField("Filter", text: $draft.filter.orEmpty)
                 }
                 Section("Notes") { TextField("Notes", text: $draft.notes.orEmpty, axis: .vertical).lineLimit(3...).accessibilityIdentifier("notes") }
+                if lib.canLogDetails {
+                    Section("Double exposure") {
+                        ForEach(Array(extras.enumerated()), id: \.element.id) { i, e in
+                            Button { adding = false; exposure = e } label: { LabeledContent("Exposure \(i + 2)", value: [apertureText(e.aperture), e.shutter].compactMap { $0 }.joined(separator: " · ")) }.foregroundStyle(.primary)
+                        }
+                        Button("Add another exposure", systemImage: "plus") { adding = true; exposure = ExtraExposure(lensId: draft.lensId, aperture: draft.aperture, shutter: draft.shutter) }
+                    }
+                }
                 Section("Reference photo") {
                     if let p = store.photo(frame) { Image(uiImage: p).resizable().scaledToFit().frame(maxHeight: 260).frame(maxWidth: .infinity) }
                     else if frame.hasPhoto { Text("It's on your computer.").foregroundStyle(.secondary) }
@@ -50,12 +62,15 @@ struct FrameEditor: View {
             .navigationTitle("Frame \(frame.number)").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") { store.edit(frame, in: roll, changes); dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { store.edit(frame, in: roll, changes); dismiss() }.disabled(!Focus.isValid(focus)) }
             }
+            .sheet(item: $exposure) { ExposureEditor($0, frame: frame, roll: roll, isNew: adding) }
             .fullScreenCover(isPresented: $takingPhoto) { CameraPicker { store.setPhoto($0, for: frame) }.ignoresSafeArea() }
         }
     }
 
+    /// Read afresh, as they're saved on their own.
+    private var extras: [ExtraExposure] { store.roll(roll.id)?.shots.first { $0.id == frame.id }?.exposures ?? [] }
     private func label(_ name: String, _ field: String) -> String { frame.isAssumed(field) ? "\(name)?" : name }
     private var shutters: [String] { Scales.shutters + [frame.shutter].compactMap { $0 }.filter { !Scales.shutters.contains($0) } }
     private var compensations: [Double] {
@@ -72,10 +87,8 @@ struct FrameEditor: View {
         if draft.exposureComp != frame.exposureComp { c["exposure_comp"] = Value(draft.exposureComp) }
         if draft.filter != frame.filter { c["filter"] = Value(draft.filter) }
         if draft.notes != frame.notes { c["notes"] = Value(draft.notes) }
+        if focus != Focus.shown(frame.focus) { c["focus"] = Value(Focus.stored(focus)) }
+        if draft.exposureMode != frame.exposureMode { c["exposure_mode"] = Value(draft.exposureMode) }
         return c
     }
-}
-
-private extension Binding where Value == String? {
-    var orEmpty: Binding<String> { Binding<String>(get: { wrappedValue ?? "" }, set: { wrappedValue = $0.isEmpty ? nil : $0 }) }
 }

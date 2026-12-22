@@ -1,3 +1,5 @@
+import { parseApertures } from '../exposure.js';
+import { checkFormat } from './formats.js';
 import { pick, insertRow, updateRow, notFound, badRequest, HttpError } from '../util.js';
 
 // Things that would silently lose their link if this row went away.
@@ -24,7 +26,7 @@ const RESOURCES = {
   },
   lenses: {
     table: 'lens',
-    fields: ['name', 'mount', 'focal_mm', 'max_aperture', 'serial', 'archived'],
+    fields: ['name', 'mount', 'focal_mm', 'max_aperture', 'apertures', 'serial', 'archived'],
     required: ['name'],
     order: 'name COLLATE NOCASE',
   },
@@ -38,6 +40,11 @@ function sqliteError(e) {
 }
 
 export default async function gearRoutes(app, { db }) {
+  const check = (f) => {
+    if ('apertures' in f) f.apertures = parseApertures(f.apertures);
+    if (f.format) checkFormat(db, f.format);
+    return f;
+  };
   for (const [name, r] of Object.entries(RESOURCES)) {
     app.get(`/api/${name}`, async () => db.prepare(`SELECT *${r.extra || ''} FROM ${r.table} ORDER BY ${r.order}`).all());
 
@@ -48,7 +55,7 @@ export default async function gearRoutes(app, { db }) {
     });
 
     app.post(`/api/${name}`, async (req, reply) => {
-      const fields = pick(req.body, r.fields);
+      const fields = check(pick(req.body, r.fields));
       for (const k of r.required) if (fields[k] == null) throw badRequest(`${k} is required`);
       try {
         const id = insertRow(db, r.table, fields);
@@ -58,7 +65,7 @@ export default async function gearRoutes(app, { db }) {
     });
 
     app.patch(`/api/${name}/:id`, async (req) => {
-      const fields = pick(req.body, r.fields);
+      const fields = check(pick(req.body, r.fields));
       if ('archived' in fields) fields.archived = fields.archived ? 1 : 0;
       if (name === 'cameras' && fields.archived && db.prepare("SELECT 1 FROM film_roll WHERE camera_id = ? AND status = 'loaded'").get(req.params.id)) {
         throw new HttpError(409, 'There\'s film in this camera. Finish the roll or take it out first.');

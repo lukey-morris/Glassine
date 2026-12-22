@@ -3,7 +3,7 @@ import { useLoad, Loading, StatusBadge, ExpiryBadge, PageHead, Empty } from '../
 import { ScanLabelButton } from '../QrScanner.jsx';
 import Icon from '../icons.jsx';
 import { NextStep } from '../next.jsx';
-import { STATUSES, STATUS_LABEL, TYPE_LABEL, FORMAT_LABEL, stockName, money, day } from '../format.js';
+import { STATUSES, STATUS_LABEL, TYPE_LABEL, formatLabel, stockName, money, day } from '../format.js';
 
 export default function Rolls({ query }) {
   // Everything but status is filtered on the server, so each status can show its count.
@@ -59,7 +59,7 @@ export default function Rolls({ query }) {
                       <td><div className="film-cell">
                         {r.cover_scan_id ? <img className="cover" loading="lazy" src={`/api/files/${r.cover_scan_id}/preview`} alt="" /> : <span className="cover none"><Icon name="film" size={18} /></span>}
                         <div><a href={`#/rolls/${r.id}`} onClick={(e) => e.stopPropagation()} style={{ textDecoration: 'none' }}><strong>{stockName(r)}</strong></a>
-                          <span className="muted small">{r.code && <><span className="mono">{r.code}</span> · </>}{FORMAT_LABEL[r.format]}</span></div>
+                          <span className="muted small">{r.code && <><span className="mono">{r.code}</span> · </>}{formatLabel(r.format)}</span></div>
                       </div></td>
                       <td className="least">{r.camera_names || r.camera_name}</td>
                       <td><StatusBadge status={r.status} />{['expired', 'expiring'].includes(r.expiry_state) && <div style={{ marginTop: 4 }}><ExpiryBadge state={r.expiry_state} date={r.expires_on} /></div>}</td>

@@ -50,6 +50,7 @@
       "package.json",
       "desktop/**",
       "server/src/**",
+      "relay/glassine-relay.php",
       "server/exiftool.config",
       "web/dist/**"
     ],

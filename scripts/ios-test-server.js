@@ -44,6 +44,7 @@ if (mode === 'serve') {
   assert.equal(roll.frames[2].notes, 'From the phone');
   assert.equal(roll.frames[0].lens_name, 'Summicron 50mm f/2');
   assert.equal(new Set(roll.frames.map((f) => f.client_id)).size, 3);
+  assert.deepEqual(roll.frames[2].exposures?.map((e) => e.aperture), [4], 'the double exposure');
   assert.equal(roll.lab, 'Hillvale');
   const stock = (await get('/api/rolls?status=in_stock')).filter((r) => r.stock_id === roll.stock_id);
   assert.deepEqual(stock.map((r) => r.storage).sort(), ['freezer', 'fridge', 'fridge'], 'one roll moved and one bought');

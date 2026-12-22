@@ -2,7 +2,7 @@ import Foundation
 
 /// One change made on the phone, kept until the computer confirms it. The computer accepts repeats safely.
 public struct Change: Codable, Identifiable, Equatable, Sendable {
-    public enum Kind: String, Codable, Sendable { case load, finish, frame, deleteFrame = "delete_frame", purchase, stock, remove, status, unload, reload, gear }
+    public enum Kind: String, Codable, Sendable { case load, finish, frame, deleteFrame = "delete_frame", purchase, stock, remove, status, unload, reload, gear, exposure, deleteExposure = "delete_exposure" }
     public var id: String
     public var kind: Kind
     public var fields: [String: Value]
@@ -123,6 +123,14 @@ public struct Notebook: Codable, Equatable, Sendable {
             lib.loaded[i].frames = shots.sorted { $0.number < $1.number }
         case .deleteFrame:
             for i in lib.loaded.indices { lib.loaded[i].frames?.removeAll { $0.clientId == f["client_id"]?.string } }
+        case .exposure, .deleteExposure:
+            guard let i = lib.loaded.firstIndex(where: { $0.id == f["roll_id"]?.int }), let cid = f["client_id"]?.string,
+                  let j = lib.loaded[i].shots.firstIndex(where: { $0.number == f["number"]?.int }) else { return }
+            var all = lib.loaded[i].shots[j].exposures ?? []
+            if c.kind == .deleteExposure { all.removeAll { $0.clientId == cid } }
+            else if let k = all.firstIndex(where: { $0.clientId == cid }) { all[k].apply(f) }
+            else { var new = ExtraExposure(clientId: cid); new.apply(f); all.append(new) }
+            lib.loaded[i].frames![j].exposures = all.isEmpty ? nil : all
         case .purchase:
             guard let code = f["barcode"]?.string, let stock = f["stock_id"]?.int, let format = f["format"]?.string else { return }
             lib.barcodes.removeAll { $0.code == code }
@@ -225,6 +233,17 @@ public struct Notebook: Codable, Equatable, Sendable {
         return photos.removeValue(forKey: frame.clientId)?.file
     }
 
+    /// Adds an exposure to a frame that has one already, or changes it.
+    public mutating func save(_ e: ExtraExposure, of frame: Frame, in roll: Roll, at date: Date? = nil) {
+        var f = ref(roll).merging(e.fields) { $1 }
+        f["number"] = .int(frame.number)
+        if let date { f["taken_at"] = .string(LocalTime.string(date)) }
+        add(.exposure, f)
+    }
+    public mutating func delete(_ e: ExtraExposure, of frame: Frame, in roll: Roll) {
+        add(.deleteExposure, ref(roll).merging(["client_id": .string(e.clientId), "number": .int(frame.number)]) { $1 })
+    }
+
     public mutating func purchase(_ box: Barcode?, stockId: Int, format: String, exposures: Int?, boxes: Int, pack: Int, expires: String?, storage: String? = nil, cents: Int? = nil, at date: Date) {
         var f: [String: Value] = ["stock_id": .int(stockId), "format": .string(format), "exposures": Value(exposures), "qty": .int(boxes * pack),
                                   "purchased_on": .string(String(LocalTime.string(date).prefix(10))), "expires_on": Value(expires)]
@@ -275,6 +294,8 @@ public struct Notebook: Codable, Equatable, Sendable {
         for k in old.keys { photos[k] = nil }
         return old.values.map(\.file).sorted()
     }
+
+    mutating func forgetRelay() { synced.relay = nil }
 
     public mutating func retry() {
         for i in changes.indices { changes[i].error = nil }

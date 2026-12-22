@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { get } from '../api.js';
 import { useLoad, Modal, ErrorBox } from '../ui.jsx';
-import { stockName, isoLabel, date, dateTime, filedAt, isAssumed, FORMAT_LABEL } from '../format.js';
+import { exposureExtras, exposureLine } from '../Exposures.jsx';
+import { stockName, isoLabel, date, dateTime, filedAt, isAssumed, formatLabel } from '../format.js';
 import { match } from '../router.js';
 import { Qr, rollLink } from '../qr.jsx';
 import { LabelSheets, TEMPLATES } from '../labels.jsx';
@@ -67,14 +68,14 @@ function Contact({ roll, cols, settings, notes }) {
   const facts = [
     ['Camera', roll.camera_names || roll.camera_name], ['Lens', roll.lens_name], ['Loaded', date(roll.loaded_on)], ['Finished', date(roll.finished_on)],
     ['Developed', [date(roll.returned_on), roll.lab].filter(Boolean).join(', ')], ['Scanned', [date(roll.scanned_on), roll.scanned_by].filter(Boolean).join(', ')],
-    ['Location', roll.location], ['Negatives', [filedAt(roll), roll.binder_note].filter(Boolean).join('. ')], ['Development', roll.dev_notes], ['Notes', roll.notes],
+    ['Location', roll.location], ['Negatives', [filedAt(roll), roll.binder_note].filter(Boolean).join('. ')], ['Development', roll.dev_notes], ['Scan setup', roll.scan_setup], ['Notes', roll.notes],
   ].filter(([, v]) => v);
   return (
     <>
       <header className="contact-head">
         <div>
           <h1>{roll.code || 'No code'} <span>{stockName(roll)}</span></h1>
-          <div className="contact-sub">{isoLabel(roll)} · {FORMAT_LABEL[roll.format] || roll.format} · {roll.frames.length} frame{roll.frames.length === 1 ? '' : 's'}</div>
+          <div className="contact-sub">{isoLabel(roll)} · {formatLabel(roll.format)} · {roll.frames.length} frame{roll.frames.length === 1 ? '' : 's'}</div>
           <dl>{facts.map(([k, v]) => <div key={k}><dt>{k}</dt> <dd>{v}</dd></div>)}</dl>
         </div>
         {roll.code && <Qr text={rollLink(roll.code)} style={{ width: '26mm', height: '26mm', flex: 'none' }} />}
@@ -89,8 +90,9 @@ function Contact({ roll, cols, settings, notes }) {
                 <div className="contact-n"><strong>{f.number}</strong>{f.flag === 1 && ' ⚑'} {f.rating > 0 && '★'.repeat(f.rating)}</div>
                 {settings && (
                   <div>{[f.aperture && `${isAssumed(f, 'aperture') ? '~' : ''}f/${f.aperture}`, f.shutter && `${isAssumed(f, 'shutter') ? '~' : ''}${f.shutter}`,
-                    f.exposure_comp ? `${f.exposure_comp > 0 ? '+' : ''}${(+f.exposure_comp).toFixed(1)} EV` : null, f.lens_name, f.filter, f.location, dateTime(f.taken_at).replace(/-/g, '\u2011').replace(' ', '\u00a0')].filter(Boolean).join(' · ')}</div>
+                    f.exposure_comp ? `${f.exposure_comp > 0 ? '+' : ''}${(+f.exposure_comp).toFixed(1)} EV` : null, f.lens_name, exposureExtras(f), f.filter, f.location, dateTime(f.taken_at).replace(/-/g, '\u2011').replace(' ', '\u00a0')].filter(Boolean).join(' · ')}</div>
                 )}
+                {settings && f.exposures?.map((e, i) => <div key={e.client_id}>Exposure {i + 2}: {exposureLine(e)}</div>)}
                 {notes && f.notes && <div className="contact-note">{f.notes}</div>}
               </figcaption>
             </figure>

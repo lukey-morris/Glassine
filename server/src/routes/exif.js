@@ -3,6 +3,7 @@ import { safeResolve, photosRoot } from '../paths.js';
 import { buildTags, ratingTags, ratingKey, writeArgs } from '../tags.js';
 import { notFound, badRequest } from '../util.js';
 import { cameraSegments, cameraIdFor } from '../cameras.js';
+import { attachExposures } from './frames.js';
 import { nowLocal } from '../film.js';
 
 function loadContext(db, rollId, scanIds) {
@@ -12,7 +13,7 @@ function loadContext(db, rollId, scanIds) {
   const cameraById = new Map(db.prepare('SELECT * FROM camera').all().map((c) => [c.id, c]));
   const segments = cameraSegments(db, roll.id);
   const lensById = new Map(db.prepare('SELECT * FROM lens').all().map((l) => [l.id, l]));
-  const frames = new Map(db.prepare('SELECT * FROM frame WHERE roll_id = ?').all(roll.id).map((f) => [f.id, f]));
+  const frames = new Map(attachExposures(db, roll.id, db.prepare('SELECT * FROM frame WHERE roll_id = ?').all(roll.id)).map((f) => [f.id, f]));
   let scans = db.prepare('SELECT * FROM scan_file WHERE roll_id = ? ORDER BY path').all(roll.id);
   if (Array.isArray(scanIds) && scanIds.length) {
     const want = new Set(scanIds.map(Number));
@@ -23,7 +24,7 @@ function loadContext(db, rollId, scanIds) {
     const camera = cameraById.get(cameraIdFor(roll, segments, frame?.number)) || null;
     // Lens precedence: the frame's own lens, then the roll's lens, then the camera's default.
     const lens = lensById.get(frame?.lens_id) || lensById.get(roll.lens_id) || lensById.get(camera?.default_lens_id) || null;
-    return { scan, tags: buildTags({ roll, stock, camera, frame, lens }), frame };
+    return { scan, tags: buildTags({ roll, stock, camera, frame, lens, lensById }), frame };
   });
 }
 

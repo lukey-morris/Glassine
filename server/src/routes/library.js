@@ -6,6 +6,7 @@ import path from 'node:path';
 import yauzl from 'yauzl';
 import { listImages } from './fs.js';
 import { buildMapping, saveMapping } from './scans.js';
+import { checkFormat } from './formats.js';
 import { getRoll, logEvent } from './rolls.js';
 import { safeResolve, toRelative, isImage, naturalCompare, photosRoot } from '../paths.js';
 import { notFound, badRequest, HttpError, updateRow } from '../util.js';
@@ -208,6 +209,7 @@ function createRoll(db, b) {
   const stock = db.prepare('SELECT * FROM film_stock WHERE id = ?').get(b.stock_id);
   if (!stock) throw badRequest('Choose the film stock');
   if (!b.format) throw badRequest('Choose the format');
+  checkFormat(db, b.format);
   if (b.camera_id && !db.prepare('SELECT 1 FROM camera WHERE id = ?').get(b.camera_id)) throw badRequest('unknown camera');
   const fields = {};
   for (const k of NEW_ROLL_FIELDS) if (b[k] !== undefined && b[k] !== '') fields[k] = b[k];

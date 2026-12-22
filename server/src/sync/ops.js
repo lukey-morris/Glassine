@@ -1,20 +1,26 @@
 import { pick } from '../util.js';
 import { STATUSES } from '../film.js';
 import { normaliseBarcode } from '../routes/barcodes.js';
+import { attachExposures } from '../routes/frames.js';
 import { reminders, statsByYear } from '../routes/insights.js';
 
-const FRAME = ['number', 'lens_id', 'aperture', 'shutter', 'exposure_comp', 'taken_at', 'lat', 'lng', 'filter', 'notes', 'assumed'];
+const FRAME = ['number', 'lens_id', 'aperture', 'shutter', 'exposure_comp', 'taken_at', 'lat', 'lng', 'filter', 'notes', 'assumed', 'focus', 'exposure_mode'];
+const EXPOSURE = ['number', 'lens_id', 'aperture', 'shutter', 'exposure_comp', 'focus', 'exposure_mode', 'filter', 'taken_at', 'lat', 'lng', 'notes'];
 const ROLL = `SELECT r.id, r.code, r.stock_id, r.format, r.exposures, r.status, r.camera_id, r.shot_iso, r.loaded_on, r.expires_on, r.log_mode,
   r.storage, r.lab, r.finished_on, r.sent_on, r.returned_on,
   s.manufacturer || ' ' || s.name AS film, s.box_iso FROM film_roll r JOIN film_stock s ON s.id = r.stock_id`;
 
 /** Everything the phone needs to work without a connection. */
 export function phoneState(db) {
-  const frames = db.prepare(`SELECT id, client_id, ${FRAME.join(', ')}, photo IS NOT NULL AS has_photo FROM frame WHERE roll_id = ? ORDER BY number`);
+  const at = Date.now(); // before reading, so a copy never claims to be newer than it is
+  const find = db.prepare(`SELECT id, client_id, ${FRAME.join(', ')}, photo IS NOT NULL AS has_photo FROM frame WHERE roll_id = ? ORDER BY number`);
+  const frames = { all: (id) => attachExposures(db, id, find.all(id)) };
   return {
+    at,
     cameras: db.prepare('SELECT id, name, format, default_lens_id, log_mode, serial, archived FROM camera ORDER BY name COLLATE NOCASE').all(),
-    lenses: db.prepare('SELECT id, name, max_aperture, serial, archived FROM lens ORDER BY name COLLATE NOCASE').all(),
+    lenses: db.prepare('SELECT id, name, max_aperture, apertures, serial, archived FROM lens ORDER BY name COLLATE NOCASE').all(),
     stocks: db.prepare(`SELECT id, manufacturer || ' ' || name AS name, box_iso FROM film_stock ORDER BY manufacturer COLLATE NOCASE, name COLLATE NOCASE`).all(),
+    formats: db.prepare('SELECT name, exposures FROM film_format ORDER BY name').all(),
     barcodes: db.prepare('SELECT code, stock_id, format, exposures, pack FROM film_barcode').all(),
     loaded: db.prepare(`${ROLL} WHERE r.status = 'loaded' AND r.camera_id IS NOT NULL ORDER BY r.loaded_on DESC`).all().map((r) => ({ ...r, frames: frames.all(r.id) })),
     // Part-shot rolls that were taken out to finish later.
@@ -33,15 +39,27 @@ const fail = (error) => ({ ok: false, error });
 /**
  * Apply one change from the phone. The phone repeats changes until it hears back, possibly several
  * at once, so what was done is remembered: loading a roll again after it was taken out would be
- * wrong, and a removed roll's id can belong to a newer one. Frames have their own id for this.
+ * wrong, a removed roll's id can belong to a newer one, and an old edit of a frame could undo a newer one.
  */
 export async function applyOp(app, db, op) {
-  if (['frame', 'delete_frame'].includes(op.type)) return apply(app, db, op);
   if (!op.id) return fail('Missing id');
-  if (db.prepare('SELECT 1 FROM sync_op WHERE id = ?').get(String(op.id))) return { ok: true };
+  const done = db.prepare('SELECT client_id FROM sync_op WHERE id = ?').get(String(op.id));
+  if (done) return { ok: true, ...(done.client_id && { client_id: done.client_id }) };
   const r = await apply(app, db, op);
-  if (r.ok) db.prepare('INSERT INTO sync_op (id) VALUES (?)').run(String(op.id));
+  if (r.ok) db.prepare('INSERT INTO sync_op (id, client_id) VALUES (?, ?)').run(String(op.id), r.client_id ?? null);
   return r;
+}
+
+let queue = Promise.resolve();
+/** Apply changes in order: loading a roll comes before its frames. One phone or route at a time, as the same change can arrive by Wi-Fi and by relay. */
+export function applyOps(app, db, ops) {
+  const run = queue.then(async () => {
+    const results = [];
+    for (const op of ops) results.push({ id: op?.id ?? null, ...await applyOp(app, db, op || {}), ...(op?.client_id && { sent_as: op.client_id }) });
+    return results;
+  });
+  queue = run.catch(() => {});
+  return run;
 }
 
 /** Goes through the normal API, so the same rules hold. */
@@ -63,7 +81,7 @@ async function apply(app, db, op) {
     return done(await call('PATCH', `/api/${op.kind}/${op.gear_id}`, pick(op, ['serial', 'archived'])));
   }
 
-  if (!['load', 'finish', 'unload', 'reload', 'frame', 'delete_frame', 'stock', 'remove', 'status'].includes(op.type)) return fail('Update Glassine on your computer to sync this');
+  if (!['load', 'finish', 'unload', 'reload', 'frame', 'delete_frame', 'exposure', 'delete_exposure', 'stock', 'remove', 'status'].includes(op.type)) return fail('Update Glassine on your computer to sync this');
 
   // Ids can be handed out again after restoring a backup, so check it's really the same roll.
   const roll = db.prepare('SELECT * FROM film_roll WHERE id = ?').get(op.roll_id);
@@ -110,6 +128,8 @@ async function apply(app, db, op) {
     db.prepare('DELETE FROM frame WHERE roll_id = ? AND (client_id = ? OR (client_id IS NULL AND id = ?))').run(roll.id, op.client_id, op.frame_id ?? null);
     return { ok: true };
   }
+  if (op.type === 'exposure') return done(await call('POST', `/api/rolls/${roll.id}/exposures`, { ...pick(op, EXPOSURE), client_id: op.client_id }));
+  if (op.type === 'delete_exposure') return done(await call('DELETE', `/api/exposures/${encodeURIComponent(op.client_id)}`));
   const fields = pick(op, FRAME);
   const mine = db.prepare('SELECT 1 FROM frame WHERE client_id = ?').get(op.client_id);
   const taken = !mine && db.prepare('SELECT client_id FROM frame WHERE roll_id = ? AND number = ?').get(roll.id, fields.number);

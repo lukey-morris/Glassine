@@ -507,3 +507,5 @@ html.paper, html.paper body { background: #fff; color: #000; color-scheme: light
 .check-this { color: var(--amber-ink); margin-top: 4px; }
 .bulk-list .bad, .bulk-list .linkish { margin-top: 4px; }
 .small.bad { color: var(--red); }
+
+.scan-setup { display: grid; gap: 8px; }

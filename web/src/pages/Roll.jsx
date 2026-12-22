@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { get, post, put, patch, del, enqueue, clientId } from '../api.js';
 import { useLoad, Loading, Skeleton, Modal, Fields, ErrorBox, ExpiryBadge, PageHead, Menu, Empty, clean } from '../ui.jsx';
-import { STATUSES, STATUS_LABEL, FORMATS, FORMAT_LABEL, TYPE_LABEL, stockName, isoLabel, money, toCents, fromCents, todayLocal, nowLocal, filedAt, isAssumed, day, when, plural } from '../format.js';
+import { STATUSES, STATUS_LABEL, formatLabel, TYPE_LABEL, stockName, isoLabel, money, toCents, fromCents, todayLocal, nowLocal, filedAt, isAssumed, day, when, plural, focusLabel, MODE_LABEL } from '../format.js';
 import { go } from '../router.js';
+import { useFormats } from '../formats.js';
+import ScanSetup from '../ScanSetup.jsx';
+import ExposureList, { FOCUS_FIELD, MODE_FIELD, focusText } from '../Exposures.jsx';
 import ReferencePhoto from '../ReferencePhoto.jsx';
 import ScanIngest from './ScanIngest.jsx';
 import ExifWrite from './ExifWrite.jsx';
@@ -71,7 +74,7 @@ function RollView({ roll, tab, reload }) {
   ].filter(([, v]) => v);
   return (
     <div className="page">
-      <PageHead title={stockName(roll)} sub={<><span className="mono">{roll.code || 'No code yet'}</span> · {FORMAT_LABEL[roll.format]}{roll.exposures ? ` · ${plural(roll.exposures, 'frame')}` : ''}{roll.cost_per_frame_cents != null ? ` · ${money(roll.cost_per_frame_cents)} a frame` : ''}</>}>
+      <PageHead title={stockName(roll)} sub={<><span className="mono">{roll.code || 'No code yet'}</span> · {formatLabel(roll.format)}{roll.exposures ? ` · ${plural(roll.exposures, 'frame')}` : ''}{roll.cost_per_frame_cents != null ? ` · ${money(roll.cost_per_frame_cents)} a frame` : ''}</>}>
         {['expired', 'expiring'].includes(roll.expiry_state) && <ExpiryBadge state={roll.expiry_state} date={roll.expires_on} />}
         {steps.slice(1).map(([l, act]) => <button key={l} onClick={act}>{l}</button>)}
         {steps[0] && <button className="primary" onClick={steps[0][1]}>{steps[0][0]}</button>}
@@ -119,13 +122,13 @@ export function StepDialog({ roll, to, onClose, onDone }) {
   const [v, setV] = useState({
     date: datetime ? nowLocal().slice(0, 16) : todayLocal(),
     lab: roll.lab || (to === 'developed' && roll.status === 'exposed' ? 'home' : ''),
-    dev_notes: roll.dev_notes || '', dev_cost: fromCents(roll.dev_cost_cents), scan_setup: roll.scan_setup || '', scanned_by: roll.scanned_by || '', binder: roll.binder || '', binder_page: roll.binder_page || '', note: '',
+    dev_notes: roll.dev_notes || '', dev_cost: fromCents(roll.dev_cost_cents), scan_setup: roll.scan_setup || '', scan_recipe_id: roll.scan_recipe_id, scanned_by: roll.scanned_by || '', binder: roll.binder || '', binder_page: roll.binder_page || '', note: '',
   });
   const [error, setError] = useState(null);
   const fields = [{ k: 'date', label: 'Date', type: datetime ? 'datetime-local' : 'date' }];
   if (to === 'at_lab' || to === 'developed') fields.push({ k: 'lab', label: "Developed by (lab, or 'home')" }, { k: 'dev_cost', label: 'Dev cost', type: 'number', step: '0.01' });
   if (to === 'developed') fields.push({ k: 'dev_notes', label: 'Dev notes (developer, dilution, time, temp)', type: 'textarea', wide: true });
-  if (to === 'scanned') fields.push({ k: 'scanned_by', label: 'Scanned by' }, { k: 'scan_setup', label: 'Scan setup' });
+  if (to === 'scanned') fields.push({ k: 'scanned_by', label: 'Scanned by' });
   const filing = to === 'developed' || to === 'scanned';
   if (filing) fields.push({ k: 'binder', label: 'Negatives: binder' }, { k: 'binder_page', label: 'Negatives: page' });
   fields.push({ k: 'note', label: 'Note for history', wide: true });
@@ -134,7 +137,7 @@ export function StepDialog({ roll, to, onClose, onDone }) {
     const body = { to, date: v.date || null, note: v.note || null };
     if (fields.find((f) => f.k === 'lab')) { body.lab = v.lab || null; body.dev_cost_cents = toCents(v.dev_cost); }
     if (to === 'developed') body.dev_notes = v.dev_notes || null;
-    if (to === 'scanned') { body.scan_setup = v.scan_setup || null; body.scanned_by = v.scanned_by || null; }
+    if (to === 'scanned') { Object.assign(body, v.scan_recipe_id ? { scan_recipe_id: v.scan_recipe_id } : { scan_setup: v.scan_setup || null }); body.scanned_by = v.scanned_by || null; }
     try { await enqueue('POST', `/api/rolls/${roll.id}/status`, body, { wait: true });
       if (filing && (v.binder !== (roll.binder || '') || v.binder_page !== (roll.binder_page || ''))) await patch(`/api/rolls/${roll.id}`, { binder: v.binder || null, binder_page: v.binder_page || null });
       onDone(); }
@@ -144,6 +147,7 @@ export function StepDialog({ roll, to, onClose, onDone }) {
     <Modal title={`${STATUS_LABEL[to]}: ${roll.code || stockName(roll)}`} onClose={onClose}>
       <form onSubmit={submit} className="stack">
         <Fields fields={fields} value={v} onChange={setV} />
+        {to === 'scanned' && <ScanSetup roll={roll} value={v} suggest={!roll.scanned_by} onChange={(o) => setV((x) => ({ ...x, ...o }))} />}
         <ErrorBox error={error} />
         <button className="primary big" type="submit">Mark {STATUS_LABEL[to].toLowerCase()}</button>
       </form>
@@ -170,7 +174,7 @@ export function LoadDialog({ roll, onClose, onDone }) {
           const fits = list.filter((c) => c.format === roll.format);
           return (
             <form className="stack" onSubmit={load}>
-              <GearPicker label={`Camera (${FORMAT_LABEL[roll.format]})`} kind="cameras" required list={fits} format={roll.format} fixedFormat
+              <GearPicker label={`Camera (${formatLabel(roll.format)})`} kind="cameras" required list={fits} format={roll.format} fixedFormat
                 disabled={(c) => c.roll && `has ${c.roll.code}`} value={cam} onChange={setCam} />
               {check.data?.expired && (
                 <div className="notice">
@@ -198,6 +202,7 @@ function Frames({ roll, reload }) {
   const [bulk, setBulk] = useState(false);
   const [range, setRange] = useState(null);
   const photos = roll.frames.some((f) => f.photo); // reference photos from the phone
+  const focus = roll.frames.some((f) => f.focus), modes = roll.frames.some((f) => f.exposure_mode);
   const guesses = roll.frames.filter((f) => f.assumed);
   const tick = (e, i) => {
     const id = roll.frames[i].id;
@@ -217,7 +222,7 @@ function Frames({ roll, reload }) {
     setError(null);
     const body = clean({
       number: edit.number, lens_id: edit.lens_id, aperture: edit.aperture, shutter: edit.shutter, exposure_comp: edit.exposure_comp,
-      taken_at: edit.taken_at, location: edit.location, filter: edit.filter, lat: edit.lat, lng: edit.lng, place_point: edit.place_point, notes: edit.notes,
+      taken_at: edit.taken_at, location: edit.location, filter: edit.filter, focus: edit.focus, exposure_mode: edit.exposure_mode, lat: edit.lat, lng: edit.lng, place_point: edit.place_point, notes: edit.notes,
     }, ['number', 'lens_id', 'aperture', 'exposure_comp', 'lat', 'lng']);
     try {
       if (edit.id) await patch(`/api/frames/${edit.id}`, body);
@@ -258,14 +263,14 @@ function Frames({ roll, reload }) {
       {roll.frames.length === 0 ? <div className="card"><Empty>{roll.log_mode === 'roll_only' ? 'This roll is set to whole roll only, so frames aren\'t expected.' : 'No frames logged, and that\'s fine.'} Scans can still be tagged with the roll's camera, film and place.</Empty></div> : (
         <div className="card table-wrap">
           <table>
-            <thead><tr><th style={{ width: 30 }}><input type="checkbox" className="tickbox" aria-label="Select all frames" checked={sel.length === roll.frames.length} onChange={(e) => setSel(e.target.checked ? roll.frames.map((f) => f.id) : [])} /></th><th>#</th><th>Lens</th><th>f/</th><th>Shutter</th><th>EV</th><th>Taken</th><th>GPS</th><th>Filter</th><th>Notes</th>{photos && <th>Reference</th>}</tr></thead>
+            <thead><tr><th style={{ width: 30 }}><input type="checkbox" className="tickbox" aria-label="Select all frames" checked={sel.length === roll.frames.length} onChange={(e) => setSel(e.target.checked ? roll.frames.map((f) => f.id) : [])} /></th><th>#</th><th>Lens</th><th>f/</th><th>Shutter</th><th>EV</th>{focus && <th>Focus</th>}{modes && <th>Mode</th>}<th>Taken</th><th>GPS</th><th>Filter</th><th>Notes</th>{photos && <th>Reference</th>}</tr></thead>
             <tbody>
               {roll.frames.map((f, i) => (
-                <tr key={f.id} className="click" onClick={() => { setError(null); setEdit({ ...f }); }}>
+                <tr key={f.id} className="click" onClick={() => { setError(null); setEdit({ ...f, focus: focusText(f.focus) }); }}>
                   <td onClick={(e) => e.stopPropagation()}><input type="checkbox" className="tickbox" aria-label={`Select frame ${f.number}`} checked={sel.includes(f.id)} onChange={(e) => tick(e, i)} /></td>
-                  <td><strong>{f.number}</strong></td>
+                  <td className="nowrap"><strong>{f.number}</strong>{f.exposures && <span className="badge" style={{ marginLeft: 6 }} title={`${f.exposures.length + 1} exposures on this frame`}>×{f.exposures.length + 1}</span>}</td>
                   {[['lens_id', f.lens_name], ['aperture', f.aperture], ['shutter', f.shutter]].map(([k, val]) => <td key={k}><span className={isAssumed(f, k) ? 'assumed' : ''} title={isAssumed(f, k) ? 'Assumed' : undefined}>{val}</span></td>)}
-                  <td>{f.exposure_comp || ''}</td><td className="small nowrap">{when(f.taken_at)}</td>
+                  <td>{f.exposure_comp || ''}</td>{focus && <td className="nowrap">{focusLabel(f.focus)}</td>}{modes && <td className="small">{MODE_LABEL[f.exposure_mode]}</td>}<td className="small nowrap">{when(f.taken_at)}</td>
                   <td className="small">{f.lat != null && <Icon name="pin" size={16} label="Has a location" />}</td><td className="small">{f.filter}</td><td className="small">{f.notes}</td>
                   {photos && <td><ReferencePhoto frame={f} onRemoved={reload} /></td>}
                 </tr>
@@ -285,11 +290,13 @@ function Frames({ roll, reload }) {
               { k: 'exposure_comp', label: 'Exposure comp (EV)', type: 'number', step: 'any' },
               { k: 'taken_at', label: 'Taken at', type: 'datetime-local' },
               { k: 'location', label: 'Location', place: framePoint },
+              FOCUS_FIELD, MODE_FIELD,
               { k: 'filter', label: 'Filters', placeholder: 'e.g. Yellow, ND8' },
               { k: 'lat', label: 'Latitude', type: 'number', step: 'any' },
               { k: 'lng', label: 'Longitude', type: 'number', step: 'any' },
               { k: 'notes', label: 'Notes', type: 'textarea', wide: true },
             ]} />
+            {edit.id && <ExposureList rollId={roll.id} frame={roll.frames.find((f) => f.id === edit.id) || edit} lenses={lenses.data || []} onChanged={reload} />}
             <ErrorBox error={error} />
             <div className="row">
               {edit.id && <button type="button" className="danger" onClick={remove}>Delete</button>}
@@ -308,11 +315,11 @@ const framePoint = (p, v) => {
   return own ? {} : { lat: p?.lat ?? null, lng: p?.lng ?? null, place_point: p ? 1 : null };
 };
 
-const DETAIL_FIELDS = (stocks, lenses) => [
+const DETAIL_FIELDS = (stocks, lenses, formats) => [
   { k: 'code', label: 'Roll code' },
   { k: 'status', label: 'Status', required: true, options: STATUSES.map((s) => [s, STATUS_LABEL[s]]) },
   { k: 'stock_id', label: 'Film stock', required: true, gear: { kind: 'stocks', list: stocks } },
-  { k: 'format', label: 'Format', required: true, options: FORMATS.map((f) => [f, FORMAT_LABEL[f]]) },
+  { k: 'format', label: 'Format', required: true, options: formats },
   { k: 'exposures', label: 'Exposures', type: 'number' },
   { k: 'purchased_on', label: 'Bought on', type: 'date' },
   { k: 'supplier', label: 'Supplier' },
@@ -331,7 +338,6 @@ const DETAIL_FIELDS = (stocks, lenses) => [
   { k: 'dev_cost', label: 'Dev cost', type: 'number', step: '0.01' },
   { k: 'scanned_on', label: 'Scanned', type: 'date' },
   { k: 'scanned_by', label: 'Scanned by' },
-  { k: 'scan_setup', label: 'Scan setup' },
   { k: 'binder', label: 'Negatives: binder' },
   { k: 'binder_page', label: 'Negatives: page' },
   { k: 'binder_note', label: 'Negatives: note' },
@@ -341,6 +347,7 @@ const DETAIL_FIELDS = (stocks, lenses) => [
 ];
 
 function Details({ roll, reload }) {
+  const formats = useFormats();
   const stocks = useLoad(() => get('/api/stocks'));
   const cameras = useLoad(() => get('/api/cameras'));
   const lenses = useLoad(() => get('/api/lenses'));
@@ -351,12 +358,13 @@ function Details({ roll, reload }) {
   const [cams, setCams] = useState(startCams);
   const [confirmDelete, setConfirmDelete] = useState(false);
   if (!stocks.data || !cameras.data || !lenses.data) return <Skeleton />;
-  const fields = DETAIL_FIELDS(stocks.data, lenses.data);
+  const fields = DETAIL_FIELDS(stocks.data, lenses.data, formats);
   const save = async (e) => {
     e.preventDefault();
     setError(null); setSaved(false);
     const keys = fields.map((f) => f.k).filter((k) => k !== 'price' && k !== 'dev_cost');
     const body = clean(Object.fromEntries(keys.map((k) => [k, v[k]])), ['stock_id', 'exposures', 'lens_id', 'shot_iso']);
+    Object.assign(body, v.scan_recipe_id ? { scan_recipe_id: v.scan_recipe_id } : { scan_recipe_id: null, scan_setup: v.scan_setup || null });
     body.lat = v.lat ?? null; body.lng = v.lng ?? null;
     body.price_cents = toCents(v.price);
     body.dev_cost_cents = toCents(v.dev_cost);
@@ -375,6 +383,7 @@ function Details({ roll, reload }) {
     <form onSubmit={save} className="stack card">
       <p className="muted small" style={{ margin: 0 }}>Correct any field here, including status. Status changes are recorded in the history.</p>
       <Fields fields={fields} value={v} onChange={setV} />
+      <ScanSetup roll={{ ...roll, stock_id: Number(v.stock_id) }} value={v} onChange={(o) => setV((x) => ({ ...x, ...o }))} />
       <div>
         <div className="section-label">Camera{cams.length > 1 ? 's' : ''}</div>
         {cams.map((c, i) => {

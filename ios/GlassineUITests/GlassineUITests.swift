@@ -64,6 +64,13 @@ final class GlassineUITests: XCTestCase {
         XCTAssertEqual(log.label, "Log shot 4")
         shot("4-roll")
 
+        // A double exposure: a second one on frame 3, not a fourth frame.
+        tap(app.buttons["Another exposure on frame 3"], toOpen: app.navigationBars.buttons["Add"], in: app)
+        shot("4-double")
+        app.navigationBars.buttons["Add"].tap()
+        XCTAssertTrue(labelled("2 exposures", in: app).waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(log.label, "Log shot 4")
+
         app.buttons["frame-3"].firstMatch.tap()
         let notes = app.descendants(matching: .any)["notes"].firstMatch
         XCTAssertTrue(notes.waitForExistence(timeout: 5))

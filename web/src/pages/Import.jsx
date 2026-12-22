@@ -3,7 +3,8 @@ import { get, post } from '../api.js';
 import { useLoad, Modal, ErrorBox } from '../ui.jsx';
 import PlaceInput from '../PlaceInput.jsx';
 import GearPicker from '../picker.jsx';
-import { FORMATS, FORMAT_LABEL, STATUS_LABEL, stockName, todayLocal } from '../format.js';
+import { useFormats } from '../formats.js';
+import { STATUS_LABEL, stockName, todayLocal } from '../format.js';
 
 const desktop = typeof window !== 'undefined' && !!window.glassine?.desktop;
 const mb = (b) => (b > 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`);
@@ -96,6 +97,7 @@ function RollChoice({ onSubmit, busy, step, preselect, name }) {
   ]));
   const [mode, setMode] = useState(null);
   const [rollId, setRollId] = useState('');
+  const formats = useFormats();
   const [n, setN] = useState({ stock_id: '', format: '35mm', camera_id: '', lens_id: '', loaded_on: '', exposures: '' });
   const [extra, setExtra] = useState({ lab: '', scanned_by: '', location: '' });
   useEffect(() => {
@@ -151,7 +153,7 @@ function RollChoice({ onSubmit, busy, step, preselect, name }) {
           </div>
           <label>Format
             <select value={n.format} onChange={(e) => setN({ ...n, format: e.target.value })}>
-              {FORMATS.map((f) => <option key={f} value={f}>{FORMAT_LABEL[f]}</option>)}
+              {formats.map(([f, l]) => <option key={f} value={f}>{l}</option>)}
             </select>
           </label>
           <GearPicker label="Camera" kind="cameras" list={cameras} format={n.format} value={n.camera_id} onChange={(v) => setN((x) => ({ ...x, camera_id: v }))} />
