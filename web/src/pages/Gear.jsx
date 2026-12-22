@@ -81,7 +81,7 @@ function Resource({ name, single, fields, columns, numeric, hint, onChange, tran
   const [deleting, setDeleting] = useState(null);
   const [error, setError] = useState(null);
   const [find, setFind] = useState('');
-  const [old, setOld] = useState(false); // showing what's archived
+  const [showOld, setOld] = useState(false);
   const open = (r) => { setError(null); setEditing(transform ? transform({ ...r, name: '' }, r) : r); };
   const setForm = (next) => setEditing((prev) => (transform ? transform(prev, next) : next));
   const save = async (e) => {
@@ -118,8 +118,9 @@ function Resource({ name, single, fields, columns, numeric, hint, onChange, tran
       </div>
       <Loading state={state}>
         {(all) => {
-          const rows = all.filter((r) => !!r.archived === old);
           const archived = all.filter((r) => r.archived).length;
+          const old = showOld && archived > 0; // bringing the last one back returns to the main list
+          const rows = all.filter((r) => !!r.archived === old);
           const shown = rows.filter((r) => matches(label(r), find));
           return (<>
             {archived > 0 && (
@@ -128,7 +129,7 @@ function Resource({ name, single, fields, columns, numeric, hint, onChange, tran
                 <button className={old ? 'on' : ''} aria-pressed={old} onClick={() => setOld(true)}>Archived ({archived})</button>
               </div>
             )}
-            {rows.length === 0 && archived > 0 ? <div className="card"><Empty icon={name === 'cameras' ? 'camera' : 'lens'}>{old ? 'Nothing archived.' : `Every ${single} is archived.`}</Empty></div> : rows.length === 0 ? <div className="card"><Empty icon={name === 'cameras' ? 'camera' : name === 'lenses' ? 'lens' : 'film'} action={<button onClick={() => open({})}>Add {single}</button>}>Nothing here yet.</Empty></div> : (
+            {rows.length === 0 && archived > 0 ? <div className="card"><Empty icon={name === 'cameras' ? 'camera' : 'lens'}>Every {single} is archived.</Empty></div> : rows.length === 0 ? <div className="card"><Empty icon={name === 'cameras' ? 'camera' : name === 'lenses' ? 'lens' : 'film'} action={<button onClick={() => open({})}>Add {single}</button>}>Nothing here yet.</Empty></div> : (
           <div className="card table-wrap">
             <table>
               <thead><tr>{columns.map(([k, l]) => <th key={k}>{l}</th>)}<th /></tr></thead>
