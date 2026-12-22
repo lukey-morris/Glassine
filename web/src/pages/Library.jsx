@@ -6,6 +6,7 @@ import { dateTime, filedAt, month, plural, when, STATUS_LABEL } from '../format.
 import Icon from '../icons.jsx';
 import ImportDialog from './Import.jsx';
 import BulkImport from './BulkImport.jsx';
+import FrameMap from '../FrameMap.jsx';
 import PlaceInput from '../PlaceInput.jsx';
 import GearPicker from '../picker.jsx';
 import BulkEdit from '../BulkEdit.jsx';
@@ -438,6 +439,7 @@ function Inspector({ selected, rolls, reload, onRate }) {
             {filedAt(roll) && <div>Negative: {filedAt(roll)}, frame {one.scan.frame_number}</div>}
             <div>{one.scan.exif_written_at ? `Metadata written ${when(one.scan.exif_written_at)}` : 'Metadata not written to the file yet'}</div>
           </div>
+          <FrameMap frame={{ ...one.scan, number: one.scan.frame_number }} />
         </>
       )}
       {one && window.glassine?.reveal && <button className="linkish small" onClick={async () => {

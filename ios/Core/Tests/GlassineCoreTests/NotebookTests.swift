@@ -7,7 +7,7 @@ final class NotebookTests: XCTestCase {
     {"cameras":[{"id":1,"name":"Leica M4","format":"35mm","default_lens_id":7,"log_mode":"frames"},{"id":2,"name":"XA","format":"35mm","default_lens_id":null,"log_mode":"frames"}],
      "lenses":[{"id":7,"name":"50mm f/2","max_aperture":2}],"stocks":[{"id":12,"name":"Ilford HP5 Plus","box_iso":400}],"barcodes":[],
      "loaded":[{"id":5,"code":"2026-005","stock_id":12,"format":"35mm","exposures":36,"status":"loaded","camera_id":1,"shot_iso":800,"loaded_on":"2026-12-20T09:00:00","expires_on":null,"log_mode":"frames","film":"Ilford HP5 Plus","box_iso":400,
-       "frames":[{"id":90,"client_id":null,"number":1,"lens_id":7,"aperture":5.6,"shutter":"1/60","exposure_comp":null,"taken_at":"2026-12-20T10:00:00","lat":null,"lng":null,"filter":null,"notes":null,"assumed":null,"has_photo":0}]}],
+       "frames":[{"id":90,"client_id":null,"number":1,"lens_id":7,"aperture":5.6,"shutter":"1/60","exposure_comp":null,"taken_at":"2026-12-20T10:00:00","lat":-37.8,"lng":144.96,"location":"Melbourne","place_point":1,"filter":null,"notes":null,"assumed":null,"has_photo":0}]}],
      "in_stock":[{"id":6,"code":null,"stock_id":12,"format":"35mm","exposures":36,"status":"in_stock","camera_id":null,"shot_iso":null,"loaded_on":null,"expires_on":"2027-02-01","log_mode":"frames","film":"Ilford HP5 Plus","box_iso":400}]}
     """#.utf8)
     let now = Date(timeIntervalSince1970: 1_797_000_000)
@@ -30,6 +30,15 @@ final class NotebookTests: XCTestCase {
         XCTAssertEqual(f.aperture, 2)
         XCTAssertEqual(f.assumed, "lens_id,shutter", "a value chosen for the shot isn't a guess")
         XCTAssertEqual(f.lat, -37.8)
+    }
+
+    func testAPlaceFromTheComputerIsKeptUntilThereIsAPoint() throws {
+        var n = try notebook()
+        let f = n.library.loaded[0].shots[0]
+        XCTAssertEqual([f.location, f.lat?.description, f.placePoint?.description], ["Melbourne", "-37.8", "1"])
+        XCTAssertEqual(try JSONDecoder().decode(Frame.self, from: JSONEncoder().encode(f)), f)
+        n.edit(f, in: n.library.loaded[0], ["lat": .double(1), "lng": .double(2)])
+        XCTAssertNil(n.library.loaded[0].shots[0].placePoint)
     }
 
     func testAWholeRollOffline() throws {

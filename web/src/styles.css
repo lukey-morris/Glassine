@@ -428,6 +428,8 @@ tr.sub > td { background: var(--panel2); }
 .map .map-canvas { position: absolute; inset: 0; background: var(--panel2); z-index: 0; }
 .map.placing .maplibregl-canvas-container { cursor: crosshair; }
 .map-note { position: absolute; top: 12px; left: 60px; right: 12px; z-index: 5; background: var(--panel); border-radius: var(--r-lg); padding: 8px 16px; width: fit-content; }
+.map.frame-map { height: 200px; border-radius: var(--r-lg); }
+.map.frame-map .pin { cursor: default; }
 .map-panel { overflow: auto; padding: 0 4px 24px; }
 .map-frame { flex-wrap: nowrap; text-decoration: none; }
 .map .pin { padding: 0; min-height: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 600; font-size: 13px; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.5); }

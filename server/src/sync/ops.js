@@ -13,7 +13,7 @@ const ROLL = `SELECT r.id, r.code, r.stock_id, r.format, r.exposures, r.status, 
 /** Everything the phone needs to work without a connection. */
 export function phoneState(db) {
   const at = Date.now(); // before reading, so a copy never claims to be newer than it is
-  const find = db.prepare(`SELECT id, client_id, ${FRAME.join(', ')}, photo IS NOT NULL AS has_photo FROM frame WHERE roll_id = ? ORDER BY number`);
+  const find = db.prepare(`SELECT id, client_id, ${FRAME.join(', ')}, location, place_point, photo IS NOT NULL AS has_photo FROM frame WHERE roll_id = ? ORDER BY number`);
   const frames = { all: (id) => attachExposures(db, id, find.all(id)) };
   return {
     at,

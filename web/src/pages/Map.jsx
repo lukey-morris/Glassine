@@ -1,16 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Map as MapGL, Marker, NavigationControl, AttributionControl, LngLatBounds, MercatorCoordinate, setWorkerUrl } from 'maplibre-gl';
-import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import 'maplibre-gl/dist/maplibre-gl.css';
-import { mapStyle } from '../mapstyle.js';
-import { resolvedTheme, onThemeChange } from '../theme.js';
+import { Marker, LngLatBounds, MercatorCoordinate } from 'maplibre-gl';
+import { makeMap } from '../basemap.js';
 import { get, post } from '../api.js';
 import { useLoad, Loading, ErrorBox, Empty } from '../ui.jsx';
 import { when, plural } from '../format.js';
 import { Stars } from '../rating.jsx';
 import PlaceInput from '../PlaceInput.jsx';
 
-setWorkerUrl(workerUrl); // served by Glassine itself
 const CELL = 46; // pixels: frames closer than this share a marker
 const boundsOf = (frames) => frames.reduce((b, f) => b.extend([f.lng, f.lat]), new LngLatBounds());
 
@@ -49,36 +45,16 @@ function MapView({ data, reload, found, onWrong }) {
   const frames = useMemo(() => data.frames, [data]);
 
   useEffect(() => {
-    let online = true, theme = resolvedTheme(), m;
-    try {
-      m = new MapGL({
-        container: el.current, style: mapStyle(theme, online), center: [0, 20], zoom: 1, minZoom: 1, maxZoom: 19,
-        dragRotate: false, pitchWithRotate: false, touchPitch: false, attributionControl: false,
-      });
-    } catch { setError(new Error("The map can't be drawn because this computer's graphics support is turned off.")); return undefined; }
-    m.touchZoomRotate.disableRotation();
-    m.keyboard.disableRotation();
-    m.addControl(new AttributionControl({ compact: false }));
-    m.addControl(new NavigationControl({ showCompass: false }), 'top-left');
+    let m, remove;
+    try { [m, remove] = makeMap(el.current, (ok) => setOffline(!ok), { center: [0, 20], zoom: 1 }); } catch { setError(new Error("The map can't be drawn because this computer's graphics support is turned off.")); return undefined; }
     map.current = m;
-    const reach = (ok) => {
-      if (online === ok) return;
-      online = ok;
-      setOffline(!ok);
-      if (m.isStyleLoaded()) paint(); else m.once('idle', paint);
-    };
-    // Coastlines come with the app, so the map still makes sense with no connection.
-    const paint = () => m.setStyle(mapStyle(theme, online), { diff: true });
-    m.on('error', (e) => { if (e.sourceId === 'map' || /openfreemap|fetch/i.test(e.error?.message + e.error?.url)) reach(false); });
-    m.on('data', (e) => { if (e.sourceId === 'map' && e.tile?.state === 'loaded') reach(true); });
-    const offTheme = onThemeChange(() => { theme = resolvedTheme(); paint(); });
     m.on('click', (e) => {
       if (!placingRef.current) { setOpen(null); return; }
       const at = e.lngLat.wrap();
       put(+at.lat.toFixed(6), +at.lng.toFixed(6));
     });
     setReady(true);
-    return () => { offTheme(); m.remove(); map.current = null; };
+    return () => { remove(); map.current = null; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const put = async (lat, lng) => {
