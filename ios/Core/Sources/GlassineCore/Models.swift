@@ -6,12 +6,18 @@ public struct Camera: Codable, Identifiable, Equatable, Sendable {
     public var format: String
     public var defaultLensId: Int?
     public var logMode: String
+    public var serial: String?
+    public var archived: Int?
+    public var isArchived: Bool { archived == 1 }
 }
 
 public struct Lens: Codable, Identifiable, Equatable, Sendable {
     public var id: Int
     public var name: String
     public var maxAperture: Double?
+    public var serial: String?
+    public var archived: Int?
+    public var isArchived: Bool { archived == 1 }
 }
 
 public struct Stock: Codable, Identifiable, Equatable, Sendable {
@@ -130,6 +136,8 @@ public struct Library: Codable, Equatable, Sendable {
     public var inStock: [Roll] = []
     // Missing from computers before 0.5.0 and from copies saved by earlier versions of this app, so
     // these have to stay optional: a copy that can't be read would lose unsent shots.
+    /// Part-shot rolls taken out to finish later.
+    public var parked: [Roll]?
     /// Finished, but not scanned yet.
     public var developing: [Roll]?
     public var labs: [String]?
@@ -144,6 +152,16 @@ public struct Library: Codable, Equatable, Sendable {
     public func camera(_ id: Int?) -> Camera? { cameras.first { $0.id == id } }
     public func lens(_ id: Int?) -> Lens? { lenses.first { $0.id == id } }
     public func roll(in camera: Camera) -> Roll? { loaded.first { $0.cameraId == camera.id } }
+
+    /// Gear to choose from: not archived, or already in use here.
+    public var camerasInUse: [Camera] { cameras.filter { !$0.isArchived || roll(in: $0) != nil } }
+    public func lensesInUse(including id: Int? = nil) -> [Lens] { lenses.filter { !$0.isArchived || $0.id == id } }
+    public func emptyCameras(for roll: Roll) -> [Camera] { cameras.filter { !$0.isArchived && $0.format == roll.format && self.roll(in: $0) == nil } }
+
+    /// The name, with the serial number when there are two of the same.
+    public func title(_ c: Camera) -> String { Self.title(c.name, c.serial, twins: cameras.filter { $0.name == c.name }.count) }
+    public func title(_ l: Lens) -> String { Self.title(l.name, l.serial, twins: lenses.filter { $0.name == l.name }.count) }
+    private static func title(_ name: String, _ serial: String?, twins: Int) -> String { twins > 1 && serial != nil ? "\(name) (\(serial!))" : name }
 }
 
 public enum LocalTime {

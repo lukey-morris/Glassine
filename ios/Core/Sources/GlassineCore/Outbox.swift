@@ -2,7 +2,7 @@ import Foundation
 
 /// One change made on the phone, kept until the computer confirms it. The computer accepts repeats safely.
 public struct Change: Codable, Identifiable, Equatable, Sendable {
-    public enum Kind: String, Codable, Sendable { case load, finish, frame, deleteFrame = "delete_frame", purchase, stock, remove, status }
+    public enum Kind: String, Codable, Sendable { case load, finish, frame, deleteFrame = "delete_frame", purchase, stock, remove, status, unload, reload, gear }
     public var id: String
     public var kind: Kind
     public var fields: [String: Value]
@@ -78,6 +78,28 @@ public struct Notebook: Codable, Equatable, Sendable {
             r.finishedOn = f["date"]?.string
             r.frames = nil
             lib.developing?.append(r)
+        case .unload:
+            guard let i = lib.loaded.firstIndex(where: { $0.id == f["roll_id"]?.int }) else { return }
+            var r = lib.loaded.remove(at: i)
+            r.cameraId = nil
+            r.storage = f["storage"]?.string
+            if f["to"]?.string == "in_stock" {
+                (r.status, r.loadedOn, r.shotIso, r.frames) = ("in_stock", nil, nil, nil)
+                lib.inStock.append(r)
+            } else { lib.parked?.insert(r, at: 0) }
+        case .reload:
+            guard let i = lib.parked?.firstIndex(where: { $0.id == f["roll_id"]?.int }), var r = lib.parked?.remove(at: i) else { return }
+            r.cameraId = f["camera_id"]?.int
+            lib.loaded.insert(r, at: 0)
+        case .gear:
+            let id = f["gear_id"]?.int
+            if f["kind"]?.string == "cameras", let i = lib.cameras.firstIndex(where: { $0.id == id }) {
+                if let v = f["archived"] { lib.cameras[i].archived = v.int }
+                if let v = f["serial"] { lib.cameras[i].serial = v.string }
+            } else if f["kind"]?.string == "lenses", let i = lib.lenses.firstIndex(where: { $0.id == id }) {
+                if let v = f["archived"] { lib.lenses[i].archived = v.int }
+                if let v = f["serial"] { lib.lenses[i].serial = v.string }
+            }
         case .stock:
             guard let i = lib.inStock.firstIndex(where: { $0.id == f["roll_id"]?.int }) else { return }
             if let v = f["storage"] { lib.inStock[i].storage = v.string }
@@ -131,6 +153,19 @@ public struct Notebook: Codable, Equatable, Sendable {
             if !f.isEmpty { add(.stock, ref(r).merging(f) { $1 }) }
         }
     }
+
+    /// Out of the camera. Unused film goes back into stock; a part-shot roll keeps its frames and waits to be loaded again.
+    public mutating func unload(_ roll: Roll, unused: Bool, storage: String?) {
+        add(.unload, ref(roll).merging(["to": .string(unused && roll.shots.isEmpty ? "in_stock" : "parked"), "storage": Value(storage)]) { $1 })
+    }
+    public mutating func reload(_ roll: Roll, into camera: Camera, at date: Date) {
+        add(.reload, ref(roll).merging(["camera_id": .int(camera.id), "date": .string(LocalTime.string(date))]) { $1 })
+    }
+
+    public enum Gear: String, Sendable { case cameras, lenses }
+    public mutating func setSerial(_ serial: String, _ kind: Gear, _ id: Int) { add(.gear, ["kind": .string(kind.rawValue), "gear_id": .int(id), "serial": Value(serial)]) }
+    public mutating func setArchived(_ on: Bool, _ kind: Gear, _ id: Int) { add(.gear, ["kind": .string(kind.rawValue), "gear_id": .int(id), "archived": .int(on ? 1 : 0)]) }
+
     public mutating func remove(_ rolls: [Roll]) { for r in rolls { add(.remove, ref(r)) } }
 
     /// `day` is yyyy-MM-dd. A lab of "home" means developed at home.
@@ -146,7 +181,8 @@ public struct Notebook: Codable, Equatable, Sendable {
     /// What the next frame starts from: the frame before it, or the camera's usual lens.
     public static func carried(_ roll: Roll, in lib: Library) -> Exposure {
         if let last = roll.shots.last { return Exposure(lensId: last.lensId, aperture: last.aperture, shutter: last.shutter) }
-        return Exposure(lensId: lib.camera(roll.cameraId)?.defaultLensId)
+        let usual = lib.lens(lib.camera(roll.cameraId)?.defaultLensId)
+        return Exposure(lensId: usual?.isArchived == true ? nil : usual?.id)
     }
 
     /// One tap, one frame. `set` holds what the user chose for this shot; the rest is carried over and marked as assumed.
@@ -234,7 +270,7 @@ public struct Notebook: Codable, Equatable, Sendable {
     public mutating func refresh(_ lib: Library, at date: Date) -> [String] {
         synced = lib
         syncedAt = date
-        let shown = Set(library.loaded.flatMap { $0.shots.map(\.clientId) })
+        let shown = Set((library.loaded + (library.parked ?? [])).flatMap { $0.shots.map(\.clientId) })
         let old = photos.filter { $0.value.uploaded && !shown.contains($0.key) }
         for k in old.keys { photos[k] = nil }
         return old.values.map(\.file).sorted()

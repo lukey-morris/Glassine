@@ -186,6 +186,61 @@ test('a finished roll is followed to the lab and back, never backwards', async (
   assert.equal((await push({ id: 'l3', type: 'status', roll_id: loaded.id, stock_id: loaded.stock_id, to: 'at_lab' }))[0].ok, false);
 });
 
+test('a roll goes from storage to a camera and back, even when everything is sent twice', async () => {
+  const xa = (await ctx.call('POST', '/api/cameras', { name: 'XA', format: '35mm' })).body;
+  const other = (await ctx.call('POST', '/api/cameras', { name: 'XA', format: '35mm', serial: 'B2' })).body;
+  const roll = (await state()).in_stock.find((r) => r.format === '35mm');
+  const ref = { roll_id: roll.id, stock_id: roll.stock_id };
+  const unused = [
+    { id: 'm1', type: 'load', ...ref, camera_id: xa.id, shot_iso: 400, date: '2026-12-22T09:00:00' },
+    { id: 'm2', type: 'unload', ...ref, to: 'in_stock', storage: 'freezer' },
+  ];
+  assert.ok((await push(...unused)).every((r) => r.ok));
+  assert.ok((await push(...unused)).every((r) => r.ok));
+  let back = (await state()).in_stock.find((r) => r.id === roll.id);
+  assert.deepEqual([back.storage, back.camera_id, back.shot_iso, back.loaded_on], ['freezer', null, null, null], 'a repeat does not load it again');
+
+  const partShot = [
+    { id: 'm3', type: 'load', ...ref, camera_id: xa.id, shot_iso: 800, date: '2026-12-22T10:00:00' },
+    { id: 'm4', type: 'frame', ...ref, client_id: 'p1', number: 1, aperture: 8 },
+    { id: 'm5', type: 'unload', ...ref, to: 'parked', storage: 'fridge' },
+  ];
+  assert.ok((await push(...partShot, ...partShot)).every((r) => r.ok));
+  let s = await state();
+  assert.equal(s.loaded.some((r) => r.id === roll.id), false);
+  const parked = s.parked.find((r) => r.id === roll.id);
+  assert.deepEqual([parked.storage, parked.frames.length, parked.shot_iso], ['fridge', 1, 800]);
+  assert.equal((await push({ id: 'm6', type: 'unload', ...ref, to: 'in_stock' }))[0].ok, false, 'frames are never thrown away');
+
+  const again = { id: 'm7', type: 'reload', ...ref, camera_id: other.id, date: '2026-12-23T10:00:00' };
+  assert.ok((await push(again, again)).every((r) => r.ok));
+  const { body: full } = await ctx.call('GET', `/api/rolls/${roll.id}`);
+  assert.deepEqual(full.cameras.map((c) => [c.camera_id, c.start_frame]), [[xa.id, 1], [other.id, 2]]);
+  assert.equal(full.frames.length, 1);
+});
+
+test('gear is archived, numbered and brought back, from either side', async () => {
+  const s = await state();
+  const [a, b] = s.cameras.filter((c) => c.name === 'XA').sort((x, y) => x.id - y.id);
+  assert.deepEqual([a.serial, a.archived, b.serial], [null, 0, 'B2']);
+  assert.equal((await push({ id: 'g1', type: 'gear', kind: 'cameras', gear_id: b.id, archived: 1 }))[0].ok, false, 'it has film in it');
+  assert.ok((await push({ id: 'g2', type: 'gear', kind: 'cameras', gear_id: a.id, archived: 1, serial: 'A1' }))[0].ok);
+  assert.equal((await push({ id: 'g3', type: 'gear', kind: 'settings', gear_id: 1 }))[0].ok, false);
+  assert.deepEqual((await ctx.call('GET', '/api/cameras/loaded')).body.filter((c) => c.name === 'XA').map((c) => c.id), [b.id]);
+  const film = (await state()).in_stock.find((r) => r.format === '35mm');
+  assert.equal((await ctx.call('POST', `/api/rolls/${film.id}/load`, { camera_id: a.id })).status, 409);
+  await ctx.call('PATCH', `/api/cameras/${a.id}`, { archived: false });
+  const now = (await state()).cameras.find((c) => c.id === a.id);
+  assert.deepEqual([now.archived, now.serial], [0, 'A1']);
+
+  // An archived lens stays on its frames, but new rolls don't start with it.
+  await ctx.call('PATCH', `/api/lenses/${lens.id}`, { archived: 1 });
+  const inLeica = (await state()).loaded.find((r) => r.camera_id === cam.id);
+  assert.equal((await ctx.call('GET', `/api/rolls/${inLeica.id}`)).body.camera.default_lens_id, null);
+  assert.equal((await ctx.call('GET', `/api/cameras/${cam.id}`)).body.default_lens_id, lens.id, 'kept for when it is unarchived');
+  await ctx.call('PATCH', `/api/lenses/${lens.id}`, { archived: 0 });
+});
+
 test('the phone gets the same stats as the desktop', async () => {
   const { stats } = await state();
   const { body: desk } = await ctx.call('GET', '/api/stats?year=latest');

@@ -20,6 +20,7 @@ if (mode === 'serve') {
   };
   const lens = await call('POST', '/api/lenses', { name: 'Summicron 50mm f/2', focal_mm: 50, max_aperture: 2 });
   await call('POST', '/api/cameras', { name: 'Leica M4', format: '35mm', default_lens_id: lens.id });
+  await call('POST', '/api/cameras', { name: 'Olympus XA', format: '35mm' });
   const hp5 = (await call('GET', '/api/stocks')).find((s) => s.name === 'HP5 Plus');
   await call('POST', '/api/rolls/purchase', { stock_id: hp5.id, format: '35mm', exposures: 36, qty: 3, expires_on: '2028-06-30', storage: 'fridge' });
   // Rolls from earlier, for the stats, a lab name and a film that's running low.
@@ -46,5 +47,8 @@ if (mode === 'serve') {
   assert.equal(roll.lab, 'Hillvale');
   const stock = (await get('/api/rolls?status=in_stock')).filter((r) => r.stock_id === roll.stock_id);
   assert.deepEqual(stock.map((r) => r.storage).sort(), ['freezer', 'fridge', 'fridge'], 'one roll moved and one bought');
+  const xa = (await get('/api/cameras')).find((c) => c.name === 'Olympus XA');
+  assert.deepEqual([xa.archived, xa.serial], [1, 'A123']);
+  assert.equal((await get('/api/rolls?status=loaded')).length, 0, 'the roll taken out of it is back in stock');
   console.log('Shots arrived:', roll.frames.map((f) => [f.number, f.taken_at, f.lat, f.lng]));
 }

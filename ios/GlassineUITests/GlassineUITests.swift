@@ -73,7 +73,7 @@ final class GlassineUITests: XCTestCase {
         XCTAssertTrue(hp5.waitForExistence(timeout: 5), app.debugDescription)
         shot("7-stock")
         hp5.tap()
-        let lot = app.buttons["lot"].firstMatch
+        let lot = app.buttons["Move or edit"].firstMatch
         XCTAssertTrue(lot.waitForExistence(timeout: 5), app.debugDescription)
         lot.tap()
         XCTAssertTrue(app.steppers.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
@@ -88,6 +88,38 @@ final class GlassineUITests: XCTestCase {
         shot("9-add-film")
         app.buttons["Add 1 roll"].tap()
 
+        // Load a roll from stock into the other camera, take it out again unused, then archive that camera.
+        app.buttons["Load in camera"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars.buttons["Load"].waitForExistence(timeout: 5), app.debugDescription)
+        shot("10-load-from-stock")
+        app.navigationBars.buttons["Load"].tap()
+        app.tabBars.buttons["Cameras"].tap()
+        let xa = labelled("Olympus XA", in: app)
+        XCTAssertTrue(xa.waitForExistence(timeout: 5), app.debugDescription)
+        xa.tap()
+        XCTAssertTrue(app.buttons["More"].waitForExistence(timeout: 5), app.debugDescription)
+        app.buttons["More"].tap()
+        app.buttons["Take out of the camera"].tap()
+        XCTAssertTrue(app.navigationBars.buttons["Take out"].waitForExistence(timeout: 5), app.debugDescription)
+        shot("11-take-out")
+        app.navigationBars.buttons["Take out"].tap()
+        XCTAssertTrue(app.buttons["Gear"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Gear"].tap()
+        XCTAssertTrue(app.navigationBars["Gear"].waitForExistence(timeout: 5), app.debugDescription)
+        shot("12-gear")
+        app.buttons["gear-Olympus XA"].firstMatch.tap()
+        let serial = app.textFields["serial"]
+        XCTAssertTrue(serial.waitForExistence(timeout: 5), app.debugDescription)
+        serial.tap()
+        serial.typeText("A123")
+        app.navigationBars.buttons["Save"].tap()
+        XCTAssertTrue(labelled("A123", in: app).waitForExistence(timeout: 5), app.debugDescription)
+        labelled("A123", in: app).tap()
+        XCTAssertTrue(app.buttons["Archive"].waitForExistence(timeout: 5), app.debugDescription)
+        app.buttons["Archive"].tap()
+        XCTAssertTrue(app.staticTexts["Archived"].waitForExistence(timeout: 5) || app.staticTexts["ARCHIVED"].exists, app.debugDescription)
+        app.navigationBars.buttons["Done"].tap()
+
         // Finish the roll and send it to the lab.
         app.tabBars.buttons["Cameras"].tap()
         labelled("Leica M4", in: app).tap()
@@ -96,7 +128,7 @@ final class GlassineUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Lab"].waitForExistence(timeout: 5), app.debugDescription)
         app.tabBars.buttons["Lab"].tap()
         XCTAssertTrue(app.buttons["Send to lab"].waitForExistence(timeout: 5), app.debugDescription)
-        shot("10-lab")
+        shot("13-lab")
         app.buttons["Send to lab"].tap()
         let lab = app.textFields["lab"]
         XCTAssertTrue(lab.waitForExistence(timeout: 5), app.debugDescription)
@@ -107,6 +139,6 @@ final class GlassineUITests: XCTestCase {
         XCTAssertTrue(labelled("Cost per frame", in: app).waitForExistence(timeout: 10), app.debugDescription)
         expectation(for: NSPredicate(format: "label == 'Synced'"), evaluatedWith: app.buttons["sync"].firstMatch)
         waitForExpectations(timeout: 40)
-        shot("11-stats")
+        shot("14-stats")
     }
 }

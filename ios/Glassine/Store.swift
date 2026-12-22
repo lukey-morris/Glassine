@@ -176,6 +176,10 @@ final class Store {
     }
     func restock(_ rolls: [Roll], storage: String?, expires: String?) { notebook.restock(rolls, storage: storage, expires: expires); syncSoon() }
     func remove(_ rolls: [Roll]) { notebook.remove(rolls); syncSoon() }
+    func unload(_ roll: Roll, unused: Bool, storage: String?) { notebook.unload(roll, unused: unused, storage: storage); syncSoon() }
+    func reload(_ roll: Roll, into camera: Camera) { notebook.reload(roll, into: camera, at: .now); syncSoon() }
+    func setSerial(_ serial: String, _ kind: Notebook.Gear, _ id: Int) { notebook.setSerial(serial, kind, id); syncSoon() }
+    func setArchived(_ on: Bool, _ kind: Notebook.Gear, _ id: Int) { notebook.setArchived(on, kind, id); syncSoon() }
     func sendToLab(_ roll: Roll, lab: String, on day: Date) { notebook.sendToLab(roll, lab: lab, day: dayString(day)); syncSoon() }
     func developed(_ roll: Roll, lab: String, cents: Int?, on day: Date) { notebook.developed(roll, lab: lab, cents: cents, day: dayString(day)); syncSoon() }
 

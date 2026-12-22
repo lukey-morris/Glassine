@@ -125,6 +125,8 @@ export default async function rollRoutes(app, { db }) {
       FROM scan_file WHERE roll_id = ? ORDER BY path`).all(roll.id);
     const events = db.prepare('SELECT * FROM roll_event WHERE roll_id = ? ORDER BY at, id').all(roll.id);
     const camera = roll.camera_id ? db.prepare('SELECT * FROM camera WHERE id = ?').get(roll.camera_id) : null;
+    // New frames start from the usual lens, unless it's archived.
+    if (camera?.default_lens_id && db.prepare('SELECT archived FROM lens WHERE id = ?').pluck().get(camera.default_lens_id)) camera.default_lens_id = null;
     return { ...roll, camera, cameras: cameraSegments(db, roll.id), frames, scans, events };
   });
 
@@ -179,6 +181,7 @@ export default async function rollRoutes(app, { db }) {
     if (roll.status !== 'in_stock') throw new HttpError(409, `Roll is ${roll.status}, not in stock`);
     const camera = db.prepare('SELECT * FROM camera WHERE id = ?').get(b.camera_id);
     if (!camera) throw badRequest('unknown camera');
+    if (camera.archived) throw new HttpError(409, `${camera.name} is archived`);
     const busy = db.prepare("SELECT code FROM film_roll WHERE camera_id = ? AND status = 'loaded'").get(camera.id);
     if (busy && !b.force) throw new HttpError(409, `${camera.name} already has roll ${busy.code} loaded`);
     const loadedOn = b.date || nowLocal();
@@ -214,6 +217,7 @@ export default async function rollRoutes(app, { db }) {
     const camera = db.prepare('SELECT * FROM camera WHERE id = ?').get(b.camera_id);
     if (!camera) throw badRequest('unknown camera');
     if (camera.id === roll.camera_id) throw badRequest(`The roll is already in ${camera.name}`);
+    if (camera.archived) throw new HttpError(409, `${camera.name} is archived`);
     if (camera.format !== roll.format) throw badRequest(`${camera.name} doesn't take this format`);
     const busy = db.prepare("SELECT code FROM film_roll WHERE camera_id = ? AND status = 'loaded'").get(camera.id);
     if (busy) throw new HttpError(409, `${camera.name} already has roll ${busy.code} loaded`);
@@ -228,6 +232,20 @@ export default async function rollRoutes(app, { db }) {
       if (prev?.camera_id !== camera.id && (prev || start > 1)) ins.run(roll.id, camera.id, start, b.date || nowLocal());
       db.prepare('UPDATE film_roll SET camera_id = ? WHERE id = ?').run(camera.id, roll.id);
       logEvent(db, roll.id, 'loaded', 'loaded', `moved to ${camera.name} from frame ${start}`);
+    })();
+    return getRoll(db, roll.id);
+  });
+
+  /** Put a roll that was loaded but never shot back into stock. It keeps its code for the next time. */
+  app.post('/api/rolls/:id/unload', async (req) => {
+    const roll = db.prepare('SELECT * FROM film_roll WHERE id = ?').get(req.params.id);
+    if (!roll) throw notFound('Roll not found');
+    if (roll.status !== 'loaded') throw new HttpError(409, `Roll is ${roll.status.replace('_', ' ')}, not loaded`);
+    if (db.prepare('SELECT 1 FROM frame WHERE roll_id = ?').get(roll.id)) throw new HttpError(409, 'This roll has frames logged, so it can\'t go back to stock. Take it out as part-shot instead.');
+    db.transaction(() => {
+      db.prepare('DELETE FROM roll_camera WHERE roll_id = ?').run(roll.id);
+      updateRow(db, 'film_roll', roll.id, { status: 'in_stock', camera_id: null, loaded_on: null, shot_iso: null, ...pick(req.body, ['storage']) });
+      logEvent(db, roll.id, 'loaded', 'in_stock', 'taken out unused');
     })();
     return getRoll(db, roll.id);
   });
@@ -275,7 +293,8 @@ export default async function rollRoutes(app, { db }) {
 
   app.get('/api/cameras/loaded', async () => {
     const cams = db.prepare(`SELECT c.*, l.name AS default_lens_name FROM camera c
-      LEFT JOIN lens l ON l.id = c.default_lens_id ORDER BY c.name COLLATE NOCASE`).all();
+      LEFT JOIN lens l ON l.id = c.default_lens_id
+      WHERE c.archived = 0 OR EXISTS (SELECT 1 FROM film_roll r WHERE r.camera_id = c.id AND r.status = 'loaded') ORDER BY c.name COLLATE NOCASE`).all();
     const loaded = db.prepare(`${ROLL_SELECT} WHERE r.status = 'loaded' AND r.camera_id = ?`);
     const available = db.prepare(`SELECT COUNT(*) FROM film_roll WHERE status = 'in_stock' AND format = ?`).pluck();
     return cams.map((c) => {

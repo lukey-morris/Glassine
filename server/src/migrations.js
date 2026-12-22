@@ -190,4 +190,14 @@ CREATE TABLE sync_op (id TEXT PRIMARY KEY, at DATETIME NOT NULL DEFAULT CURRENT_
 ALTER TABLE frame ADD COLUMN photo TEXT; -- file name in the app's reference-photos folder
 `,
   },
+  {
+    // Gear you've sold or put away stays on its rolls but leaves the lists. A serial number tells two of the same apart.
+    version: 8,
+    sql: `
+ALTER TABLE camera ADD COLUMN serial TEXT;
+ALTER TABLE camera ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE lens ADD COLUMN serial TEXT;
+ALTER TABLE lens ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
+`,
+  },
 ];

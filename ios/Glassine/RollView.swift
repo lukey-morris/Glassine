@@ -11,6 +11,7 @@ struct RollView: View {
     @State private var editing: Frame?
     @State private var photoFor: Frame?
     @State private var finishing = false
+    @State private var takingOut = false
     @State private var taps = 0
 
     var body: some View {
@@ -40,7 +41,13 @@ struct RollView: View {
         .safeAreaInset(edge: .bottom) { controls(roll) }
         .navigationTitle(store.library.camera(roll.cameraId)?.name ?? "Roll").navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar) // room for the big button
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Finish roll") { finishing = true } } }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { Button("Finish roll") { finishing = true } }
+            if store.library.canManageStock {
+                ToolbarItem(placement: .topBarTrailing) { Menu("More", systemImage: "ellipsis.circle") { Button("Take out of the camera", systemImage: "eject") { takingOut = true } } }
+            }
+        }
+        .sheet(isPresented: $takingOut) { TakeOutView(roll: roll) { dismiss() } }
         .confirmationDialog("Finish this roll?", isPresented: $finishing, titleVisibility: .visible) {
             Button("Finish roll") { store.finish(roll); dismiss() }
         } message: { Text("\(counted(roll.shots.count, "frame")) logged. The roll moves to the Lab tab, ready to develop.") }
@@ -60,7 +67,7 @@ struct RollView: View {
         return VStack(spacing: 12) {
             HStack(spacing: 8) {
                 Chip(title: lens?.name ?? "Lens", chosen: next["lens_id"] != nil) {
-                    ForEach(lib.lenses) { l in Button(l.name) { next["lens_id"] = .int(l.id) } }
+                    ForEach(lib.lensesInUse()) { l in Button(lib.title(l)) { next["lens_id"] = .int(l.id) } }
                 }
                 Chip(title: apertureText(aperture) ?? "Aperture", chosen: next["aperture"] != nil) {
                     ForEach(Scales.apertures(widest: lens?.maxAperture, including: aperture), id: \.self) { a in Button(apertureText(a)!) { next["aperture"] = .double(a) } }
@@ -90,6 +97,42 @@ struct RollView: View {
             .frame(minHeight: 44)
         }
         .padding(.horizontal, 16).padding(.top, 12).background(.bar)
+    }
+}
+
+/// Back into storage: unused film returns to stock, a part-shot roll waits with its frames.
+private struct TakeOutView: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let roll: Roll
+    let done: () -> Void
+    @State private var unused: Bool
+    @State private var place: String?
+
+    init(roll: Roll, done: @escaping () -> Void) {
+        self.roll = roll
+        self.done = done
+        _unused = State(initialValue: roll.shots.isEmpty)
+        _place = State(initialValue: roll.storage)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    if roll.shots.isEmpty { Picker("This roll is", selection: $unused) { Text("Unused").tag(true); Text("Part-shot").tag(false) } }
+                    PlacePicker(place: $place)
+                } footer: {
+                    Text(unused ? "It goes back into stock." : "It keeps its \(counted(roll.shots.count, "frame")) and waits on the Stock tab until you load it again.")
+                }
+            }
+            .navigationTitle("Take out \(roll.film)").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Take out") { dismiss(); store.unload(roll, unused: unused, storage: place); done() } }
+            }
+        }
+        .presentationDetents([.medium])
     }
 }
 

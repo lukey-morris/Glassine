@@ -124,6 +124,7 @@ final class NotebookTests: XCTestCase {
         var eight = six; eight["id"] = 8; eight["expires_on"] = "2026-03-01"
         json["in_stock"] = [six, seven, eight]
         json["developing"] = [[String: Any]]()
+        json["parked"] = [[String: Any]]()
         json["labs"] = ["Hillvale"]
         json["low"] = [["stock_id": 12, "stock": "Ilford HP5 Plus", "format": "120", "left": 1]]
         json["stats"] = [["year": "2026", "months": [["month": 1, "rolls": 2, "frames": 72]], "totals": ["rolls": 2, "frames": 72, "cost_cents": 5000, "cost_per_frame_cents": 69],
@@ -139,7 +140,7 @@ final class NotebookTests: XCTestCase {
         old.quickShot(rollId: 5, at: now)
         XCTAssertFalse(old.library.canManageStock)
         let saved = try XCTUnwrap(String(data: JSONEncoder().encode(old), encoding: .utf8))
-        for key in ["developing", "stats", "labs", "low", "storage", "sentOn"] { XCTAssertFalse(saved.contains("\"\(key)\""), key) }
+        for key in ["developing", "parked", "stats", "labs", "low", "storage", "sentOn", "serial", "archived"] { XCTAssertFalse(saved.contains("\"\(key)\""), key) }
         XCTAssertEqual(try JSONDecoder().decode(Notebook.self, from: Data(saved.utf8)).unsent, 1)
         old.finish(old.library.loaded[0], at: now)
         XCTAssertNil(old.library.developing)
@@ -162,6 +163,52 @@ final class NotebookTests: XCTestCase {
         XCTAssertEqual(g.lots.map(\.rolls.count), [2])
         XCTAssertEqual(n.library.stats?.first?.totals.costPerFrameCents, 69)
         XCTAssertEqual(try JSONDecoder().decode(Notebook.self, from: JSONEncoder().encode(n)), n)
+    }
+
+    func testARollMovesBetweenStorageAndACamera() throws {
+        var n = try newer()
+        let xa = n.library.cameras[1]
+        XCTAssertEqual(n.library.emptyCameras(for: n.library.inStock[0]).map(\.id), [2], "the Leica has film in it")
+        n.load(n.library.inStock[0], into: xa, iso: 400, at: now)
+        n.unload(try XCTUnwrap(n.library.roll(in: xa)), unused: true, storage: "shelf")
+        XCTAssertEqual(n.library.inStock.last?.storage, "shelf")
+        XCTAssertNil(n.library.inStock.last?.cameraId)
+        XCTAssertNil(n.library.roll(in: xa))
+
+        let shot = n.library.loaded[0]
+        _ = n.setPhoto("a.jpg", for: shot.shots[0].clientId)
+        n.unload(shot, unused: true, storage: "fridge")
+        XCTAssertEqual(n.changes.last?.fields["to"], .string("parked"), "a roll with frames never goes back to stock")
+        let parked = try XCTUnwrap(n.library.parked?.first)
+        XCTAssertEqual(parked.shots.count, 1)
+        n.reload(parked, into: xa, at: now)
+        XCTAssertEqual(n.library.roll(in: xa)?.id, shot.id)
+        XCTAssertEqual(n.library.parked, [])
+        n.quickShot(rollId: shot.id, at: now)
+        XCTAssertEqual(n.library.roll(in: xa)?.shots.map(\.number), [1, 2], "logging carries on")
+    }
+
+    func testArchivedGearLeavesTheListsButKeepsItsName() throws {
+        var n = try newer()
+        n.setArchived(true, .lenses, 7)
+        n.setSerial("X9", .lenses, 7)
+        n.setArchived(true, .cameras, 2)
+        let lib = n.library
+        XCTAssertEqual(lib.lensesInUse().count, 0)
+        XCTAssertEqual(lib.lensesInUse(including: 7).map(\.serial), ["X9"])
+        XCTAssertEqual(lib.lens(7)?.name, "50mm f/2")
+        XCTAssertEqual(lib.camerasInUse.map(\.id), [1])
+        n.finish(lib.loaded[0], at: now)
+        n.load(n.library.inStock[0], into: n.library.cameras[0], iso: 400, at: now)
+        XCTAssertNil(Notebook.carried(n.library.loaded[0], in: n.library).lensId, "a new roll doesn't start with an archived lens")
+        n.setArchived(false, .cameras, 2)
+        XCTAssertEqual(n.library.camerasInUse.count, 2)
+    }
+
+    func testTwoOfTheSameAreToldApart() {
+        var lib = Library()
+        lib.cameras = [Camera(id: 1, name: "XA", format: "35mm", logMode: "frames", serial: "A1"), Camera(id: 2, name: "XA", format: "35mm", logMode: "frames"), Camera(id: 3, name: "M4", format: "35mm", logMode: "frames", serial: "Z")]
+        XCTAssertEqual(lib.cameras.map { lib.title($0) }, ["XA (A1)", "XA", "M4"])
     }
 
     func testARollGoesToTheLabAndBackOffline() throws {

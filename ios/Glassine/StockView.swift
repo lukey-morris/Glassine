@@ -7,6 +7,7 @@ struct StockView: View {
     @State private var find = ""
     @State private var place: String?
     @State private var adding: NewFilm?
+    @State private var loading: Roll?
 
     var body: some View {
         let lib = store.library
@@ -30,11 +31,23 @@ struct StockView: View {
                         ForEach(low) { l in
                             HStack {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(l.stock).font(.headline)
-                                    Text("\(l.left == 0 ? "None" : counted(l.left, "roll")) left · \(formatNames[l.format] ?? l.format)").font(.subheadline).foregroundStyle(.secondary)
+                            Text(l.stock).font(.headline)
+                            Text("\(l.left == 0 ? "None" : counted(l.left, "roll")) left · \(formatNames[l.format] ?? l.format)").font(.subheadline).foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 Button("Add") { adding = NewFilm(stockId: l.stockId, format: l.format) }.buttonStyle(.bordered).buttonBorderShape(.capsule).accessibilityLabel("Add \(l.stock)")
+                            }
+                            .frame(minHeight: 52)
+                        }
+                    }
+                }
+                if find.isEmpty && place == nil, let parked = lib.parked, !parked.isEmpty {
+                    Section("Part-shot, not in a camera") {
+                        ForEach(parked) { r in
+                            HStack {
+                                PartShotText(roll: r)
+                                Spacer()
+                                Button("Load") { loading = r }.buttonStyle(.bordered).buttonBorderShape(.capsule).accessibilityLabel("Load \(r.film) again")
                             }
                             .frame(minHeight: 52)
                         }
@@ -58,7 +71,7 @@ struct StockView: View {
                 }
             }
             .overlay {
-                if lib.inStock.isEmpty && arriving.isEmpty && low.isEmpty && lib.canManageStock { ContentUnavailableView("No film in stock", systemImage: "film.stack", description: Text("Tap the plus to add film you've bought.")) }
+                if lib.inStock.isEmpty && arriving.isEmpty && (lib.parked ?? []).isEmpty && low.isEmpty && lib.canManageStock { ContentUnavailableView("No film in stock", systemImage: "film.stack", description: Text("Tap the plus to add film you've bought.")) }
                 else if shown.isEmpty && !find.isEmpty { ContentUnavailableView.search(text: find) }
             }
             .searchable(text: $find, prompt: "Find a film")
@@ -67,6 +80,7 @@ struct StockView: View {
             .syncing()
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Add film", systemImage: "plus") { adding = NewFilm() } } }
             .sheet(item: $adding) { AddFilmView(start: $0) }
+            .sheet(item: $loading) { ChooseCameraView(roll: $0) }
             .onChange(of: places) { _, p in if let at = place, !p.contains(at) { place = nil } } // the last roll left this place
         }
     }
@@ -108,6 +122,7 @@ private struct GroupView: View {
     @Environment(Store.self) private var store
     let id: String
     @State private var editing: StockGroup.Lot?
+    @State private var loading: Roll?
     @State private var adding: NewFilm?
 
     var body: some View {
@@ -115,27 +130,76 @@ private struct GroupView: View {
             List {
                 Section {
                     ForEach(g.lots) { lot in
-                        Button { editing = lot } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(counted(lot.rolls.count, "roll")).font(.headline)
-                                    Text([lot.first.storage?.capitalized ?? "No place set", lot.first.exposures.map { "\($0) exposures" }].compactMap { $0 }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
-                                    ExpiryText(expires: lot.first.expiresOn)
-                                }
-                                Spacer()
-                                if store.library.canManageStock { Text("Move or edit").font(.subheadline).foregroundStyle(.secondary) }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(counted(lot.rolls.count, "roll")).font(.headline)
+                            Text([lot.first.storage?.capitalized ?? "No place set", lot.first.exposures.map { "\($0) exposures" }].compactMap { $0 }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+                            ExpiryText(expires: lot.first.expiresOn)
+                            HStack(spacing: 8) {
+                                Button("Load in camera") { loading = lot.first }
+                                if store.library.canManageStock { Button("Move or edit") { editing = lot } }
                             }
-                            .frame(minHeight: 52).contentShape(.rect)
+                            .buttonStyle(.bordered).buttonBorderShape(.capsule).padding(.top, 8)
                         }
-                        .buttonStyle(.plain).disabled(!store.library.canManageStock).accessibilityIdentifier("lot")
+                        .padding(.vertical, 4)
                     }
                 } footer: { if !store.library.canManageStock { UpdateNote(what: "move and correct stock") } }
                 Section { Button("Add more", systemImage: "plus") { adding = NewFilm(stockId: g.first.stockId, format: g.first.format) }.frame(minHeight: 44) }
             }
             .navigationTitle(g.first.film).navigationBarTitleDisplayMode(.inline)
+            .sheet(item: $loading) { ChooseCameraView(roll: $0) }
             .sheet(item: $editing) { LotEditor(lot: $0) }
             .sheet(item: $adding) { AddFilmView(start: $0) }
         } else { ContentUnavailableView("None left in stock", systemImage: "film.stack") }
+    }
+}
+
+/// Puts one roll in an empty camera that takes its format.
+private struct ChooseCameraView: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let roll: Roll
+    @State private var cameraId: Int?
+    @State private var iso: String
+    private let partShot: Bool
+
+    init(roll: Roll) {
+        self.roll = roll
+        partShot = roll.status == "loaded"
+        _iso = State(initialValue: String(roll.shotIso ?? roll.boxIso))
+    }
+
+    var body: some View {
+        let cameras = store.library.emptyCameras(for: roll)
+        NavigationStack {
+            List {
+                if !cameras.isEmpty {
+                    Section("Empty cameras") {
+                        ForEach(cameras) { c in
+                            Button { cameraId = c.id } label: {
+                                HStack { Text(store.library.title(c)); Spacer(); if cameraId == c.id { Image(systemName: "checkmark").foregroundStyle(.tint) } }.frame(minHeight: 44).contentShape(.rect)
+                            }
+                            .buttonStyle(.plain).accessibilityAddTraits(cameraId == c.id ? .isSelected : [])
+                        }
+                    }
+                    if !partShot { Section("Shoot at ISO") { TextField("ISO", text: $iso).keyboardType(.numberPad) } }
+                }
+            }
+            .overlay { if cameras.isEmpty { ContentUnavailableView("No empty \(formatNames[roll.format] ?? roll.format) camera", systemImage: "camera", description: Text("Finish the roll in a camera or take it out first.")) } }
+            .navigationTitle("Load \(roll.film)").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Load") {
+                        guard let c = store.library.camera(cameraId) else { return }
+                        if partShot { store.reload(roll, into: c) } else { store.load(roll, into: c, iso: Int(iso) ?? roll.boxIso) }
+                        dismiss()
+                    }
+                    .disabled(cameraId == nil || (Int(iso) ?? 0) <= 0)
+                }
+            }
+            .onAppear { if cameras.count == 1 { cameraId = cameras[0].id } }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 

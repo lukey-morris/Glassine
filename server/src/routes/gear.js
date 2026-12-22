@@ -18,13 +18,13 @@ const RESOURCES = {
   },
   cameras: {
     table: 'camera',
-    fields: ['name', 'make', 'model', 'format', 'default_lens_id', 'log_mode', 'notes'],
+    fields: ['name', 'make', 'model', 'format', 'default_lens_id', 'log_mode', 'notes', 'serial', 'archived'],
     required: ['name', 'format'],
     order: 'name COLLATE NOCASE',
   },
   lenses: {
     table: 'lens',
-    fields: ['name', 'mount', 'focal_mm', 'max_aperture'],
+    fields: ['name', 'mount', 'focal_mm', 'max_aperture', 'serial', 'archived'],
     required: ['name'],
     order: 'name COLLATE NOCASE',
   },
@@ -59,6 +59,10 @@ export default async function gearRoutes(app, { db }) {
 
     app.patch(`/api/${name}/:id`, async (req) => {
       const fields = pick(req.body, r.fields);
+      if ('archived' in fields) fields.archived = fields.archived ? 1 : 0;
+      if (name === 'cameras' && fields.archived && db.prepare("SELECT 1 FROM film_roll WHERE camera_id = ? AND status = 'loaded'").get(req.params.id)) {
+        throw new HttpError(409, 'There\'s film in this camera. Finish the roll or take it out first.');
+      }
       try {
         if (!db.prepare(`SELECT 1 FROM ${r.table} WHERE id = ?`).get(req.params.id)) throw notFound();
         updateRow(db, r.table, req.params.id, fields);

@@ -3,6 +3,7 @@ import { get, post, patch, del } from '../api.js';
 import { useLoad, Loading, Modal, Fields, ErrorBox, PageHead, Empty, clean } from '../ui.jsx';
 import Icon from '../icons.jsx';
 import { matches } from '../picker.jsx';
+import { notify } from '../toast.jsx';
 import { FORMATS, FORMAT_LABEL, TYPE_LABEL, PROCESSES, splitCameraName } from '../format.js';
 
 const LOG_MODE = { frames: 'Log each frame', roll_only: 'Whole roll only' };
@@ -26,9 +27,11 @@ export default function Gear({ tab = 'cameras' }) {
           { k: 'model', label: 'Model', placeholder: 'e.g. M4', hint: 'Written to the scans as the camera model' },
           { k: 'default_lens_id', label: 'Default lens', gear: { kind: 'lenses', list: lenses.data || [], onAdded: lenses.reload } },
           { k: 'log_mode', label: 'Logging', required: true, options: Object.entries(LOG_MODE), hint: 'Used for each roll you load into it' },
+          { k: 'serial', label: 'Serial number' },
           { k: 'notes', label: 'Notes', type: 'textarea', wide: true },
         ]}
-        columns={[['name', 'Name'],
+        archivable
+        columns={[['name', 'Name'], ['serial', 'Serial number', mono],
           ['make', 'Make', (v, r) => v || <span className="muted" title="From the name">{splitCameraName(r.name).make}</span>],
           ['model', 'Model', (v, r) => v || <span className="muted" title="From the name">{splitCameraName(r.name).model}</span>],
           ['format', 'Format', (v) => FORMAT_LABEL[v]],
@@ -41,8 +44,10 @@ export default function Gear({ tab = 'cameras' }) {
           { k: 'mount', label: 'Mount' },
           { k: 'focal_mm', label: 'Focal length (mm)', type: 'number', step: 'any' },
           { k: 'max_aperture', label: 'Max aperture (f/)', type: 'number', step: 'any' },
+          { k: 'serial', label: 'Serial number' },
         ]}
-        columns={[['name', 'Name'], ['mount', 'Mount'], ['focal_mm', 'mm'], ['max_aperture', 'Max f/']]} />}
+        archivable
+        columns={[['name', 'Name'], ['serial', 'Serial number', mono], ['mount', 'Mount'], ['focal_mm', 'mm'], ['max_aperture', 'Max f/']]} />}
       {tab === 'stocks' && <Resource key="stocks" name="stocks" single="film stock" numeric={['box_iso', 'low_at']}
         fields={[
           { k: 'manufacturer', label: 'Manufacturer', required: true },
@@ -58,6 +63,8 @@ export default function Gear({ tab = 'cameras' }) {
   );
 }
 
+const mono = (v) => v && <span className="mono">{v}</span>;
+
 // Keep Make/Model following the name until the user types their own.
 function autoMakeModel(prev, next) {
   if (next.name === prev.name) return next;
@@ -68,12 +75,13 @@ function autoMakeModel(prev, next) {
   return out;
 }
 
-function Resource({ name, single, fields, columns, numeric, hint, onChange, transform }) {
+function Resource({ name, single, fields, columns, numeric, hint, onChange, transform, archivable }) {
   const state = useLoad(() => get(`/api/${name}`), [name]);
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [error, setError] = useState(null);
   const [find, setFind] = useState('');
+  const [old, setOld] = useState(false); // showing what's archived
   const open = (r) => { setError(null); setEditing(transform ? transform({ ...r, name: '' }, r) : r); };
   const setForm = (next) => setEditing((prev) => (transform ? transform(prev, next) : next));
   const save = async (e) => {
@@ -91,6 +99,13 @@ function Resource({ name, single, fields, columns, numeric, hint, onChange, tran
     try { await del(`/api/${name}/${row.id}`); setEditing(null); setDeleting(null); state.reload(); onChange?.(); }
     catch (err) { setError(err); }
   };
+  const archive = async (row, archived) => {
+    try {
+      await patch(`/api/${name}/${row.id}`, { archived });
+      notify(`${label(row)} ${archived ? 'archived' : 'is back in your gear'}`, archived ? () => archive(row, 0) : undefined);
+      state.reload(); onChange?.();
+    } catch (err) { notify(err.message); }
+  };
   const label = (r) => r.name ? (r.manufacturer ? `${r.manufacturer} ${r.name}` : r.name) : single;
   return (
     <div className="stack">
@@ -102,24 +117,38 @@ function Resource({ name, single, fields, columns, numeric, hint, onChange, tran
         </div>
       </div>
       <Loading state={state}>
-        {(rows) => rows.length === 0 ? <div className="card"><Empty icon={name === 'cameras' ? 'camera' : name === 'lenses' ? 'lens' : 'film'} action={<button onClick={() => open({})}>Add {single}</button>}>Nothing here yet.</Empty></div> : (
+        {(all) => {
+          const rows = all.filter((r) => !!r.archived === old);
+          const archived = all.filter((r) => r.archived).length;
+          const shown = rows.filter((r) => matches(label(r), find));
+          return (<>
+            {archived > 0 && (
+              <div className="seg" role="group" aria-label="Show">
+                <button className={old ? '' : 'on'} aria-pressed={!old} onClick={() => setOld(false)}>In use</button>
+                <button className={old ? 'on' : ''} aria-pressed={old} onClick={() => setOld(true)}>Archived ({archived})</button>
+              </div>
+            )}
+            {rows.length === 0 && archived > 0 ? <div className="card"><Empty icon={name === 'cameras' ? 'camera' : 'lens'}>{old ? 'Nothing archived.' : `Every ${single} is archived.`}</Empty></div> : rows.length === 0 ? <div className="card"><Empty icon={name === 'cameras' ? 'camera' : name === 'lenses' ? 'lens' : 'film'} action={<button onClick={() => open({})}>Add {single}</button>}>Nothing here yet.</Empty></div> : (
           <div className="card table-wrap">
             <table>
               <thead><tr>{columns.map(([k, l]) => <th key={k}>{l}</th>)}<th /></tr></thead>
               <tbody>
-                {rows.filter((r) => matches(label(r), find)).map((r) => (
-                  <tr key={r.id} className="click" onClick={() => open(r)}>
+                {shown.map((r) => (
+                  <tr key={r.id} className={`click${r.archived ? ' muted' : ''}`} onClick={() => open(r)}>
                     {columns.map(([k, , fmt]) => <td key={k}>{fmt ? fmt(r[k], r) : r[k]}</td>)}
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
                       <button className="pill" aria-label={`Edit ${label(r)}`} onClick={() => open(r)}>Edit</button>{' '}
-                      <button className="ghost pill danger" aria-label={`Delete ${label(r)}`} onClick={() => { setError(null); setDeleting(r); }}>Delete</button>
+                      {archivable
+                        ? <button className="ghost pill" aria-label={`${r.archived ? 'Unarchive' : 'Archive'} ${label(r)}`} onClick={() => archive(r, r.archived ? 0 : 1)}>{r.archived ? 'Unarchive' : 'Archive'}</button>
+                        : <button className="ghost pill danger" aria-label={`Delete ${label(r)}`} onClick={() => { setError(null); setDeleting(r); }}>Delete</button>}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        )}
+        )}</>);
+        }}
       </Loading>
       {editing && (
         <Modal title={editing.id ? `Edit ${single}` : `Add ${single}`} onClose={() => setEditing(null)}>
@@ -136,7 +165,7 @@ function Resource({ name, single, fields, columns, numeric, hint, onChange, tran
       {deleting && (
         <Modal title={`Delete ${label(deleting)}?`} onClose={() => setDeleting(null)}>
           <div className="stack">
-            <p style={{ margin: 0 }}>This removes it from Glassine. If any rolls or frames still use it, Glassine will refuse and tell you.</p>
+            <p style={{ margin: 0 }}>This removes it from Glassine. If any rolls or frames still use it, Glassine will refuse and tell you.{archivable && ' To keep it on old rolls but out of your lists, archive it instead.'}</p>
             <ErrorBox error={error} />
             <div className="row">
               <button onClick={() => setDeleting(null)}>Cancel</button>

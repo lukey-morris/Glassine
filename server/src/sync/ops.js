@@ -12,11 +12,13 @@ const ROLL = `SELECT r.id, r.code, r.stock_id, r.format, r.exposures, r.status, 
 export function phoneState(db) {
   const frames = db.prepare(`SELECT id, client_id, ${FRAME.join(', ')}, photo IS NOT NULL AS has_photo FROM frame WHERE roll_id = ? ORDER BY number`);
   return {
-    cameras: db.prepare('SELECT id, name, format, default_lens_id, log_mode FROM camera ORDER BY name COLLATE NOCASE').all(),
-    lenses: db.prepare('SELECT id, name, max_aperture FROM lens ORDER BY name COLLATE NOCASE').all(),
+    cameras: db.prepare('SELECT id, name, format, default_lens_id, log_mode, serial, archived FROM camera ORDER BY name COLLATE NOCASE').all(),
+    lenses: db.prepare('SELECT id, name, max_aperture, serial, archived FROM lens ORDER BY name COLLATE NOCASE').all(),
     stocks: db.prepare(`SELECT id, manufacturer || ' ' || name AS name, box_iso FROM film_stock ORDER BY manufacturer COLLATE NOCASE, name COLLATE NOCASE`).all(),
     barcodes: db.prepare('SELECT code, stock_id, format, exposures, pack FROM film_barcode').all(),
     loaded: db.prepare(`${ROLL} WHERE r.status = 'loaded' AND r.camera_id IS NOT NULL ORDER BY r.loaded_on DESC`).all().map((r) => ({ ...r, frames: frames.all(r.id) })),
+    // Part-shot rolls that were taken out to finish later.
+    parked: db.prepare(`${ROLL} WHERE r.status = 'loaded' AND r.camera_id IS NULL ORDER BY r.loaded_on DESC`).all().map((r) => ({ ...r, frames: frames.all(r.id) })),
     in_stock: db.prepare(`${ROLL} WHERE r.status = 'in_stock' ORDER BY r.expires_on IS NULL, r.expires_on, r.id`).all(),
     // Finished rolls that aren't scanned yet, the longest waiting first.
     developing: db.prepare(`${ROLL} WHERE r.status IN ('exposed', 'at_lab', 'developed') ORDER BY COALESCE(r.returned_on, r.sent_on, r.finished_on), r.id`).all(),
@@ -29,10 +31,21 @@ export function phoneState(db) {
 const fail = (error) => ({ ok: false, error });
 
 /**
- * Apply one change from the phone. The phone repeats a change until it hears back, so each kind
- * has to be safe to apply twice. It goes through the normal API, so the same rules hold.
+ * Apply one change from the phone. The phone repeats changes until it hears back, possibly several
+ * at once, so what was done is remembered: loading a roll again after it was taken out would be
+ * wrong, and a removed roll's id can belong to a newer one. Frames have their own id for this.
  */
 export async function applyOp(app, db, op) {
+  if (['frame', 'delete_frame'].includes(op.type)) return apply(app, db, op);
+  if (!op.id) return fail('Missing id');
+  if (db.prepare('SELECT 1 FROM sync_op WHERE id = ?').get(String(op.id))) return { ok: true };
+  const r = await apply(app, db, op);
+  if (r.ok) db.prepare('INSERT INTO sync_op (id) VALUES (?)').run(String(op.id));
+  return r;
+}
+
+/** Goes through the normal API, so the same rules hold. */
+async function apply(app, db, op) {
   const call = async (method, url, payload) => {
     const res = await app.inject({ method, url, payload });
     if (res.statusCode >= 500) return fail('Something went wrong on your computer');
@@ -42,21 +55,15 @@ export async function applyOp(app, db, op) {
   const done = (r) => (r.ok ? { ok: true } : r);
 
   if (op.type === 'purchase') {
-    if (!op.id) return fail('Missing id');
-    if (db.prepare('SELECT 1 FROM sync_op WHERE id = ?').get(op.id)) return { ok: true };
     const barcode = op.barcode ? normaliseBarcode(op.barcode) : null;
-    const r = await call('POST', '/api/rolls/purchase', { ...pick(op, ['stock_id', 'format', 'exposures', 'qty', 'purchased_on', 'expires_on', 'storage', 'unit_price_cents']), ...(barcode && { barcode, pack: op.pack }) });
-    if (r.ok) db.prepare('INSERT INTO sync_op (id) VALUES (?)').run(op.id);
-    return done(r);
+    return done(await call('POST', '/api/rolls/purchase', { ...pick(op, ['stock_id', 'format', 'exposures', 'qty', 'purchased_on', 'expires_on', 'storage', 'unit_price_cents']), ...(barcode && { barcode, pack: op.pack }) }));
+  }
+  if (op.type === 'gear') {
+    if (!['cameras', 'lenses'].includes(op.kind) || !Number.isInteger(op.gear_id)) return fail('Update Glassine on your computer to sync this');
+    return done(await call('PATCH', `/api/${op.kind}/${op.gear_id}`, pick(op, ['serial', 'archived'])));
   }
 
-  if (!['load', 'finish', 'frame', 'delete_frame', 'stock', 'remove', 'status'].includes(op.type)) return fail('Update Glassine on your computer to sync this');
-
-  // A removed roll's id can be given to the next one bought, so a repeat must not look at the roll at all.
-  if (op.type === 'remove') {
-    if (!op.id) return fail('Missing id');
-    if (db.prepare('SELECT 1 FROM sync_op WHERE id = ?').get(op.id)) return { ok: true };
-  }
+  if (!['load', 'finish', 'unload', 'reload', 'frame', 'delete_frame', 'stock', 'remove', 'status'].includes(op.type)) return fail('Update Glassine on your computer to sync this');
 
   // Ids can be handed out again after restoring a backup, so check it's really the same roll.
   const roll = db.prepare('SELECT * FROM film_roll WHERE id = ?').get(op.roll_id);
@@ -72,12 +79,23 @@ export async function applyOp(app, db, op) {
     return done(await call('POST', `/api/rolls/${roll.id}/status`, { to: 'exposed', date: op.date }));
   }
 
+  if (op.type === 'unload') {
+    if (roll.status !== 'loaded') return fail('That roll is no longer in a camera on your computer');
+    if (op.to === 'in_stock') return done(await call('POST', `/api/rolls/${roll.id}/unload`, pick(op, ['storage'])));
+    if (roll.camera_id) { // else it's already out
+      const r = await call('POST', `/api/rolls/${roll.id}/move`, { camera_id: null });
+      if (!r.ok) return r;
+    }
+    return done(await call('PATCH', `/api/rolls/${roll.id}`, pick(op, ['storage'])));
+  }
+  if (op.type === 'reload') {
+    if (roll.status === 'loaded' && roll.camera_id === op.camera_id) return { ok: true };
+    return done(await call('POST', `/api/rolls/${roll.id}/move`, pick(op, ['camera_id', 'date'])));
+  }
   if (op.type === 'stock') return done(await call('PATCH', `/api/rolls/${roll.id}`, pick(op, ['storage', 'expires_on'])));
   if (op.type === 'remove') {
     if (roll.status !== 'in_stock') return fail('That roll is no longer in stock, so it wasn\'t removed');
-    const r = await call('DELETE', `/api/rolls/${roll.id}`);
-    if (r.ok) db.prepare('INSERT INTO sync_op (id) VALUES (?)').run(op.id);
-    return done(r);
+    return done(await call('DELETE', `/api/rolls/${roll.id}`));
   }
   if (op.type === 'status') {
     if (!['at_lab', 'developed'].includes(op.to)) return fail('Update Glassine on your computer to sync this');
