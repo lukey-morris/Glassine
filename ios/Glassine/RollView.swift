@@ -81,7 +81,7 @@ struct RollView: View {
                 next = [:]
                 taps += 1
             } label: { Text("Log shot \(roll.nextNumber)").font(.title2.bold()).frame(maxWidth: .infinity, minHeight: 76) }
-                .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: 20)).foregroundStyle(.black)
+                .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: 20)).tint(Color.amber).foregroundStyle(.black)
                 .accessibilityIdentifier("logShot")
             HStack {
                 Button("Undo", systemImage: "arrow.uturn.backward") {
@@ -120,13 +120,14 @@ private struct TakeOutView: View {
         NavigationStack {
             Form {
                 Section {
+                    LabeledContent("Film", value: roll.film)
                     if roll.shots.isEmpty { Picker("This roll is", selection: $unused) { Text("Unused").tag(true); Text("Part-shot").tag(false) } }
                     PlacePicker(place: $place)
                 } footer: {
                     Text(unused ? "It goes back into stock." : "It keeps its \(counted(roll.shots.count, "frame")) and waits on the Stock tab until you load it again.")
                 }
             }
-            .navigationTitle("Take out \(roll.film)").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Take out film").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Take out") { dismiss(); store.unload(roll, unused: unused, storage: place); done() } }
@@ -142,7 +143,7 @@ private struct Chip<Items: View>: View {
     var body: some View {
         Menu { items } label: {
             Text(title).lineLimit(1).minimumScaleFactor(0.7).font(.callout.weight(chosen ? .semibold : .regular)).frame(maxWidth: .infinity, minHeight: 44).padding(.horizontal, 8)
-                .background(chosen ? AnyShapeStyle(.tint.opacity(0.25)) : AnyShapeStyle(.fill.tertiary), in: .capsule)
+                .background(chosen ? AnyShapeStyle(Color.amber.opacity(0.25)) : AnyShapeStyle(.fill.tertiary), in: .capsule)
         }
         .foregroundStyle(.primary)
         .menuOrder(.fixed)
