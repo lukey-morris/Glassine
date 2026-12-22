@@ -23,7 +23,7 @@ struct FrameEditor: View {
                 Section {
                     Picker(label("Lens", "lens_id"), selection: $draft.lensId) {
                         Text("None").tag(Int?.none)
-                        ForEach(lib.lenses) { Text($0.name).tag(Int?.some($0.id)) }
+                        ForEach(lib.lensesInUse(including: frame.lensId)) { Text(lib.title($0)).tag(Int?.some($0.id)) }
                     }
                     Picker(label("Aperture", "aperture"), selection: $draft.aperture) {
                         Text("Not recorded").tag(Double?.none)

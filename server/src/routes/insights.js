@@ -80,6 +80,40 @@ function cost(rolls) {
   return { cost_cents: cents, cost_per_frame_cents: frames ? Math.round(priced / frames) : null };
 }
 
+const frameCount = (rolls) => rolls.reduce((n, r) => n + r.frames.length, 0);
+const byMonth = (rolls) => Array.from({ length: 12 }, (_, i) => {
+  const rs = rolls.filter((r) => r.month === i + 1);
+  return { month: i + 1, rolls: rs.length, frames: frameCount(rs) };
+});
+const namesOf = (db) => {
+  const names = (sql) => { const m = new Map(db.prepare(sql).all().map((x) => [x.id, x.name])); return (id) => m.get(id); };
+  return { film: names("SELECT id, manufacturer || ' ' || name AS name FROM film_stock"), camera: names('SELECT id, name FROM camera'), lens: names('SELECT id, name FROM lens') };
+};
+function summary(rolls, name) {
+  const films = new Map(), cameras = new Map(), lenses = new Map();
+  for (const r of rolls) {
+    count(films, r.stock_id);
+    for (const c of r.camera_ids) count(cameras, c);
+    for (const f of r.frames) count(lenses, f.lens_id);
+  }
+  return {
+    totals: { rolls: rolls.length, frames: frameCount(rolls), ...cost(rolls) },
+    films: top(films, name.film), cameras: top(cameras, name.camera), lenses: top(lenses, name.lens),
+  };
+}
+
+/** Every year that has rolls, newest first, then all of them together (year null). For the iPhone, which shows them offline. */
+export function statsByYear(db) {
+  const all = shotRolls(db);
+  if (!all.length) return [];
+  const name = namesOf(db);
+  const years = [...new Set(all.map((r) => r.year).filter(Boolean))].sort().reverse();
+  return [
+    ...years.map((year) => { const rolls = all.filter((r) => r.year === year); return { year, months: byMonth(rolls), ...summary(rolls, name) }; }),
+    { year: null, months: null, ...summary(all, name) },
+  ];
+}
+
 const sharp = (list) => list.filter((f) => f.flag !== -1);
 
 export default async function insightRoutes(app, { db }) {
@@ -90,27 +124,11 @@ export default async function insightRoutes(app, { db }) {
     const all = shotRolls(db);
     const years = [...new Set(all.map((r) => r.year).filter(Boolean))].sort();
     const byYear = years.length ? Array.from({ length: years.at(-1) - years[0] + 1 }, (_, i) => String(Number(years[0]) + i)) // keep empty years in between
-      .map((y) => { const rs = all.filter((r) => r.year === y); return { year: y, rolls: rs.length, frames: rs.reduce((n, r) => n + r.frames.length, 0), ...cost(rs) }; }) : [];
+      .map((y) => { const rs = all.filter((r) => r.year === y); return { year: y, rolls: rs.length, frames: frameCount(rs), ...cost(rs) }; }) : [];
     const year = (req.query.year === 'latest' ? years.at(-1) : req.query.year) || null;
     const rolls = year ? all.filter((r) => r.year === year) : all;
-    const months = year && Array.from({ length: 12 }, (_, i) => {
-      const rs = rolls.filter((r) => r.month === i + 1);
-      return { month: i + 1, rolls: rs.length, frames: rs.reduce((n, r) => n + r.frames.length, 0) };
-    });
-    const films = new Map(), cameras = new Map(), lenses = new Map();
-    for (const r of rolls) {
-      count(films, r.stock_id);
-      for (const c of r.camera_ids) count(cameras, c);
-      for (const f of r.frames) count(lenses, f.lens_id);
-    }
-    const names = (sql) => { const m = new Map(db.prepare(sql).all().map((x) => [x.id, x.name])); return (id) => m.get(id); };
-    return {
-      year, months, years: byYear,
-      totals: { rolls: rolls.length, frames: rolls.reduce((n, r) => n + r.frames.length, 0), ...cost(rolls) },
-      films: top(films, names("SELECT id, manufacturer || ' ' || name AS name FROM film_stock")),
-      cameras: top(cameras, names('SELECT id, name FROM camera')),
-      lenses: top(lenses, names('SELECT id, name FROM lens')),
-    };
+    const months = year && byMonth(rolls);
+    return { year, months, years: byYear, ...summary(rolls, namesOf(db)) };
   });
 
   /** One film, split by camera, shot ISO or lab, with sample scans for each. */

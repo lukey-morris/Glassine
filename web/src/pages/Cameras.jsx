@@ -67,13 +67,17 @@ export default function Cameras() {
   );
 }
 
+const CamHead = ({ camera: c }) => (
+  <header><div><h2>{c.name}</h2>{c.serial && <span className="mono muted small">{c.serial}</span>}</div><span className="badge code">{FORMAT_LABEL[c.format]}</span></header>
+);
+
 function LoadedCamera({ camera: c, onMove }) {
   const r = c.roll;
   const whole = r.log_mode === 'roll_only';
   const left = r.exposures == null ? null : r.exposures - r.frame_count;
   return (
     <article className="card cam">
-      <header><h2>{c.name}</h2><span className="badge code">{FORMAT_LABEL[c.format]}</span></header>
+      <CamHead camera={c} />
       <div>
         <a className="film" href={`#/rolls/${r.id}`}>{stockName(r)}</a>
         <div className="muted small" style={{ marginTop: 4 }}><span className="mono">{r.code}</span> · {isoLabel(r)} · {c.days_loaded ? `${plural(c.days_loaded, 'day')} in` : 'loaded today'}</div>
@@ -102,7 +106,7 @@ function LoadedCamera({ camera: c, onMove }) {
 
 const EmptyCamera = ({ camera: c, onLoad }) => (
   <article className="card cam vacant">
-    <header><h2>{c.name}</h2><span className="badge code">{FORMAT_LABEL[c.format]}</span></header>
+    <CamHead camera={c} />
     <div>
       <div className="film muted">Empty</div>
       <div className="muted small" style={{ marginTop: 4 }}>{c.available_rolls ? `${plural(c.available_rolls, 'roll')} of ${FORMAT_LABEL[c.format]} in stock` : `No ${FORMAT_LABEL[c.format]} in stock`}</div>
@@ -124,6 +128,10 @@ export function MoveRollDialog({ roll, onClose, onDone }) {
     setError(null);
     try { await post(`/api/rolls/${roll.id}/move`, body); onDone(); } catch (e) { setError(e); }
   };
+  const unload = async () => {
+    setError(null);
+    try { await post(`/api/rolls/${roll.id}/unload`, {}); onDone(); } catch (e) { setError(e); }
+  };
   const fits = (cams.data || []).filter((c) => c.format === roll.format && c.id !== roll.camera_id);
   return (
     <Modal title={`${roll.camera_id ? 'Move' : 'Load'} ${roll.code}`} onClose={onClose}>
@@ -139,6 +147,7 @@ export function MoveRollDialog({ roll, onClose, onDone }) {
         )}
         <ErrorBox error={error} />
         {roll.camera_id && <button style={{ width: '100%' }} onClick={() => move({ camera_id: null })}>Just take it out for now</button>}
+        {roll.camera_id && last === 0 && <button style={{ width: '100%' }} onClick={unload}>It's unused, put it back in stock</button>}
       </div>
     </Modal>
   );

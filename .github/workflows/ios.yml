@@ -29,14 +29,6 @@ jobs:
           set -o pipefail
           xcodebuild build-for-testing -project ios/Glassine.xcodeproj -scheme Glassine -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 | grep -E 'error:|warning:|\*\*'
       - run: npm ci --ignore-scripts
-      # The app is tested against the real desktop server, over the real encrypted connection.
-      - name: Start a desktop server
-        run: |
-          mkdir -p "$RUNNER_TEMP/desk"
-          nohup node scripts/ios-test-server.js serve "$RUNNER_TEMP/desk" > "$RUNNER_TEMP/desk/log.txt" 2>&1 &
-          for i in $(seq 30); do [ -f "$RUNNER_TEMP/desk/pair-url" ] && break; sleep 1; done
-          cat "$RUNNER_TEMP/desk/log.txt"
-          test -f "$RUNNER_TEMP/desk/pair-url"
       - name: Pick a simulator
         run: |
           id=$(xcrun simctl list devices available -j | node -e "
@@ -47,11 +39,20 @@ jobs:
           xcrun simctl boot "$id"
           xcrun simctl bootstatus "$id" -b
           xcrun simctl location "$id" set -37.8136,144.9631
+      # The app is tested against the real desktop server, over the real encrypted connection.
+      # Started last, because its pairing code expires and the simulator can take ten minutes to start.
+      - name: Start a desktop server
+        run: |
+          mkdir -p "$RUNNER_TEMP/desk"
+          nohup node scripts/ios-test-server.js serve "$RUNNER_TEMP/desk" > "$RUNNER_TEMP/desk/log.txt" 2>&1 &
+          for i in $(seq 30); do [ -f "$RUNNER_TEMP/desk/pair-url" ] && break; sleep 1; done
+          cat "$RUNNER_TEMP/desk/log.txt"
+          test -f "$RUNNER_TEMP/desk/pair-url"
       - name: Log a roll on a simulated iPhone
         run: |
           set -o pipefail
           export TEST_RUNNER_PAIR_URL="$(cat "$RUNNER_TEMP/desk/pair-url")"
-          xcodebuild test-without-building -project ios/Glassine.xcodeproj -scheme Glassine -destination "id=$SIM" -resultBundlePath "$RUNNER_TEMP/result.xcresult" -derivedDataPath "$RUNNER_TEMP/dd" | grep -E 'error:|Test Case|\*\*|t = '
+          xcodebuild test-without-building -project ios/Glassine.xcodeproj -scheme Glassine -destination "id=$SIM" -resultBundlePath "$RUNNER_TEMP/result.xcresult" -derivedDataPath "$RUNNER_TEMP/dd" | grep -E "error:|Test Case|\*\*|t = |label: '"
       - name: Check the shots reached the desktop
         run: node scripts/ios-test-server.js check
       - name: Collect screenshots

@@ -213,9 +213,8 @@ Glassine backs this file up every day it's open and keeps the last 30 days. **Se
 
 ## Roadmap
 
-- **iPhone logger**: a small app for logging frames in the field, with GPS, that syncs to the desktop app. The frame API (`POST /api/rolls/:id/frames` with an idempotent client id) is already in place for it.
+- **Cloud sync** between the iPhone and the computer, without sharing Wi-Fi.
 - Signed Windows builds; an Intel Mac build.
-- Barcode scanning of film boxes for faster purchases.
 
 ## Development
 

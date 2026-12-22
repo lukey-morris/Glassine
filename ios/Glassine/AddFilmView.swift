@@ -1,21 +1,42 @@
 import GlassineCore
 import SwiftUI
 
+/// What to add. With a film already chosen, there's nothing to scan.
+struct NewFilm: Identifiable {
+    let id = UUID()
+    var stockId: Int?
+    var format: String?
+}
+
+private let usualExposures = ["35mm": "36", "120": "10", "sheet": "1", "half_frame": "72"]
+
 /// Add film to stock by scanning its box. A new barcode is learned the first time.
 struct AddFilmView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @State private var scanning = true
+    let start: NewFilm
+    @State private var scanning: Bool
     @State private var code: String?
     @State private var known = false
     @State private var stockId: Int?
-    @State private var format = "35mm"
-    @State private var exposures = "36"
+    @State private var format: String
+    @State private var exposures: String
     @State private var pack = 1
     @State private var boxes = 1
     @State private var hasExpiry = false
     @State private var expires = Date.now
     @State private var added: String?
+    @State private var price = ""
+    @AppStorage("storage") private var storage = "fridge" // where the last film went; empty for not set
+
+    init(start: NewFilm) {
+        self.start = start
+        let f = start.format ?? "35mm"
+        _scanning = State(initialValue: start.stockId == nil)
+        _stockId = State(initialValue: start.stockId)
+        _format = State(initialValue: f)
+        _exposures = State(initialValue: usualExposures[f] ?? "")
+    }
 
     var body: some View {
         NavigationStack {
@@ -46,14 +67,17 @@ struct AddFilmView: View {
                 Stepper("Boxes: \(boxes)", value: $boxes, in: 1...50)
             }
             Section {
+                PlacePicker(place: Binding(get: { storage.isEmpty ? nil : storage }, set: { storage = $0 ?? "" }))
+                // An older computer would drop the price without saying so.
+                if store.library.canManageStock { LabeledContent("Price per roll") { TextField("None", text: $price).keyboardType(.decimalPad).multilineTextAlignment(.trailing) } }
                 Toggle("Has an expiry date", isOn: $hasExpiry)
                 if hasExpiry { DatePicker("Expires", selection: $expires, displayedComponents: .date) }
             }
             Section {
-                Button("Add \(counted(boxes * pack, "roll"))") { add() }.buttonStyle(InkButton()).disabled(stockId == nil || boxes * pack > 500).listRowInsets(.init()).listRowBackground(Color.clear)
+                Button("Add \(counted(boxes * pack, "roll"))") { add() }.buttonStyle(InkButton()).disabled(stockId == nil || boxes * pack > 500 || (!price.isEmpty && Cents.parse(price) == nil)).listRowInsets(.init()).listRowBackground(Color.clear)
             }
         }
-        .onChange(of: format) { _, f in if !known { exposures = ["35mm": "36", "120": "10", "sheet": "1", "half_frame": "72"][f] ?? "" } }
+        .onChange(of: format) { _, f in if !known { exposures = usualExposures[f] ?? "" } }
     }
 
     private func found(_ text: String) -> Bool {
@@ -61,6 +85,7 @@ struct AddFilmView: View {
         code = c
         boxes = 1
         hasExpiry = false
+        price = "" // the next box can have its own price and expiry
         if let b = store.library.barcodes.first(where: { $0.code == c }) {
             known = true
             (stockId, format, pack, exposures) = (b.stockId, b.format, b.pack, b.exposures.map(String.init) ?? "")
@@ -73,7 +98,9 @@ struct AddFilmView: View {
         guard let stockId else { return }
         let n = Int(exposures)
         store.purchase(code.map { Barcode(code: $0, stockId: stockId, format: format, exposures: n, pack: pack) },
-                       stockId: stockId, format: format, exposures: n, boxes: boxes, pack: pack, expires: hasExpiry ? expires : nil)
+                       stockId: stockId, format: format, exposures: n, boxes: boxes, pack: pack, expires: hasExpiry ? expires : nil,
+                       storage: storage.isEmpty ? nil : storage, cents: Cents.parse(price))
+        if start.stockId != nil { dismiss(); return }
         added = "Added \(counted(boxes * pack, "roll")). Scan the next box, or tap Done."
         scanning = true
     }

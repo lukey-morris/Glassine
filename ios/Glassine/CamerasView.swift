@@ -6,8 +6,7 @@ struct CamerasView: View {
     @Environment(Store.self) private var store
     @State private var path: [Int] = [] // roll ids
     @State private var loading: Camera?
-    @State private var showSync = false
-    @State private var addingFilm = false
+    @State private var showGear = false
 
     var body: some View {
         let lib = store.library
@@ -15,12 +14,12 @@ struct CamerasView: View {
             List {
                 if let e = store.saveError { Section { Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
                 Section {
-                    ForEach(lib.cameras) { cam in
+                    ForEach(lib.camerasInUse) { cam in
                         if let roll = lib.roll(in: cam) {
-                            NavigationLink(value: roll.id) { CameraRow(camera: cam, roll: roll) }
+                            NavigationLink(value: roll.id) { CameraRow(name: lib.title(cam), roll: roll) }
                         } else {
                             HStack {
-                                VStack(alignment: .leading, spacing: 4) { Text(cam.name).font(.headline); Text("Empty").foregroundStyle(.secondary) }
+                                VStack(alignment: .leading, spacing: 4) { Text(lib.title(cam)).font(.headline); Text("Empty").foregroundStyle(.secondary) }
                                 Spacer()
                                 Button("Load film") { loading = cam }.buttonStyle(.bordered).buttonBorderShape(.capsule)
                             }
@@ -30,30 +29,26 @@ struct CamerasView: View {
                 }
             }
             .overlay {
-                if lib.cameras.isEmpty {
+                if lib.camerasInUse.isEmpty {
                     ContentUnavailableView("No cameras yet", systemImage: "camera", description: Text(store.notebook.syncedAt == nil ? "They appear after the first sync." : "Add your cameras in Glassine on your computer, then pull down to sync."))
                 }
             }
             .navigationTitle("Cameras")
             .navigationDestination(for: Int.self) { RollView(rollId: $0) }
-            .refreshable { store.syncSoon() }
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { SyncButton { showSync = true } }
-                ToolbarItem(placement: .topBarTrailing) { Button("Add film", systemImage: "barcode.viewfinder") { addingFilm = true } }
-            }
+            .syncing()
+            .toolbar { if lib.canManageStock { ToolbarItem(placement: .topBarTrailing) { Button("Gear", systemImage: "slider.horizontal.3") { showGear = true } } } }
+            .sheet(isPresented: $showGear) { GearView() }
             .sheet(item: $loading) { cam in LoadView(camera: cam) { path = [$0] } }
-            .sheet(isPresented: $showSync) { SyncView() }
-            .sheet(isPresented: $addingFilm) { AddFilmView() }
         }
     }
 }
 
 private struct CameraRow: View {
-    let camera: Camera, roll: Roll
+    let name: String, roll: Roll
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
-                Text(camera.name).font(.headline)
+                Text(name).font(.headline)
                 Text("\(roll.film) at \(String(roll.shotIso ?? roll.boxIso))").foregroundStyle(.secondary)
             }
             Spacer()
@@ -98,9 +93,17 @@ struct LoadView: View {
         let rolls = store.library.inStock.filter { $0.format == camera.format }
         // One line per film and expiry, not one per roll.
         let kinds = rolls.reduce(into: [Roll]()) { out, r in if !out.contains(where: { same($0, r) }) { out.append(r) } }
+        let parked = (store.library.parked ?? []).filter { $0.format == camera.format }
         NavigationStack {
             List {
-                Section("Film in stock") {
+                if !parked.isEmpty {
+                    Section("Part-shot") {
+                        ForEach(parked) { r in
+                            Button { store.reload(r, into: camera); dismiss(); loaded(r.id) } label: { PartShotText(roll: r).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect) }.buttonStyle(.plain)
+                        }
+                    }
+                }
+                Section(rolls.isEmpty ? "" : "Film in stock") {
                     ForEach(kinds) { r in
                         Button { chosen = r; iso = String(r.boxIso) } label: {
                             HStack {
@@ -120,7 +123,7 @@ struct LoadView: View {
                 }
                 if chosen != nil { Section("Shoot at ISO") { TextField("ISO", text: $iso).keyboardType(.numberPad) } }
             }
-            .overlay { if rolls.isEmpty { ContentUnavailableView("No \(formatNames[camera.format] ?? camera.format) film in stock", systemImage: "film", description: Text("Scan a film box from the Cameras screen, then sync.")) } }
+            .overlay { if rolls.isEmpty && parked.isEmpty { ContentUnavailableView("No \(formatNames[camera.format] ?? camera.format) film in stock", systemImage: "film", description: Text("Add it on the Stock tab, then sync.")) } }
             .navigationTitle("Load \(camera.name)").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -137,4 +140,14 @@ struct LoadView: View {
         }
     }
     private func same(_ a: Roll, _ b: Roll) -> Bool { a.stockId == b.stockId && a.expiresOn == b.expiresOn && a.exposures == b.exposures }
+}
+
+struct PartShotText: View {
+    let roll: Roll
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(roll.film).font(.headline)
+            Text([roll.code, roll.shots.isEmpty ? "no frames logged" : "\(roll.nextNumber - 1)\(roll.exposures.map { " of \($0)" } ?? "") shot", roll.storage?.capitalized].compactMap { $0 }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+        }
+    }
 }

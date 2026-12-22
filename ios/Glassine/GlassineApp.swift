@@ -8,7 +8,7 @@ struct GlassineApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if store.computer == nil { WelcomeView() } else { CamerasView() }
+                if store.computer == nil { WelcomeView() } else { MainView() }
             }
             .environment(store)
             .onOpenURL { store.open($0) } // the pairing code, scanned with the Camera app

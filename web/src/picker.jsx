@@ -5,14 +5,17 @@ import { FORMATS, FORMAT_LABEL, TYPE_LABEL, PROCESSES, splitCameraName } from '.
 const DEFAULT_PROCESS = { bw: 'BW', colour_neg: 'C-41', slide: 'E-6' };
 const KINDS = {
   stocks: { what: 'film', label: (s) => `${s.manufacturer} ${s.name}`, sub: (s) => `ISO ${s.box_iso} · ${TYPE_LABEL[s.type]}` },
-  cameras: { what: 'camera', label: (c) => c.name, sub: (c) => FORMAT_LABEL[c.format] },
-  lenses: { what: 'lens', label: (l) => l.name, sub: () => '' },
+  cameras: { what: 'camera', label: (c) => c.name, sub: (c) => [FORMAT_LABEL[c.format], c.serial, c.archived && 'archived'].filter(Boolean).join(' · ') },
+  lenses: { what: 'lens', label: (l) => l.name, sub: (l) => [l.serial, l.archived && 'archived'].filter(Boolean).join(' · ') },
 };
 
 // "tmax 400" finds "T-Max 400"
 const squash = (s) => s.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '');
 export const matches = (label, query) => query.split(/\s+/).map(squash).filter(Boolean).every((w) => squash(label).includes(w));
 const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** The name, with the serial number when you have two of the same. */
+const withSerial = (x, nameOf, all) => (x.serial && all.some((o) => o.id !== x.id && same(nameOf(o), nameOf(x))) ? `${nameOf(x)} (${x.serial})` : nameOf(x));
 
 /** "Kodak Gold 200" → make, name and ISO, using the makes already in the list. */
 export function parseFilm(text, stocks) {
@@ -75,7 +78,8 @@ export default function GearPicker({ kind, label, list, value, onChange, onAdded
   const all = [...list, ...extra.filter((x) => !list.some((l) => l.id === x.id))];
   const chosen = value === '' || value == null ? null : all.find((x) => String(x.id) === String(value));
   const typed = text?.trim() || '';
-  const found = typed ? all.filter((x) => matches(nameOf(x), typed)) : all;
+  // Archived gear shows only when you type its name, for filing old rolls.
+  const found = typed ? all.filter((x) => matches(nameOf(x), typed) || (x.serial && matches(x.serial, typed))) : all.filter((x) => !x.archived || x === chosen);
   const used = typed ? [] : found.filter((x) => x.rolls);
   const rest = typed ? found : found.filter((x) => !x.rolls);
   const exact = typed && all.find((x) => same(nameOf(x), typed));
@@ -127,7 +131,7 @@ export default function GearPicker({ kind, label, list, value, onChange, onAdded
     if (box.current.contains(e.relatedTarget)) return;
     setOpen(false);
     if (text === null || adding) return;
-    if (!typed) { setText(null); if (!required && text === '' && chosen) onChange(''); } else if (exact && !disabled?.(exact)) choose({ row: exact });
+    if (!typed) { setText(null); if (!required && text === '' && chosen) onChange(''); } else if (exact && !disabled?.(exact) && all.filter((x) => same(nameOf(x), typed)).length === 1) choose({ row: exact }); // two of the same: they have to pick
   };
   const onKey = (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -153,7 +157,7 @@ export default function GearPicker({ kind, label, list, value, onChange, onAdded
       <div className="picker-box">
         <input id={id} ref={input} aria-label={label ? undefined : what[0].toUpperCase() + what.slice(1)} role="combobox" aria-expanded={open} aria-controls={`${id}-list`} aria-autocomplete="list" autoComplete="off" spellCheck="false"
           aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
-          value={text ?? (chosen ? nameOf(chosen) : '')} required={required}
+          value={text ?? (chosen ? withSerial(chosen, nameOf, all) : '')} required={required}
           placeholder={value === null ? 'Mixed' : required ? `Choose or type a ${what}…` : empty}
           onFocus={(e) => { e.target.select(); }} onClick={show} onKeyDown={onKey}
           onChange={(e) => { setText(e.target.value); setOpen(true); setActive(e.target.value.trim() ? 0 : -1); setAdding(null); setError(null); }} />

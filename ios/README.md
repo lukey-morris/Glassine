@@ -4,6 +4,10 @@ Logs shots in the field and syncs them to the desktop app over your own Wi-Fi. N
 
 - **Quick Shot**: one tap saves the frame number, time, location and the settings carried over from the frame before. It works with no signal, and never waits for GPS.
 - Load film, finish a roll, edit any frame, take a reference photo per frame, and scan film boxes into stock.
+- **Stock**: what's left and what expires first. Add film, move rolls between fridge, freezer, shelf and camera, correct an expiry or remove rolls.
+- **Gear**: serial numbers, and archiving cameras and lenses you no longer use.
+- **Lab**: send finished rolls to the lab and mark them developed.
+- **Stats**: the desktop app's yearly stats, as of the last sync.
 - Every change is saved on the phone first and stays there until the computer confirms it.
 
 ## Put it on your iPhone
@@ -21,6 +25,9 @@ You need a Mac with Xcode 27 and your Apple Developer account.
 - The pairing code holds the computer's addresses, a one-time secret that lasts 10 minutes, and the fingerprint of its certificate. The phone talks only to a computer with that certificate.
 - The phone sends its changes in order and repeats them until it gets an answer. Repeats are harmless (`server/src/sync/ops.js`).
 - A change the computer refuses is kept on the phone and shown on the Sync screen.
+
+- Stock changes, Lab and Stats need desktop version 0.5.0 or later. With an older one the app says so, and logging still works.
+- Anything added to `Library` or `Roll` in `Core/` has to be optional. The phone reads back copies saved by earlier versions, and one it can't read may hold unsent shots.
 
 ## Code
 
