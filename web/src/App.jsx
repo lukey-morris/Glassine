@@ -20,6 +20,7 @@ import { get } from './api.js';
 import Icon from './icons.jsx';
 import { Toasts } from './toast.jsx';
 import { loadFormats } from './formats.js';
+import SyncButton from './SyncButton.jsx';
 import StatusBar from './StatusBar.jsx';
 import { themePref, resolvedTheme, setThemePref, onThemeChange } from './theme.js';
 
@@ -84,6 +85,7 @@ function Sidebar({ active }) {
       {NAV.map(item)}
       <hr />
       {NAV_END.map(item)}
+      <SyncButton />
       <ThemeToggle />
     </nav>
   );
