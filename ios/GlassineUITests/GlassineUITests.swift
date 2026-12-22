@@ -15,6 +15,13 @@ final class GlassineUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).matching(NSPredicate(format: "elementType IN %@", [XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.staticText.rawValue])).firstMatch
     }
 
+    /// Taps something further down a list or form, scrolling to it first.
+    func reach(_ e: XCUIElement, in app: XCUIApplication, line: UInt = #line) {
+        for _ in 0..<4 where !(e.exists && e.isHittable) { app.swipeUp() }
+        XCTAssertTrue(e.exists, app.debugDescription, line: line)
+        e.tap()
+    }
+
     func testLogARollAndSyncIt() throws {
         let link = try XCTUnwrap(ProcessInfo.processInfo.environment["PAIR_URL"], "Start scripts/ios-test-server.js first")
         let app = XCUIApplication()
@@ -79,15 +86,16 @@ final class GlassineUITests: XCTestCase {
         lot.tap()
         XCTAssertTrue(app.steppers.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
         app.steppers.firstMatch.buttons.element(boundBy: 0).tap() // one roll fewer
-        labelled("Kept in", in: app).tap()
+        labelled("Kept in", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() // the row takes the tap, not its label
+        XCTAssertTrue(app.buttons["Freezer"].waitForExistence(timeout: 5), app.debugDescription)
         app.buttons["Freezer"].firstMatch.tap()
         shot("8-move")
         app.navigationBars.buttons["Save"].tap()
         XCTAssertTrue(labelled("Freezer", in: app).waitForExistence(timeout: 5), app.debugDescription)
         app.buttons["Add more"].tap()
-        XCTAssertTrue(app.buttons["Add 1 roll"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.navigationBars["Add film"].waitForExistence(timeout: 5), app.debugDescription)
         shot("9-add-film")
-        app.buttons["Add 1 roll"].tap()
+        reach(app.buttons["Add 1 roll"], in: app)
 
         // Load a roll from stock into the other camera, take it out again unused, then archive that camera.
         app.buttons["Load in camera"].firstMatch.tap()
@@ -125,7 +133,10 @@ final class GlassineUITests: XCTestCase {
         app.tabBars.buttons["Cameras"].tap()
         labelled("Leica M4", in: app).tap()
         app.navigationBars.buttons["Finish roll"].tap()
-        app.sheets.buttons["Finish roll"].firstMatch.exists ? app.sheets.buttons["Finish roll"].firstMatch.tap() : app.buttons.matching(identifier: "Finish roll").element(boundBy: 1).tap()
+        XCTAssertTrue(app.staticTexts["Finish this roll?"].waitForExistence(timeout: 5), app.debugDescription)
+        let bar = app.navigationBars.firstMatch.frame // the dialog's button has the same name as the one in the bar
+        let finish = app.buttons.matching(identifier: "Finish roll").allElementsBoundByIndex.first { !bar.intersects($0.frame) }
+        try XCTUnwrap(finish, app.debugDescription).tap()
         XCTAssertTrue(app.tabBars.buttons["Lab"].waitForExistence(timeout: 5), app.debugDescription)
         app.tabBars.buttons["Lab"].tap()
         XCTAssertTrue(app.buttons["Send to lab"].waitForExistence(timeout: 5), app.debugDescription)
