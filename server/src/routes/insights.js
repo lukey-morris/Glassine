@@ -1,9 +1,9 @@
 // Read-only views across the whole library: reminders, stats, film comparison and the map.
 import { ROLL_SELECT } from './rolls.js';
-import { getPref } from './settings.js';
+import { getPref, getSetting, putSetting } from './settings.js';
 import { cameraIdFor } from '../cameras.js';
 import { today } from '../film.js';
-import { badRequest } from '../util.js';
+import { badRequest, notFound } from '../util.js';
 
 const addDays = (day, n) => { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -13,6 +13,8 @@ const FORMAT = { half_frame: 'half frame' };
  * Low stock: film you use (at least one roll shot) that's down to the limit, per film and format.
  * Nothing left only counts for film used in the last year, and at least twice, so a one-off roll
  * doesn't nag forever. A limit set on the film itself always applies; 0 turns it off.
+ *
+ * One marked as not needed stays away for as long as it holds: film bought again and used up counts as new.
  */
 export function reminders(db, day = today()) {
   const limit = getPref(db, 'low_stock_at');
@@ -37,8 +39,15 @@ export function reminders(db, day = today()) {
     .all(addDays(day, -30), addDays(day, days)) // film that expired long ago is there on purpose
     .map((g) => ({ kind: g.expires_on < day ? 'expired' : 'expiring', key: `exp:${g.stock_id}:${g.format}:${g.expires_on}:${g.expires_on < day}`, ...g,
       text: `${plural(g.count, 'roll')} of ${g.stock} ${g.expires_on < day ? 'expired' : g.count === 1 ? 'expires' : 'expire'} on ${g.expires_on}` }));
-  return [...expiring, ...low];
+  const all = [...expiring, ...low], hidden = hiddenReminders(db);
+  const still = hidden.filter((h) => all.some((r) => aboutOf(r) === h));
+  if (still.length < hidden.length) putSetting(db, HIDDEN, JSON.stringify(still));
+  return all.filter((r) => !still.includes(aboutOf(r)));
 }
+const HIDDEN = 'reminders_hidden';
+/** What a reminder is about, whether it's one roll left or none, or about to expire or expired. */
+const aboutOf = (r) => [r.kind === 'low' ? 'low' : 'exp', r.stock_id, r.format, ...(r.expires_on ? [r.expires_on] : [])].join(':');
+export const hiddenReminders = (db) => JSON.parse(getSetting(db, HIDDEN) || '[]');
 
 /** Every shot roll with its frames, the camera and lens each frame was really shot with, and costs. */
 function shotRolls(db, where = '', params = []) {
@@ -118,6 +127,17 @@ const sharp = (list) => list.filter((f) => f.flag !== -1);
 
 export default async function insightRoutes(app, { db }) {
   app.get('/api/reminders', async () => reminders(db));
+  app.get('/api/reminders/hidden', async () => { reminders(db); return { count: hiddenReminders(db).length }; });
+  /** Mark one as not needed, or bring it back with `hidden: false`. Without a key, brings them all back. */
+  app.post('/api/reminders/hide', async (req) => {
+    const { key, hidden = true } = req.body || {};
+    const r = key && hidden && reminders(db).find((x) => x.key === key);
+    if (key && hidden && !r) throw notFound('That reminder has already gone');
+    const about = r ? aboutOf(r) : key;
+    const rest = key ? hiddenReminders(db).filter((h) => h !== about) : [];
+    putSetting(db, HIDDEN, JSON.stringify(r ? [...rest, about] : rest));
+    return { about };
+  });
 
   /** ?year=2026 for one year (with its months), ?year=latest for the newest, or everything. */
   app.get('/api/stats', async (req) => {

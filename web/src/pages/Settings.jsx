@@ -4,7 +4,7 @@ import { get, post, put } from '../api.js';
 import { ErrorBox, Modal, useLoad, Loading } from '../ui.jsx';
 import PhoneCard from '../PhoneCard.jsx';
 import { UpdateCard } from '../updates.jsx';
-import { currency, when } from '../format.js';
+import { currency, when, plural } from '../format.js';
 import { themePref, setThemePref, ACCENTS, accentPref, setAccent } from '../theme.js';
 
 const desktop = typeof window !== 'undefined' && !!window.glassine?.desktop;
@@ -160,6 +160,9 @@ function Backups() {
 function RemindersCard({ s }) {
   const [v, setV] = useState({ low_stock_at: s.low_stock_at, expiry_days: s.expiry_days, notify: s.notify });
   const [error, setError] = useState(null);
+  const hidden = useLoad(() => get('/api/reminders/hidden'));
+  const count = hidden.data?.count;
+  const showAgain = async () => { setError(null); try { await post('/api/reminders/hide', {}); hidden.reload(); } catch (e) { setError(e); } };
   const save = async (o) => { setError(null); try { await put('/api/settings', o); } catch (e) { setError(e); } };
   const num = (k, label) => (
     <label>{label}<input type="number" min="0" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} onBlur={() => save({ [k]: v[k] })} /></label>
@@ -173,6 +176,7 @@ function RemindersCard({ s }) {
       </div>
       {desktop && <label className="check"><input type="checkbox" checked={!!v.notify} onChange={(e) => { const n = e.target.checked ? 1 : 0; setV({ ...v, notify: n }); save({ notify: n }); }} /> Also show a notification when there's something new</label>}
       <p className="muted small" style={{ margin: 0 }}>0 turns a reminder off. Low stock covers film you've shot before. Set a different number for one film under <a href="#/gear?tab=stocks">Gear → Film stocks</a>.</p>
+      {count > 0 && <div className="row spread"><span className="small">{plural(count, 'reminder')} marked as not needed</span><button onClick={showAgain}>Show again</button></div>}
       <ErrorBox error={error} />
     </div>
   );

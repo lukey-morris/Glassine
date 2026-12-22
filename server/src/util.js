@@ -1,6 +1,18 @@
 export class HttpError extends Error {
   constructor(statusCode, message) { super(message); this.statusCode = statusCode; }
 }
+/** Runs work(item) for every item, a few at a time. After a failure nothing new starts, and it rejects once what was running has ended. */
+export async function eachOf(items, limit, work) {
+  const next = [...items].entries();
+  let failed = null;
+  await Promise.all(Array.from({ length: limit }, async () => {
+    for (const [i, item] of next) {
+      try { await work(item, i); } catch (e) { failed ??= { e }; }
+      if (failed) return;
+    }
+  }));
+  if (failed) throw failed.e;
+}
 export const notFound = (what = 'Not found') => new HttpError(404, what);
 export const badRequest = (msg) => new HttpError(400, msg);
 

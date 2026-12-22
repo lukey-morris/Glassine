@@ -58,6 +58,7 @@ export class ExifTool {
 
   /** Run one ExifTool command. `args` is an array; each element becomes one argfile line. */
   run(args) {
+    if (this.closed) return Promise.reject(new Error('Glassine is closing')); // starting again now would leave it running
     const job = this.chain.then(() => this._run(args));
     this.chain = job.catch(() => {});
     return job;
@@ -90,6 +91,7 @@ export class ExifTool {
   }
 
   async close() {
+    this.closed = true;
     if (!this.proc) return;
     const proc = this.proc;
     await this.chain;

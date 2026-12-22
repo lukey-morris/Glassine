@@ -105,6 +105,7 @@ test('renaming never overwrites, moves sidecars, survives re-matching and can be
   const { code } = await load(r, camB);
   const dir = path.join(ctx.photos, 'ren');
   for (const n of [1, 2, 3]) { await fujiScan(path.join(dir, `D${n}.jpg`)); fs.writeFileSync(path.join(dir, `D${n}.xmp`), `side ${n}`); }
+  fs.writeFileSync(path.join(dir, 'D3.jpg.xmp'), 'darktable 3');
   await ctx.call('POST', `/api/rolls/${r.id}/scans/commit`, { folder: 'ren' });
   fs.writeFileSync(path.join(dir, `${code}_02.jpg`), 'someone else\'s file');
   const p = (await ctx.call('GET', `/api/rolls/${r.id}/rename`)).body.items;
@@ -114,6 +115,7 @@ test('renaming never overwrites, moves sidecars, survives re-matching and can be
   fs.rmSync(path.join(dir, `${code}_02.jpg`));
   assert.equal((await ctx.call('POST', `/api/rolls/${r.id}/rename`)).body.renamed, 3);
   assert.equal(fs.readFileSync(path.join(dir, `${code}_03.xmp`), 'utf8'), 'side 3');
+  assert.equal(fs.readFileSync(path.join(dir, `${code}_03.jpg.xmp`), 'utf8'), 'darktable 3');
 
   // Shift every frame by one: _01 → _02 while _02 is itself moving.
   const files = (await ctx.call('POST', `/api/rolls/${r.id}/scans/commit`, { folder: 'ren', offset: 1 })).body;
@@ -121,7 +123,7 @@ test('renaming never overwrites, moves sidecars, survives re-matching and can be
   assert.equal((await ctx.call('POST', `/api/rolls/${r.id}/rename`)).body.renamed, 3);
   assert.equal(fs.readFileSync(path.join(dir, `${code}_04.xmp`), 'utf8'), 'side 3');
   assert.equal((await ctx.call('POST', `/api/rolls/${r.id}/rename/undo`)).body.renamed, 3);
-  assert.deepEqual(fs.readdirSync(dir).sort(), ['D1.jpg', 'D1.xmp', 'D2.jpg', 'D2.xmp', 'D3.jpg', 'D3.xmp']);
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['D1.jpg', 'D1.xmp', 'D2.jpg', 'D2.xmp', 'D3.jpg', 'D3.jpg.xmp', 'D3.xmp']);
   assert.equal(fs.readFileSync(path.join(dir, 'D3.xmp'), 'utf8'), 'side 3');
   await step(r.id, 'exposed');
 });
@@ -179,6 +181,34 @@ test('reminders: film you use that runs low, and film about to expire', async ()
   await ctx.call('PUT', '/api/settings', { expiry_days: 10 });
   assert.deepEqual(await low('expiring'), []);
   assert.equal((await ctx.call('PUT', '/api/settings', { low_stock_at: 'x' })).status, 400);
+});
+
+test('a reminder marked as not needed stays away until the film runs out again', async () => {
+  const c = await makeApp();
+  const call = async (...a) => (await c.call(...a)).body;
+  const film = (await call('GET', '/api/stocks'))[0];
+  const camera = await call('POST', '/api/cameras', { name: 'A', format: '35mm' });
+  const purchase = (qty) => call('POST', '/api/rolls/purchase', { stock_id: film.id, format: '35mm', exposures: 36, qty });
+  const shoot = async (rolls) => { for (const r of rolls) { await call('POST', `/api/rolls/${r.id}/load`, { camera_id: camera.id }); await call('POST', `/api/rolls/${r.id}/status`, { to: 'exposed' }); } };
+  const left = async () => (await call('GET', '/api/reminders')).map((r) => r.left);
+  const rolls = await purchase(3);
+  await shoot(rolls.slice(0, 2));
+  const [r] = await call('GET', '/api/reminders');
+  assert.equal(r.left, 1);
+  const { about } = await call('POST', '/api/reminders/hide', { key: r.key });
+  assert.deepEqual(await left(), []);
+  await shoot(rolls.slice(2));
+  assert.deepEqual(await left(), [], 'the last roll being used is not news');
+  assert.equal((await call('GET', '/api/reminders/hidden')).count, 1);
+  await call('POST', '/api/reminders/hide', { key: about, hidden: false });
+  assert.deepEqual(await left(), [0]);
+  await call('POST', '/api/reminders/hide', { key: (await call('GET', '/api/reminders'))[0].key });
+  const more = await purchase(5);
+  assert.deepEqual(await left(), []);
+  await shoot(more);
+  assert.deepEqual(await left(), [0], 'bought again and used up');
+  assert.equal((await c.call('POST', '/api/reminders/hide', { key: 'nope' })).status, 404);
+  await c.app.close();
 });
 
 test('stats and film comparison follow the camera each frame was shot with', async () => {
