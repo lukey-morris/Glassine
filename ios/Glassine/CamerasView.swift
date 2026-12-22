@@ -70,7 +70,7 @@ struct SyncButton: View {
         Button(action: action) {
             if store.sync == .syncing { ProgressView() }
             else if trouble { Label("Sync problem", systemImage: "exclamationmark.icloud").foregroundStyle(.red) }
-            else if n > 0 { Label("\(n) to sync", systemImage: "arrow.triangle.2.circlepath").labelStyle(.titleAndIcon) }
+            else if n > 0 { HStack(spacing: 6) { Image(systemName: "arrow.triangle.2.circlepath").accessibilityHidden(true); Text("\(n) to sync") } } // a toolbar shows only a Label's icon
             else { Label("Synced", systemImage: "checkmark.icloud") }
         }
         .accessibilityIdentifier("sync")
