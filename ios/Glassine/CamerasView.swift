@@ -6,8 +6,6 @@ struct CamerasView: View {
     @Environment(Store.self) private var store
     @State private var path: [Int] = [] // roll ids
     @State private var loading: Camera?
-    @State private var showSync = false
-    @State private var addingFilm = false
 
     var body: some View {
         let lib = store.library
@@ -36,14 +34,8 @@ struct CamerasView: View {
             }
             .navigationTitle("Cameras")
             .navigationDestination(for: Int.self) { RollView(rollId: $0) }
-            .refreshable { store.syncSoon() }
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { SyncButton { showSync = true } }
-                ToolbarItem(placement: .topBarTrailing) { Button("Add film", systemImage: "barcode.viewfinder") { addingFilm = true } }
-            }
+            .syncing()
             .sheet(item: $loading) { cam in LoadView(camera: cam) { path = [$0] } }
-            .sheet(isPresented: $showSync) { SyncView() }
-            .sheet(isPresented: $addingFilm) { AddFilmView() }
         }
     }
 }
@@ -120,7 +112,7 @@ struct LoadView: View {
                 }
                 if chosen != nil { Section("Shoot at ISO") { TextField("ISO", text: $iso).keyboardType(.numberPad) } }
             }
-            .overlay { if rolls.isEmpty { ContentUnavailableView("No \(formatNames[camera.format] ?? camera.format) film in stock", systemImage: "film", description: Text("Scan a film box from the Cameras screen, then sync.")) } }
+            .overlay { if rolls.isEmpty { ContentUnavailableView("No \(formatNames[camera.format] ?? camera.format) film in stock", systemImage: "film", description: Text("Add it on the Stock tab, then sync.")) } }
             .navigationTitle("Load \(camera.name)").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

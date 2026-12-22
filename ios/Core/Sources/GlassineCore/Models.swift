@@ -109,6 +109,11 @@ public struct Roll: Codable, Identifiable, Equatable, Sendable {
     public var loadedOn: String?
     public var expiresOn: String?
     public var logMode: String
+    public var storage: String?
+    public var lab: String?
+    public var finishedOn: String?
+    public var sentOn: String?
+    public var returnedOn: String?
     public var frames: [Frame]?
 
     public var shots: [Frame] { frames ?? [] }
@@ -123,8 +128,18 @@ public struct Library: Codable, Equatable, Sendable {
     public var barcodes: [Barcode] = []
     public var loaded: [Roll] = []
     public var inStock: [Roll] = []
+    // Missing from computers before 0.5.0 and from copies saved by earlier versions of this app, so
+    // these have to stay optional: a copy that can't be read would lose unsent shots.
+    /// Finished, but not scanned yet.
+    public var developing: [Roll]?
+    public var labs: [String]?
+    public var low: [LowStock]?
+    public var stats: [Stats]?
 
     public init() {}
+
+    /// Whether the computer understands moving stock, following rolls to the lab, and prices.
+    public var canManageStock: Bool { developing != nil }
 
     public func camera(_ id: Int?) -> Camera? { cameras.first { $0.id == id } }
     public func lens(_ id: Int?) -> Lens? { lenses.first { $0.id == id } }

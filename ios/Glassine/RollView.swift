@@ -39,10 +39,11 @@ struct RollView: View {
         .overlay { if roll.shots.isEmpty { ContentUnavailableView("No frames yet", systemImage: "camera.aperture", description: Text("Tap Log shot each time you press the shutter.")) } }
         .safeAreaInset(edge: .bottom) { controls(roll) }
         .navigationTitle(store.library.camera(roll.cameraId)?.name ?? "Roll").navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar) // room for the big button
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Finish roll") { finishing = true } } }
         .confirmationDialog("Finish this roll?", isPresented: $finishing, titleVisibility: .visible) {
             Button("Finish roll") { store.finish(roll); dismiss() }
-        } message: { Text("\(counted(roll.shots.count, "frame")) logged. The roll moves to Exposed on your computer.") }
+        } message: { Text("\(counted(roll.shots.count, "frame")) logged. The roll moves to the Lab tab, ready to develop.") }
         .sheet(item: $editing) { FrameEditor(frame: $0, roll: roll) }
         .fullScreenCover(item: $photoFor) { f in CameraPicker { store.setPhoto($0, for: f) }.ignoresSafeArea() }
         .sensoryFeedback(.impact, trigger: taps)

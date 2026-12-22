@@ -115,6 +115,91 @@ final class NotebookTests: XCTestCase {
         XCTAssertEqual(copy, n)
     }
 
+    /// What a 0.5.0 computer adds.
+    func newer() throws -> Notebook {
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Self.state) as? [String: Any])
+        var six = (json["in_stock"] as! [[String: Any]])[0]
+        six["storage"] = "fridge"
+        var seven = six; seven["id"] = 7
+        var eight = six; eight["id"] = 8; eight["expires_on"] = "2026-03-01"
+        json["in_stock"] = [six, seven, eight]
+        json["developing"] = [[String: Any]]()
+        json["labs"] = ["Hillvale"]
+        json["low"] = [["stock_id": 12, "stock": "Ilford HP5 Plus", "format": "120", "left": 1]]
+        json["stats"] = [["year": "2026", "months": [["month": 1, "rolls": 2, "frames": 72]], "totals": ["rolls": 2, "frames": 72, "cost_cents": 5000, "cost_per_frame_cents": 69],
+                          "films": [["id": 12, "name": "Ilford HP5 Plus", "count": 2]], "cameras": [[String: Any]](), "lenses": [[String: Any]]()]]
+        var n = Notebook()
+        _ = n.refresh(try Wire.decoder.decode(Library.self, from: JSONSerialization.data(withJSONObject: json)), at: now)
+        return n
+    }
+
+    func testWhatAnEarlierVersionSavedStillReads() throws {
+        // Nothing the phone saved before may become unreadable, or unsent shots are lost.
+        var old = try notebook()
+        old.quickShot(rollId: 5, at: now)
+        XCTAssertFalse(old.library.canManageStock)
+        let saved = try XCTUnwrap(String(data: JSONEncoder().encode(old), encoding: .utf8))
+        for key in ["developing", "stats", "labs", "low", "storage", "sentOn"] { XCTAssertFalse(saved.contains("\"\(key)\""), key) }
+        XCTAssertEqual(try JSONDecoder().decode(Notebook.self, from: Data(saved.utf8)).unsent, 1)
+        old.finish(old.library.loaded[0], at: now)
+        XCTAssertNil(old.library.developing)
+    }
+
+    func testStockIsGroupedMovedAndRemoved() throws {
+        var n = try newer()
+        var g = try XCTUnwrap(StockGroup.all(n.library.inStock).first)
+        XCTAssertEqual(g.rolls.count, 3)
+        XCTAssertEqual(g.lots.map { $0.rolls.map(\.id) }, [[8], [6, 7]], "the soonest to expire comes first")
+        n.restock([g.lots[1].rolls[0]], storage: "freezer", expires: "2027-02-01")
+        XCTAssertEqual(n.changes.count, 1)
+        XCTAssertEqual(n.changes[0].fields["storage"], .string("freezer"))
+        XCTAssertNil(n.changes[0].fields["expires_on"], "only what changed is sent")
+        n.restock(n.library.inStock, storage: "freezer", expires: nil)
+        XCTAssertEqual(n.library.inStock.map(\.storage), ["freezer", "freezer", "freezer"])
+        XCTAssertEqual(n.changes.last?.fields["expires_on"], .null)
+        n.remove([n.library.inStock[0]])
+        g = try XCTUnwrap(StockGroup.all(n.library.inStock).first)
+        XCTAssertEqual(g.lots.map(\.rolls.count), [2])
+        XCTAssertEqual(n.library.stats?.first?.totals.costPerFrameCents, 69)
+        XCTAssertEqual(try JSONDecoder().decode(Notebook.self, from: JSONEncoder().encode(n)), n)
+    }
+
+    func testARollGoesToTheLabAndBackOffline() throws {
+        var n = try newer()
+        n.finish(n.library.loaded[0], at: now)
+        var r = try XCTUnwrap(n.library.developing?.first)
+        XCTAssertEqual(r.status, "exposed")
+        n.sendToLab(r, lab: "Hillvale", day: "2026-12-22")
+        r = try XCTUnwrap(n.library.developing?.first)
+        XCTAssertEqual([r.status, r.lab, r.sentOn], ["at_lab", "Hillvale", "2026-12-22"])
+        n.developed(r, lab: r.lab, cents: 1800, day: "2026-12-29")
+        XCTAssertEqual(n.library.developing?.first?.status, "developed")
+        XCTAssertEqual(n.changes.last?.fields["dev_cost_cents"], .int(1800))
+        XCTAssertEqual(n.changes.map(\.kind), [.finish, .status, .status])
+    }
+
+    func testFilmAddedOfflineIsListedAsWaiting() throws {
+        var n = try newer()
+        n.purchase(nil, stockId: 12, format: "120", exposures: 12, boxes: 3, pack: 1, expires: nil, storage: "shelf", cents: 1450, at: now)
+        XCTAssertEqual(n.arriving, [Arriving(id: n.changes[0].id, film: "Ilford HP5 Plus", format: "120", rolls: 3, storage: "shelf")])
+        n.received([PushResult(id: n.changes[0].id, ok: false, error: "No")])
+        XCTAssertTrue(n.arriving.isEmpty, "a refused purchase is on the Sync screen instead")
+    }
+
+    func testExpiryAndMoney() {
+        XCTAssertEqual(Expiry("2026-12-21", today: "2026-12-22"), .expired)
+        XCTAssertEqual(Expiry("2026-12-22", today: "2026-12-22"), .soon)
+        XCTAssertEqual(Expiry("2027-06-22", today: "2026-12-22"), .soon)
+        XCTAssertEqual(Expiry("2027-06-23", today: "2026-12-22"), .fine)
+        XCTAssertEqual(Expiry(nil, today: "2026-12-22"), .fine)
+        XCTAssertEqual(Cents.parse("14.50"), 1450)
+        XCTAssertEqual(Cents.parse("$14,5"), 1450)
+        XCTAssertEqual(Cents.parse("19.99"), 1999)
+        XCTAssertNil(Cents.parse(""))
+        XCTAssertNil(Cents.parse("1,234.50"), "not guessed at")
+        XCTAssertNil(Cents.parse("-3"))
+    }
+
     func testPairingLinksAndBarcodes() {
         let f = String(repeating: "ab", count: 32)
         let link = PairingLink("glassine://pair?v=1&h=Lukes-Mac.local%2C192.168.1.4&p=47312&f=\(f)&c=x_y-z")

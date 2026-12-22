@@ -169,11 +169,15 @@ final class Store {
     func load(_ roll: Roll, into camera: Camera, iso: Int) { notebook.load(roll, into: camera, iso: iso, at: .now); syncSoon() }
     func finish(_ roll: Roll) { notebook.finish(roll, at: .now); syncSoon() }
 
-    func purchase(_ box: Barcode?, stockId: Int, format: String, exposures: Int?, boxes: Int, pack: Int, expires: Date?) {
+    func purchase(_ box: Barcode?, stockId: Int, format: String, exposures: Int?, boxes: Int, pack: Int, expires: Date?, storage: String?, cents: Int?) {
         notebook.purchase(box, stockId: stockId, format: format, exposures: exposures, boxes: boxes, pack: pack,
-                          expires: expires.map { String(LocalTime.string($0).prefix(10)) }, at: .now)
+                          expires: expires.map(dayString), storage: storage, cents: cents, at: .now)
         syncSoon()
     }
+    func restock(_ rolls: [Roll], storage: String?, expires: String?) { notebook.restock(rolls, storage: storage, expires: expires); syncSoon() }
+    func remove(_ rolls: [Roll]) { notebook.remove(rolls); syncSoon() }
+    func sendToLab(_ roll: Roll, lab: String, on day: Date) { notebook.sendToLab(roll, lab: lab, day: dayString(day)); syncSoon() }
+    func developed(_ roll: Roll, lab: String, cents: Int?, on day: Date) { notebook.developed(roll, lab: lab, cents: cents, day: dayString(day)); syncSoon() }
 
     func setPhoto(_ image: UIImage, for f: Frame) {
         let file = Ids.make() + ".jpg"

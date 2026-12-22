@@ -49,6 +49,9 @@ struct SyncView: View {
         case .finish: "Finishing a roll"
         case .frame: "Frame \(c.fields["number"]?.int ?? 0)"
         case .deleteFrame: "Deleting a frame"
+        case .stock: "Moving or correcting a roll in stock"
+        case .remove: "Removing a roll from stock"
+        case .status: c.fields["to"]?.string == "at_lab" ? "Sending a roll to the lab" : "Marking a roll developed"
         case .purchase: "Adding \(counted(c.fields["qty"]?.int ?? 0, "roll")) of film"
         }
     }

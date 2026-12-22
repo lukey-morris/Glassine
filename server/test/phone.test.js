@@ -144,6 +144,58 @@ test('film boxes scanned on the phone are added once', async () => {
   assert.deepEqual(s.barcodes, [{ code: '4006381333931', stock_id: hp5.id, format: '35mm', exposures: 36, pack: 5 }]);
 });
 
+test('stock is moved, corrected and removed from the phone', async () => {
+  const buy = { id: 'buy-2', type: 'purchase', stock_id: hp5.id, format: '120', exposures: 12, qty: 3, storage: 'fridge', unit_price_cents: 1450 };
+  await push(buy);
+  const mine = async () => (await state()).in_stock.filter((r) => r.format === '120');
+  const [a, b, c] = await mine();
+  assert.equal(a.storage, 'fridge');
+  assert.equal((await ctx.call('GET', `/api/rolls/${a.id}`)).body.price_cents, 1450);
+  const ref = (r) => ({ roll_id: r.id, stock_id: r.stock_id });
+  const ops = [
+    { id: 's1', type: 'stock', ...ref(a), storage: 'freezer' },
+    { id: 's2', type: 'stock', ...ref(b), expires_on: '2027-05-31' },
+    { id: 's3', type: 'remove', ...ref(c) },
+  ];
+  assert.ok((await push(...ops)).every((r) => r.ok));
+  // The removed roll's id goes to the next one bought. A repeated removal must leave that one alone.
+  await ctx.call('POST', '/api/rolls/purchase', { stock_id: hp5.id, format: '120', qty: 1 });
+  assert.equal((await mine()).some((r) => r.id === c.id), true, 'the id was reused');
+  assert.ok((await push(...ops)).every((r) => r.ok));
+  const now = await mine();
+  assert.equal(now.length, 3);
+  assert.deepEqual([now.find((r) => r.id === a.id).storage, now.find((r) => r.id === b.id).storage], ['freezer', 'fridge']);
+  assert.equal(now.find((r) => r.id === b.id).expires_on, '2027-05-31');
+  const inCamera = (await state()).loaded[0];
+  assert.equal((await push({ id: 's4', type: 'remove', ...ref(inCamera) }))[0].ok, false, 'only film in stock can be removed');
+});
+
+test('a finished roll is followed to the lab and back, never backwards', async () => {
+  const roll = (await state()).developing[0];
+  assert.equal(roll.status, 'exposed');
+  const ref = { roll_id: roll.id, stock_id: roll.stock_id, roll_code: roll.code };
+  const lab = { id: 'l1', type: 'status', ...ref, to: 'at_lab', date: '2026-12-22', lab: 'Hillvale' };
+  const back = { id: 'l2', type: 'status', ...ref, to: 'developed', date: '2026-12-29', dev_cost_cents: 1800 };
+  assert.ok((await push(lab, back, lab, back)).every((r) => r.ok));
+  const s = await state();
+  const r = s.developing.find((x) => x.id === roll.id);
+  assert.deepEqual([r.status, r.lab, r.sent_on, r.returned_on], ['developed', 'Hillvale', '2026-12-22', '2026-12-29']);
+  assert.deepEqual(s.labs, ['Hillvale']);
+  assert.equal((await ctx.call('GET', `/api/rolls/${roll.id}`)).body.events.length, 5, 'bought, loaded, finished, sent and developed, each once');
+  const loaded = s.loaded[0];
+  assert.equal((await push({ id: 'l3', type: 'status', roll_id: loaded.id, stock_id: loaded.stock_id, to: 'at_lab' }))[0].ok, false);
+});
+
+test('the phone gets the same stats as the desktop', async () => {
+  const { stats } = await state();
+  const { body: desk } = await ctx.call('GET', '/api/stats?year=latest');
+  const { years, ...latest } = desk;
+  assert.deepEqual(stats[0], latest);
+  assert.equal(stats.at(-1).year, null);
+  assert.deepEqual(stats.at(-1).totals, (await ctx.call('GET', '/api/stats')).body.totals);
+  assert.ok(years.length);
+});
+
 test('restoring a backup keeps the phone paired; removing it cuts it off', async () => {
   const made = ctx.app.backups.create('manual');
   ctx.db.prepare('DELETE FROM sync_op').run();

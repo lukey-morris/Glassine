@@ -66,9 +66,47 @@ final class GlassineUITests: XCTestCase {
         XCTAssertTrue(labelled("Nothing", in: app).waitForExistence(timeout: 5), app.debugDescription)
         shot("6-sync")
         app.buttons["Done"].tap()
-        app.buttons["Add film"].tap()
-        XCTAssertTrue(app.buttons["Add without a barcode"].waitForExistence(timeout: 5))
-        app.buttons["Add without a barcode"].tap()
-        shot("7-add-film")
+
+        // Stock: move one of the two rolls left, then buy more.
+        app.tabBars.buttons["Stock"].tap()
+        let hp5 = labelled("Ilford HP5 Plus", in: app)
+        XCTAssertTrue(hp5.waitForExistence(timeout: 5), app.debugDescription)
+        shot("7-stock")
+        hp5.tap()
+        let lot = app.buttons["lot"].firstMatch
+        XCTAssertTrue(lot.waitForExistence(timeout: 5), app.debugDescription)
+        lot.tap()
+        XCTAssertTrue(app.steppers.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        app.steppers.firstMatch.buttons.element(boundBy: 0).tap() // one roll fewer
+        labelled("Kept in", in: app).tap()
+        app.buttons["Freezer"].firstMatch.tap()
+        shot("8-move")
+        app.navigationBars.buttons["Save"].tap()
+        XCTAssertTrue(labelled("Freezer", in: app).waitForExistence(timeout: 5), app.debugDescription)
+        app.buttons["Add more"].tap()
+        XCTAssertTrue(app.buttons["Add 1 roll"].waitForExistence(timeout: 5), app.debugDescription)
+        shot("9-add-film")
+        app.buttons["Add 1 roll"].tap()
+
+        // Finish the roll and send it to the lab.
+        app.tabBars.buttons["Cameras"].tap()
+        labelled("Leica M4", in: app).tap()
+        app.navigationBars.buttons["Finish roll"].tap()
+        app.sheets.buttons["Finish roll"].firstMatch.exists ? app.sheets.buttons["Finish roll"].firstMatch.tap() : app.buttons.matching(identifier: "Finish roll").element(boundBy: 1).tap()
+        XCTAssertTrue(app.tabBars.buttons["Lab"].waitForExistence(timeout: 5), app.debugDescription)
+        app.tabBars.buttons["Lab"].tap()
+        XCTAssertTrue(app.buttons["Send to lab"].waitForExistence(timeout: 5), app.debugDescription)
+        shot("10-lab")
+        app.buttons["Send to lab"].tap()
+        let lab = app.textFields["lab"]
+        XCTAssertTrue(lab.waitForExistence(timeout: 5), app.debugDescription)
+        app.navigationBars.buttons["Save"].tap() // the lab used last is filled in
+        XCTAssertTrue(app.buttons["Mark developed"].waitForExistence(timeout: 5), app.debugDescription)
+
+        app.tabBars.buttons["Stats"].tap()
+        XCTAssertTrue(labelled("Cost per frame", in: app).waitForExistence(timeout: 10), app.debugDescription)
+        expectation(for: NSPredicate(format: "label == 'Synced'"), evaluatedWith: app.buttons["sync"].firstMatch)
+        waitForExpectations(timeout: 40)
+        shot("11-stats")
     }
 }

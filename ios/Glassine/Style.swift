@@ -1,4 +1,5 @@
 import AVFoundation
+import GlassineCore
 import SwiftUI
 
 /// The main action: near-black on light, near-white on dark.
@@ -29,3 +30,10 @@ struct ScannerSheet: View {
 func apertureText(_ a: Double?) -> String? { a.map { "f/" + $0.formatted(.number.precision(.fractionLength(0...1)).grouping(.never).locale(Locale(identifier: "en_US_POSIX"))) } }
 let formatNames = ["35mm": "35mm", "120": "120", "sheet": "Sheet", "half_frame": "Half frame"]
 func counted(_ n: Int, _ one: String) -> String { "\(n) \(one)\(n == 1 ? "" : "s")" }
+
+/// Days are kept as yyyy-MM-dd.
+func dayString(_ d: Date) -> String { String(LocalTime.string(d).prefix(10)) }
+func today() -> String { dayString(.now) }
+func dayDate(_ s: String?) -> Date? { s.flatMap { LocalTime.date($0.prefix(10) + "T12:00:00") } }
+func dayText(_ s: String, _ style: Date.FormatStyle) -> String { dayDate(s)?.formatted(style) ?? s }
+func money(_ cents: Int) -> String { (Double(cents) / 100).formatted(.currency(code: Locale.current.currency?.identifier ?? "AUD")) }
