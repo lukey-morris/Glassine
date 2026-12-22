@@ -1,8 +1,11 @@
 import SwiftUI
 
 struct MainView: View {
-    enum Page: Hashable { case cameras, stock, lab, stats }
-    @State private var page = Page.cameras
+    enum Page: String, CaseIterable {
+        case cameras, stock, lab, stats
+        var name: String { rawValue.capitalized }
+    }
+    @State private var page = Page(rawValue: UserDefaults.standard.string(forKey: Setting.startPage) ?? "") ?? .cameras
 
     var body: some View {
         TabView(selection: $page) {
@@ -14,15 +17,20 @@ struct MainView: View {
     }
 }
 
-/// The sync button at the top left, and pulling down to sync. The same on every tab.
+/// The sync and Settings buttons at the top left, and pulling down to sync. The same on every tab.
 private struct Syncing: ViewModifier {
     @Environment(Store.self) private var store
     @State private var showing = false
+    @State private var settings = false
     func body(content: Content) -> some View {
         content
             .refreshable { store.syncSoon() }
-            .toolbar { ToolbarItem(placement: .topBarLeading) { SyncButton { showing = true } } }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { SyncButton { showing = true } }
+                ToolbarItem(placement: .topBarLeading) { Button("Settings", systemImage: "gearshape") { settings = true } }
+            }
             .sheet(isPresented: $showing) { SyncView() }
+            .sheet(isPresented: $settings) { SettingsView() }
     }
 }
 extension View { func syncing() -> some View { modifier(Syncing()) } }

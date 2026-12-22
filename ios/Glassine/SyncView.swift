@@ -2,6 +2,14 @@ import GlassineCore
 import SwiftUI
 
 struct SyncView: View {
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack { SyncDetails().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } } }
+    }
+}
+
+/// On its own from the sync button, and inside Settings.
+struct SyncDetails: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var confirmDiscard = false
@@ -9,33 +17,30 @@ struct SyncView: View {
 
     var body: some View {
         let n = store.notebook
-        NavigationStack {
-            List {
+        List {
+            Section {
+                LabeledContent("Computer", value: store.computer?.name ?? "Not paired")
+                LabeledContent("Last synced") { if let d = n.syncedAt { Text(d, format: .relative(presentation: .named)) } else { Text("Not yet") } }
+                LabeledContent("Waiting to sync", value: n.unsent == 0 ? "Nothing" : [n.waiting.isEmpty ? nil : counted(n.waiting.count, "change"), n.waitingPhotos.isEmpty ? nil : counted(n.waitingPhotos.count, "photo")].compactMap { $0 }.joined(separator: ", "))
+                Button("Sync now") { store.syncSoon() }.disabled(store.sync == .syncing)
+            } footer: { Text(status) }
+            Section {
+                LabeledContent("Cloud sync", value: n.synced.relay.map(\.host) ?? "Off")
+            } footer: { Text(n.synced.relay == nil ? "Optional. This iPhone and your computer sync on the same Wi-Fi. To sync from anywhere, turn on Cloud sync in Glassine on your computer." : "Away from your Wi-Fi, encrypted messages go through your own website. You can turn this off in Glassine on your computer.") }
+            if !n.refused.isEmpty || !n.refusedPhotos.isEmpty {
                 Section {
-                    LabeledContent("Computer", value: store.computer?.name ?? "Not paired")
-                    LabeledContent("Last synced") { if let d = n.syncedAt { Text(d, format: .relative(presentation: .named)) } else { Text("Not yet") } }
-                    LabeledContent("Waiting to sync", value: n.unsent == 0 ? "Nothing" : [n.waiting.isEmpty ? nil : counted(n.waiting.count, "change"), n.waitingPhotos.isEmpty ? nil : counted(n.waitingPhotos.count, "photo")].compactMap { $0 }.joined(separator: ", "))
-                    Button("Sync now") { store.syncSoon() }.disabled(store.sync == .syncing)
-                } footer: { Text(status) }
-                Section {
-                    LabeledContent("Cloud sync", value: n.synced.relay.map(\.host) ?? "Off")
-                } footer: { Text(n.synced.relay == nil ? "Optional. This iPhone and your computer sync on the same Wi-Fi. To sync from anywhere, turn on Cloud sync in Glassine on your computer." : "Away from your Wi-Fi, encrypted messages go through your own website. You can turn this off in Glassine on your computer.") }
-                if !n.refused.isEmpty || !n.refusedPhotos.isEmpty {
-                    Section {
-                        ForEach(n.refused) { c in VStack(alignment: .leading, spacing: 4) { Text(name(c)); Text(c.error ?? "").font(.footnote).foregroundStyle(.secondary) } }
-                        ForEach(n.refusedPhotos, id: \.self) { id in VStack(alignment: .leading, spacing: 4) { Text("A reference photo"); Text(n.photos[id]?.error ?? "").font(.footnote).foregroundStyle(.secondary) } }
-                        Button("Try again") { store.retryRefused() }
-                        Button("Discard these", role: .destructive) { confirmDiscard = true }
-                    } header: { Text("Your computer couldn't save these") } footer: { Text("They stay on this iPhone until you try again or discard them.") }
-                }
-                Section { Button("Forget this computer", role: .destructive) { confirmUnpair = true } }
+                    ForEach(n.refused) { c in VStack(alignment: .leading, spacing: 4) { Text(name(c)); Text(c.error ?? "").font(.footnote).foregroundStyle(.secondary) } }
+                    ForEach(n.refusedPhotos, id: \.self) { id in VStack(alignment: .leading, spacing: 4) { Text("A reference photo"); Text(n.photos[id]?.error ?? "").font(.footnote).foregroundStyle(.secondary) } }
+                    Button("Try again") { store.retryRefused() }
+                    Button("Discard these", role: .destructive) { confirmDiscard = true }
+                } header: { Text("Your computer couldn't save these") } footer: { Text("They stay on this iPhone until you try again or discard them.") }
             }
-            .navigationTitle("Sync").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .confirmationDialog("Discard them for good?", isPresented: $confirmDiscard, titleVisibility: .visible) { Button("Discard", role: .destructive) { store.discardRefused() } }
-            .confirmationDialog("Forget this computer?", isPresented: $confirmUnpair, titleVisibility: .visible) { Button("Forget", role: .destructive) { store.unpair(); dismiss() } }
-                message: { Text(n.unsent > 0 ? "What hasn't synced stays on this iPhone, and is sent when you pair with the same computer again." : "You can pair again at any time.") }
+            Section { Button("Forget this computer", role: .destructive) { confirmUnpair = true } }
         }
+        .navigationTitle("Sync").navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("Discard them for good?", isPresented: $confirmDiscard, titleVisibility: .visible) { Button("Discard", role: .destructive) { store.discardRefused() } }
+        .confirmationDialog("Forget this computer?", isPresented: $confirmUnpair, titleVisibility: .visible) { Button("Forget", role: .destructive) { store.unpair(); dismiss() } }
+            message: { Text(n.unsent > 0 ? "What hasn't synced stays on this iPhone, and is sent when you pair with the same computer again." : "You can pair again at any time.") }
     }
 
     private var status: String {

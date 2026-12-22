@@ -14,6 +14,9 @@ struct RollView: View {
     @State private var finishing = false
     @State private var takingOut = false
     @State private var taps = 0
+    @AppStorage(Setting.saveLocation) private var saveLocation = true
+    @AppStorage(Setting.vibrate) private var vibrate = true
+    @AppStorage(Setting.keepAwake) private var keepAwake = false
 
     var body: some View {
         if let roll = store.roll(rollId) { content(roll) } else {
@@ -27,7 +30,7 @@ struct RollView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(roll.film).font(.title2.bold())
                     Text([store.library.camera(roll.cameraId)?.name, "ISO \(roll.shotIso ?? roll.boxIso)", roll.code].compactMap { $0 }.joined(separator: " · ")).foregroundStyle(.secondary)
-                    if store.location.denied { Label("Location is off, so shots won't be on your map.", systemImage: "location.slash").font(.footnote).foregroundStyle(.secondary).padding(.top, 4) }
+                    if saveLocation && store.location.denied { Label("Location is off, so shots won't be on your map.", systemImage: "location.slash").font(.footnote).foregroundStyle(.secondary).padding(.top, 4) }
                 }
             }
             Section(roll.shots.isEmpty ? "" : "Frames") {
@@ -55,9 +58,15 @@ struct RollView: View {
         .sheet(item: $editing) { FrameEditor(frame: $0, roll: roll) }
         .sheet(item: $doubling) { f in ExposureEditor(ExtraExposure(lensId: f.lensId, aperture: f.aperture, shutter: f.shutter), frame: f, roll: roll, isNew: true) }
         .fullScreenCover(item: $photoFor) { f in CameraPicker { store.setPhoto($0, for: f) }.ignoresSafeArea() }
-        .sensoryFeedback(.impact, trigger: taps)
-        .onAppear { store.location.start() }
-        .onDisappear { store.location.stop() }
+        .sensoryFeedback(.impact, trigger: taps) { _, _ in vibrate }
+        .onAppear {
+            if saveLocation { store.location.start() }
+            UIApplication.shared.isIdleTimerDisabled = keepAwake
+        }
+        .onDisappear {
+            store.location.stop()
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
     }
 
     private func controls(_ roll: Roll) -> some View {

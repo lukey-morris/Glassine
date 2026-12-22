@@ -36,7 +36,7 @@ struct CamerasView: View {
             .navigationTitle("Cameras")
             .navigationDestination(for: Int.self) { RollView(rollId: $0) }
             .syncing()
-            .toolbar { if lib.canManageStock { ToolbarItem(placement: .topBarTrailing) { Button("Gear", systemImage: "slider.horizontal.3") { showGear = true } } } }
+            .toolbar { if lib.canManageStock { ToolbarItem(placement: .topBarTrailing) { Button("Gear", systemImage: "camera.badge.ellipsis") { showGear = true } } } }
             .sheet(isPresented: $showGear) { GearView() }
             .sheet(item: $loading) { cam in LoadView(camera: cam) { path = [$0] } }
         }

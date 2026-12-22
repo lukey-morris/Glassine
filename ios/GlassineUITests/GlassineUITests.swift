@@ -157,5 +157,26 @@ final class GlassineUITests: XCTestCase {
         expectation(for: NSPredicate(format: "label == 'Synced'"), evaluatedWith: app.buttons["sync"].firstMatch)
         waitForExpectations(timeout: 40)
         shot("14-stats")
+
+        tap(app.buttons["Settings"].firstMatch, toOpen: app.navigationBars["Settings"], in: app)
+        shot("15-settings")
+        labelled("Appearance", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        tap(app.buttons["Dark"], toOpen: labelled("Appearance, Dark", in: app), in: app)
+        shot("16-settings-dark")
+        labelled("Open on", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["Stock"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        app.buttons.matching(identifier: "Stock").allElementsBoundByIndex.last { $0.isHittable }?.tap()
+        app.switches["Save location with shots"].switches.firstMatch.tap()
+        tap(labelled("Computer", in: app), toOpen: app.navigationBars["Sync"], in: app)
+        shot("17-settings-sync")
+
+        // The choices are still there after a restart.
+        app.terminate()
+        app.launchEnvironment["PAIR_URL"] = nil
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Stock"].waitForExistence(timeout: 20), app.debugDescription)
+        shot("18-opens-on-stock")
+        tap(app.buttons["Settings"].firstMatch, toOpen: app.navigationBars["Settings"], in: app)
+        XCTAssertEqual(app.switches["Save location with shots"].value as? String, "0")
     }
 }
