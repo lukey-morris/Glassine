@@ -9,6 +9,7 @@ Logs shots in the field and syncs them to the desktop app over your own Wi-Fi, o
 - **Gear**: serial numbers, and archiving cameras and lenses you no longer use.
 - **Lab**: send finished rolls to the lab and mark them developed.
 - **Stats**: the desktop app's yearly stats, as of the last sync.
+- **Frame map**: open a frame to see where it was taken, whether it was logged on the phone or the computer. The map is Apple's, so Apple sees which area you look at.
 - **Settings**: whether shots save your location, vibration, keeping the screen on, light or dark, and which tab opens first.
 - Every change is saved on the phone first and stays there until the computer confirms it.
 

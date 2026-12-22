@@ -109,6 +109,11 @@ test('a frame logged on both keeps what the computer had', async () => {
   assert.deepEqual([r.ok, r.client_id], [true, 'mac1']);
   const [f] = (await state()).loaded[0].frames;
   assert.deepEqual([f.aperture, f.notes, f.lat, f.assumed], [8, 'from the Mac', 1, null]);
+  // The phone shows a place chosen on the computer as an area, not an exact point.
+  const placed = (await ctx.call('POST', `/api/rolls/${roll.id}/frames`, { number: 9, location: 'Fitzroy', lat: -37.8, lng: 144.98, place_point: 1 })).body;
+  const got = (await state()).loaded[0].frames.find((x) => x.number === 9);
+  assert.deepEqual([got.location, got.lat, got.place_point], ['Fitzroy', -37.8, 1]);
+  await ctx.call('DELETE', `/api/frames/${placed.id}`);
 
   // Deleting one the computer logged without a client id, as the phone names it.
   const extra = (await ctx.call('POST', `/api/rolls/${roll.id}/frames`, { number: 2 })).body;

@@ -89,6 +89,10 @@ public struct Frame: Codable, Identifiable, Equatable, Sendable {
     public var takenAt: String?
     public var lat: Double?
     public var lng: Double?
+    /// A place name typed on the computer.
+    public var location: String?
+    /// 1 when the point is the middle of that place, not where the camera was.
+    public var placePoint: Int?
     public var filter: String?
     public var notes: String?
     /// Carried-over fields nobody has confirmed, e.g. "aperture,shutter".
@@ -103,7 +107,7 @@ public struct Frame: Codable, Identifiable, Equatable, Sendable {
     public func isAssumed(_ field: String) -> Bool { assumed?.split(separator: ",").contains { $0 == field } ?? false }
 
     enum CodingKeys: String, CodingKey {
-        case serverId = "id", clientId, number, lensId, aperture, shutter, exposureComp, takenAt, lat, lng, filter, notes, assumed, hasPhoto, focus, exposureMode, exposures
+        case serverId = "id", clientId, number, lensId, aperture, shutter, exposureComp, takenAt, lat, lng, location, placePoint, filter, notes, assumed, hasPhoto, focus, exposureMode, exposures
     }
 
     public init(clientId: String, number: Int) { self.clientId = clientId; self.number = number }
@@ -121,6 +125,8 @@ public struct Frame: Codable, Identifiable, Equatable, Sendable {
         takenAt = try c.decodeIfPresent(String.self, forKey: .takenAt)
         lat = try c.decodeIfPresent(Double.self, forKey: .lat)
         lng = try c.decodeIfPresent(Double.self, forKey: .lng)
+        location = try c.decodeIfPresent(String.self, forKey: .location)
+        placePoint = try c.decodeIfPresent(Int.self, forKey: .placePoint)
         filter = try c.decodeIfPresent(String.self, forKey: .filter)
         notes = try c.decodeIfPresent(String.self, forKey: .notes)
         assumed = try c.decodeIfPresent(String.self, forKey: .assumed)
@@ -139,7 +145,7 @@ public struct Frame: Codable, Identifiable, Equatable, Sendable {
         if let v = f["shutter"] { shutter = v.string }
         if let v = f["exposure_comp"] { exposureComp = v.double }
         if let v = f["taken_at"] { takenAt = v.string }
-        if let v = f["lat"] { lat = v.double }
+        if let v = f["lat"] { lat = v.double; placePoint = nil }
         if let v = f["lng"] { lng = v.double }
         if let v = f["filter"] { filter = v.string }
         if let v = f["notes"] { notes = v.string }

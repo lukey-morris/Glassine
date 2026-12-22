@@ -89,7 +89,7 @@ A Lightroom-style view of your photos folder: the folder tree on the left (with 
 ### Stats, comparisons and the map
 - **Stats**: rolls per year, cost per frame, and your most-used film, cameras and lenses.
 - **Compare film**: the same film side by side across cameras, ISOs or labs.
-- **Map**: every frame that has a location. Map images come from OpenStreetMap, so it can see which area you look at. Your photos and notes aren't sent.
+- **Map**: every frame that has a location. A frame also shows its own small map when you open it, on the computer and in the iPhone app. On the computer, map images come from OpenStreetMap, so it can see which area you look at. Your photos and notes aren't sent.
 - **Place search**: start typing in any Location field to find a town, city or suburb. These come with the app and work offline. For a street or landmark, press Enter to search the whole map, which sends what you typed to OpenStreetMap. Choosing a place also puts the frames on the map and its coordinates in your scans, but never replaces a GPS point. You can still type anything you like.
 
 ![Stats](docs/screenshots/stats.png)

@@ -73,8 +73,12 @@ final class GlassineUITests: XCTestCase {
 
         app.buttons["frame-3"].firstMatch.tap()
         let notes = app.descendants(matching: .any)["notes"].firstMatch
-        XCTAssertTrue(notes.waitForExistence(timeout: 5))
-        notes.tap()
+        XCTAssertTrue(app.navigationBars["Frame 3"].waitForExistence(timeout: 5), app.debugDescription)
+        let map = app.descendants(matching: .any)["frameMap"].firstMatch
+        XCTAssertTrue(map.waitForExistence(timeout: 5), app.debugDescription)
+        sleep(4) // for the map's pictures
+        shot("5-map")
+        reach(notes, in: app)
         notes.typeText("From the phone")
         shot("5-frame")
         app.buttons["Save"].tap()

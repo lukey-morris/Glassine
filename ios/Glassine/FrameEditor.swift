@@ -1,4 +1,5 @@
 import GlassineCore
+import MapKit
 import SwiftUI
 
 struct FrameEditor: View {
@@ -43,6 +44,7 @@ struct FrameEditor: View {
                     if lib.canLogDetails { FocusAndMode(focus: $focus, mode: $draft.exposureMode) }
                     TextField("Filter", text: $draft.filter.orEmpty)
                 }
+                if let lat = frame.lat, let lng = frame.lng { FrameMap(frame: frame, at: CLLocationCoordinate2D(latitude: lat, longitude: lng)) }
                 Section("Notes") { TextField("Notes", text: $draft.notes.orEmpty, axis: .vertical).lineLimit(3...).accessibilityIdentifier("notes") }
                 if lib.canLogDetails {
                     Section("Double exposure") {
@@ -90,5 +92,29 @@ struct FrameEditor: View {
         if focus != Focus.shown(frame.focus) { c["focus"] = Value(Focus.stored(focus)) }
         if draft.exposureMode != frame.exposureMode { c["exposure_mode"] = Value(draft.exposureMode) }
         return c
+    }
+}
+
+/// Where the frame was taken. The small map doesn't move, so it never gets in the way of scrolling.
+private struct FrameMap: View {
+    let frame: Frame, at: CLLocationCoordinate2D
+    private var near: Bool { frame.placePoint == 1 }
+    private var place: String? { frame.location.flatMap { $0.isEmpty ? nil : $0 } }
+
+    var body: some View {
+        Section {
+            Map(initialPosition: .region(MKCoordinateRegion(center: at, latitudinalMeters: near ? 12000 : 1200, longitudinalMeters: near ? 12000 : 1200)), interactionModes: []) {
+                Marker("Frame \(frame.number)", systemImage: "camera.fill", coordinate: at).tint(Color.amber)
+            }
+            .frame(height: 180).listRowInsets(EdgeInsets())
+            .accessibilityElement(children: .ignore).accessibilityLabel("Map of where this frame was taken").accessibilityIdentifier("frameMap")
+            Button("Open in Maps", systemImage: "map") {
+                let item = MKMapItem(placemark: MKPlacemark(coordinate: at))
+                item.name = "\(frame.number)"
+                item.openInMaps()
+            }
+        } header: { Text("Location") } footer: {
+            if let place { Text(near ? "Somewhere in \(place)" : place) }
+        }
     }
 }

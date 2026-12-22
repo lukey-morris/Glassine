@@ -279,7 +279,7 @@ export default async function libraryRoutes(app, { db, config, backups, activity
     const rel = toRelative(root, String(req.query.path || ''));
     const files = await listImages(root, rel);
     const scans = new Map(db.prepare(`SELECT sf.id, sf.path, sf.kind, sf.roll_id, sf.frame_id, sf.exif_written_at,
-        f.number AS frame_number, f.lens_id, f.location, f.filter, f.aperture, f.shutter, f.notes, f.taken_at, f.rating, f.flag, sf.rating_written, sf.original_name, l.name AS lens_name
+        f.number AS frame_number, f.lens_id, f.location, f.lat, f.lng, f.place_point, f.filter, f.aperture, f.shutter, f.notes, f.taken_at, f.rating, f.flag, sf.rating_written, sf.original_name, l.name AS lens_name
       FROM scan_file sf LEFT JOIN frame f ON f.id = sf.frame_id LEFT JOIN lens l ON l.id = f.lens_id
       WHERE sf.path IN (SELECT value FROM json_each(?))`).all(JSON.stringify(files.map((f) => f.path)))
       .map((s) => [s.path, { ...s, rating_pending: ratingKey(s) !== null && ratingKey(s) !== s.rating_written }]));
