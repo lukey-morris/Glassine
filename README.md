@@ -160,16 +160,9 @@ ExifTool comes bundled, so there's nothing else to install. **Settings → About
 
 ### First launch
 
-The builds aren't signed with an Apple or Microsoft developer certificate yet, so the first launch needs one extra step. (Signed and notarized Mac builds are set up and start once the Apple Developer account is in place. Each release's notes say which applies.)
+**macOS**: open the `.dmg` and drag **Glassine** to **Applications**. The app is signed and notarized by Apple, so it opens like any other app.
 
-**macOS**
-1. Open the `.dmg` and drag **Glassine** to **Applications**.
-2. Open Glassine. macOS says it can't verify the developer. Click **Done** (not Move to Trash).
-3. Open **System Settings → Privacy & Security**, scroll down to **Security** and click **Open Anyway** next to Glassine, then confirm with your password or Touch ID.
-
-You only need to do this once for each new version. If you prefer Terminal: `xattr -dr com.apple.quarantine /Applications/Glassine.app`
-
-**Windows**: if SmartScreen says "Windows protected your PC", click **More info → Run anyway**.
+**Windows**: the installer isn't signed with a Microsoft certificate yet. If SmartScreen says "Windows protected your PC", click **More info → Run anyway**.
 
 **Linux**: make the AppImage executable (`chmod +x Glassine-*.AppImage`) and run it, or install the `.deb` with `sudo apt install ./Glassine-*.deb`.
 
@@ -218,6 +211,7 @@ Glassine backs this file up every day it's open and keeps the last 30 days. **Se
 ## Roadmap
 
 - Signed Windows builds; an Intel Mac build.
+- Hosted cloud sync, if there's interest: switch on sync without a website of your own. See the [plan](docs/ideas/hosted-sync.md) and say so in [Discussions](https://github.com/lukey-morris/Glassine/discussions).
 
 ## Development
 
