@@ -58,8 +58,6 @@ struct GearView: View {
     }
 }
 
-extension Notebook.Gear: Identifiable { public var id: String { rawValue } }
-
 /// What can be typed about a camera or lens.
 private struct GearDraft: Equatable {
     var name = "", serial = "", format = "35mm", lensId: Int?, widest = ""

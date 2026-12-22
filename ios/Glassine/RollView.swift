@@ -173,7 +173,7 @@ struct FrameRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 settings.font(.callout)
                 HStack(spacing: 8) {
-                    if let t = LocalTime.date(frame.takenAt) { Text(t, format: .dateTime.day().month().hour().minute()) }
+                    if let t = LocalTime.date(frame.takenAt) { Text(t, format: .dateTime.day().month().hour().minute()).lineLimit(1).fixedSize() }
                     if frame.lat != nil { Image(systemName: "location.fill").accessibilityLabel("Has a location") }
                     if let e = frame.exposures { Text("\(e.count + 1) exposures") }
                     if let n = frame.notes { Text(n).lineLimit(1) }

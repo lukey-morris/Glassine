@@ -40,7 +40,7 @@ struct LabView: View {
                         actions(r).buttonBorderShape(.capsule).padding(.top, 8)
                     }
                     .padding(.vertical, 4)
-                    // Only rolls the computer doesn't have keep their frames here.
+                    // A roll finished on the computer has no frames here.
                     if r.frames == nil { row } else { NavigationLink(value: r.id) { row }.accessibilityIdentifier("finished-\(r.film)") }
                 }
             }
@@ -58,7 +58,7 @@ struct LabView: View {
     }
 }
 
-/// A finished roll that's kept on this phone, with its frames.
+/// A roll finished on this phone, with its frames.
 private struct FinishedRollView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -90,7 +90,7 @@ private struct FinishedRollView: View {
             .sheet(item: $editing) { FrameEditor(frame: $0, roll: roll) }
             .confirmationDialog("Delete this roll?", isPresented: $deleting, titleVisibility: .visible) {
                 Button("Delete roll", role: .destructive) { dismiss(); store.delete(roll) }
-            } message: { Text("Its \(counted(roll.shots.count, "frame")) and reference photos are deleted for good.") }
+            } message: { Text("Its \(counted(roll.shots.count, "frame"))\(roll.shots.contains { store.photo($0) != nil } ? " and reference photos" : "") will be deleted for good.") }
         } else { ContentUnavailableView("This roll is no longer here", systemImage: "film") }
     }
     @ViewBuilder

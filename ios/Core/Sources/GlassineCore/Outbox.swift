@@ -85,7 +85,6 @@ public struct Notebook: Codable, Equatable, Sendable {
             var r = lib.loaded.remove(at: i)
             r.status = "exposed"
             r.finishedOn = f["date"]?.string
-            if r.id > 0 { r.frames = nil } // the computer keeps them
             lib.developing?.append(r)
         case .unload:
             guard let i = lib.loaded.firstIndex(where: { $0.id == f["roll_id"]?.int }) else { return }
@@ -171,7 +170,7 @@ public struct Notebook: Codable, Equatable, Sendable {
     private static func change(_ id: Int?, in lib: inout Library, _ body: (inout Roll) -> Void) {
         if let i = lib.loaded.firstIndex(where: { $0.id == id }) { body(&lib.loaded[i]) }
         else if let i = lib.parked?.firstIndex(where: { $0.id == id }) { body(&lib.parked![i]) }
-        else if let i = lib.developing?.firstIndex(where: { $0.id == id }), id ?? 0 < 0 { body(&lib.developing![i]) }
+        else if let i = lib.developing?.firstIndex(where: { $0.id == id }), lib.developing![i].frames != nil { body(&lib.developing![i]) }
     }
 
     // MARK: Changing
@@ -209,7 +208,7 @@ public struct Notebook: Codable, Equatable, Sendable {
         add(.reload, ref(roll).merging(["camera_id": .int(camera.id), "date": .string(LocalTime.string(date))]) { $1 })
     }
 
-    public enum Gear: String, Sendable { case cameras, lenses }
+    public enum Gear: String, Identifiable, Sendable { case cameras, lenses; public var id: String { rawValue } }
     public mutating func setSerial(_ serial: String, _ kind: Gear, _ id: Int) { add(.gear, ["kind": .string(kind.rawValue), "gear_id": .int(id), "serial": Value(serial)]) }
     public mutating func setArchived(_ on: Bool, _ kind: Gear, _ id: Int) { add(.gear, ["kind": .string(kind.rawValue), "gear_id": .int(id), "archived": .int(on ? 1 : 0)]) }
 
@@ -330,7 +329,10 @@ public struct Notebook: Codable, Equatable, Sendable {
     /// A fresh copy from the computer. Returns the files of sent photos whose rolls are finished.
     public mutating func refresh(_ lib: Library, at date: Date) -> [String] {
         let own = ownThings
+        // The computer doesn't send the frames of finished rolls, so keep the ones that are here.
+        let frames = Dictionary((synced.loaded + (synced.parked ?? []) + (synced.developing ?? [])).compactMap { r in r.frames.map { (r.id, $0) } }) { a, _ in a }
         synced = lib
+        if synced.developing != nil { for i in synced.developing!.indices where synced.developing![i].frames == nil { synced.developing![i].frames = frames[synced.developing![i].id] } }
         syncedAt = date
         keep(own)
         if lib.adds != nil { offer() }

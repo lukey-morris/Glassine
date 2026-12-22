@@ -118,7 +118,7 @@ struct LoadView: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(r.film).foregroundStyle(.primary)
-                                    Text([counted(rolls.filter { same($0, r) }.count, "roll"), r.exposures.map { "\($0) exposures" }, r.expiresOn.map { "expires \($0.prefix(7))" }].compactMap { $0 }.joined(separator: " · "))
+                                    Text([counted(rolls.filter { same($0, r) }.count, "roll"), r.exposures.map { "\($0) exposures" }, r.expiresOn.map { "expires \(dayText($0, .dateTime.month(.abbreviated).year()))" }].compactMap { $0 }.joined(separator: " · "))
                                         .font(.subheadline).foregroundStyle(.secondary)
                                 }
                                 Spacer()

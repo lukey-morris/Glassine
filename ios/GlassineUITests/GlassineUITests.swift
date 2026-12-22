@@ -40,7 +40,10 @@ final class GlassineUITests: XCTestCase {
         tap(app.buttons["Add a camera"], toOpen: name, in: app)
         name.tap()
         name.typeText("Mamiya 7")
-        labelled("Film format", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let format = labelled("Film format", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        format.tap()
+        // The form can still be moving for the keyboard, and then it ignores the tap.
+        if !app.buttons["120"].waitForExistence(timeout: 4) { format.tap() }
         XCTAssertTrue(app.buttons["120"].waitForExistence(timeout: 8), app.debugDescription)
         app.buttons["120"].firstMatch.tap()
         shot("1c-add-camera")
@@ -113,6 +116,9 @@ final class GlassineUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Leica M4"].waitForExistence(timeout: 40), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Mamiya 7"].exists, "what was added before pairing is still here")
         shot("2-cameras")
+        app.tabBars.buttons["Lab"].tap()
+        tap(app.descendants(matching: .any)["finished-Kodak Gold 200"].firstMatch, toOpen: app.buttons["frame-2"].firstMatch, in: app) // still has its frames
+        app.tabBars.buttons["Cameras"].tap()
 
         // An empty camera: load film, then log.
         app.buttons["Load film"].firstMatch.tap()

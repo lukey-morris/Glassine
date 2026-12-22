@@ -131,6 +131,28 @@ final class OwnTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(Notebook.self, from: JSONEncoder().encode(n)), n)
     }
 
+    func testFinishedRollsKeepTheirFramesHere() throws {
+        var n = try alone()
+        let shots = n.library.developing![0].shots
+        _ = n.setPhoto("a.jpg", for: shots[0].clientId)
+        _ = n.refresh(try computer(), at: now)
+        n.received(answer(n.outgoing()))
+        n.uploaded(shots[0].clientId, file: "a.jpg")
+        var fresh = try computer() // sends finished rolls without frames
+        var roll = n.library.developing![0]
+        roll.frames = nil
+        fresh.developing = [roll]
+        XCTAssertEqual(n.refresh(fresh, at: now), [], "and the photo stays")
+        XCTAssertEqual(n.library.developing?[0].shots.map(\.clientId), shots.map(\.clientId))
+        n.edit(shots[1], in: n.library.developing![0], ["notes": .string("late")])
+        XCTAssertEqual(n.library.developing?[0].shots[1].notes, "late")
+        XCTAssertEqual(n.changes.map(\.kind), [.frame])
+        n.unpaired(from: "one")
+        XCTAssertEqual(n.library.developing?[0].shots.count, 2)
+        fresh.developing = []
+        XCTAssertEqual(n.refresh(fresh, at: now), ["a.jpg"], "until it's scanned")
+    }
+
     func testAnOlderComputerDoesntHideWhatWasAdded() throws {
         var n = try alone()
         XCTAssertFalse(n.canTake(try computer(adds: false)))
