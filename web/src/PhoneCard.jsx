@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { get, post, put, del } from './api.js';
 import { ErrorBox, Modal } from './ui.jsx';
 import { Qr } from './qr.jsx';
+import { useSyncNow } from './SyncButton.jsx';
 import { notify } from './toast.jsx';
 
 // SQLite's CURRENT_TIMESTAMP is UTC
@@ -12,6 +13,7 @@ function CloudSync({ relay, run, onStatus }) {
   const [url, setUrl] = useState(relay.url || '');
   const [change, setChange] = useState(!relay.url);
   const [busy, setBusy] = useState(false);
+  const [syncing, syncNow] = useSyncNow(onStatus);
   const save = async (body) => { setBusy(true); await run(async () => { const s = await put('/api/phone/relay', body); onStatus(s); if (body.url) { setChange(false); notify('Cloud sync is connected'); } }); setBusy(false); };
   return (
     <div className="stack" style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>
@@ -24,7 +26,7 @@ function CloudSync({ relay, run, onStatus }) {
       {relay.enabled && !change && (
         <div className="row spread">
           <span className="small" style={{ overflowWrap: 'anywhere' }}>{relay.url}<br /><span className="muted">{relay.checked_at ? `Checked ${new Date(relay.checked_at).toLocaleTimeString([], { timeStyle: 'short' })}` : 'Checking…'}</span></span>
-          <button onClick={() => setChange(true)}>Change</button>
+          <span className="row"><button onClick={() => setChange(true)}>Change</button><button className="primary" disabled={syncing} onClick={syncNow}>{syncing ? 'Syncing…' : 'Sync now'}</button></span>
         </div>
       )}
       {relay.enabled && change && (
@@ -57,6 +59,7 @@ export default function PhoneCard() {
   const run = async (fn) => { setError(null); try { await fn(); } catch (e) { setError(e); } };
   useEffect(() => { run(async () => setS(await get('/api/phone', { cache: false }))); }, []);
 
+  useEffect(() => { if (s) window.dispatchEvent(new Event('phone-changed')); }, [s?.enabled, s?.relay.enabled, s?.relay.url]); // for the sidebar's button
   // Its last check happens in the background.
   const watching = !!(s?.enabled && s.relay.enabled && s.relay.url);
   useEffect(() => {

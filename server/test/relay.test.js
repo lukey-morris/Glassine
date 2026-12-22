@@ -174,6 +174,21 @@ test('it asks less often when nothing is happening', { skip }, async () => {
   assert.deepEqual([after(119), after(120)], [false, true], 'sooner for a change made here');
 });
 
+test('the Sync button syncs at once, but not too often', { skip }, async () => {
+  const relay = ctx.app.phone.relay;
+  relay.asked = [];
+  const ref = { roll_id: roll.id, stock_id: roll.stock_id };
+  await leave({ id: 'm4', ops: [{ id: 'r9', type: 'frame', ...ref, client_id: 'c9', number: 9 }], photos: [] });
+  assert.equal((await ok('POST', '/api/phone/relay/sync')).received, 1);
+  assert.ok((await ok('GET', `/api/rolls/${roll.id}`)).frames.some((f) => f.number === 9));
+  assert.equal((await ok('POST', '/api/phone/relay/sync')).received, 0);
+  relay.asked = Array(8).fill(Date.now());
+  const r = await ctx.call('POST', '/api/phone/relay/sync');
+  assert.equal(r.status, 429);
+  assert.match(r.body.error, /in a minute/);
+  relay.asked = [];
+});
+
 test('turning it off takes everything off the website and tells the phone', { skip }, async () => {
   let s = await ok('PUT', '/api/phone/relay', { enabled: false });
   assert.deepEqual([s.relay.enabled, s.relay.url], [false, url], 'the address is kept for next time');

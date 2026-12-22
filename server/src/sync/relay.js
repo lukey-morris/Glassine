@@ -2,7 +2,7 @@
 // as one file; this collects them, and leaves the answers and a fresh copy of the library in return.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { badRequest } from '../util.js';
+import { badRequest, HttpError } from '../util.js';
 import { getSetting, putSetting } from '../routes/settings.js';
 import { applyOps, phoneState } from './ops.js';
 import { savePhoto } from './photos.js';
@@ -13,6 +13,7 @@ const TICK = 20000;
 const FIRST = 60000, IDLE = 300000; // after the phone was heard from, slowing down to once in five minutes
 const CHANGED = 120000; // at most this often for changes made here
 const WINDOW = 180000, ROOM = 2; // a round can take 7 requests, so it waits until at most this many are recent
+const MOST = 8; // requests in that time before the Sync button says to wait
 const PHOTOS = 4; // collected in one round: web hosts turn away anyone who asks too often
 const BUSY = 'The website is busy, so Glassine is waiting a little before it tries again.';
 const NOT_RELAY = 'There\'s no Glassine file at that address. Check that glassine-relay.php is uploaded there.';
@@ -129,6 +130,19 @@ export class Relay {
     if (res.status >= 400 && res.status !== 404) throw new Error((await res.json().catch(() => null))?.error || `The website answered with an error (${res.status}).`);
     this.strikes = 0;
     return res;
+  }
+
+  /** For the Sync button. Answers with how many changes and photos were new. */
+  async syncNow() {
+    if (!this.settings) throw new HttpError(409, 'Turn on cloud sync first');
+    if (!this.db.prepare('SELECT 1 FROM sync_device').get()) throw new HttpError(409, 'Pair an iPhone first');
+    await this.running; // one that has started may have looked too early
+    if (this.asked.filter((t) => Date.now() - t < WINDOW).length >= MOST) throw new HttpError(429, 'That was a few syncs in a row. Try again in a minute or two.');
+    const known = () => this.db.prepare('SELECT COUNT(*) FROM sync_op').pluck().get();
+    const before = known();
+    await this.sync();
+    if (this.error) throw new HttpError(502, this.error);
+    return known() - before;
   }
 
   /** One round for every paired phone. Never throws. */

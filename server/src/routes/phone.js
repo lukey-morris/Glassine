@@ -13,6 +13,10 @@ export default async function phoneRoutes(app, { db, config, phone }) {
     if (url !== undefined) await phone.relay.setUrl(url);
     return phone.status();
   });
+  app.post('/api/phone/relay/sync', async () => {
+    const received = phone.enabled ? await phone.relay.syncNow() : 0;
+    return { ...phone.status(), received };
+  });
   app.get('/api/phone/relay/file', async (_req, reply) => {
     const { name, text } = phone.relay.file();
     return reply.type('application/octet-stream').header('Content-Disposition', `attachment; filename="${name}"`).header('Cache-Control', 'no-store').send(text);
