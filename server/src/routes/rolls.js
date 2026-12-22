@@ -1,3 +1,4 @@
+import { findPoint } from '../places.js';
 import { pick, updateRow, notFound, badRequest, HttpError } from '../util.js';
 import { STATUSES, STATUS_DATE_FIELD, nextStatuses, expiredSuggestion, expiryState, nextRollCode, nowLocal, today } from '../film.js';
 import { cameraSegments } from '../cameras.js';
@@ -131,8 +132,11 @@ export default async function rollRoutes(app, { db }) {
     const before = db.prepare('SELECT * FROM film_roll WHERE id = ?').get(req.params.id);
     if (!before) throw notFound('Roll not found');
     const fields = pick(req.body, ROLL_FIELDS);
-    // The point belongs to the place, so a new place without one clears it.
-    if ('location' in fields && !('lat' in fields) && fields.location !== before.location) { fields.lat = null; fields.lng = null; }
+    // The point belongs to the place, so a new place typed without one is looked up, or clears it.
+    if ('location' in fields && fields.lat == null && fields.location !== before.location) {
+      const at = findPoint(db, fields.location);
+      fields.lat = at?.lat ?? null; fields.lng = at?.lng ?? null;
+    }
     if (fields.status && !STATUSES.includes(fields.status)) throw badRequest('invalid status');
     try {
       db.transaction(() => {

@@ -71,7 +71,7 @@ export function Menu({ label, children }) {
 
 export const ErrorBox = ({ error }) => (error ? <div className="error" role="alert">{error.message || String(error)}</div> : null);
 
-export function Modal({ title, onClose, children }) {
+export function Modal({ title, onClose, wide, children }) {
   useEffect(() => {
     const k = (e) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);
@@ -80,7 +80,7 @@ export function Modal({ title, onClose, children }) {
   // On the body, so a dialog opened from a table row or card isn't styled or clipped by it.
   return createPortal(
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-label={title}>
+      <div className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-label={title}>
         <div className="row spread" style={{ marginBottom: 12, flexWrap: 'nowrap' }}>
           <h2 style={{ margin: 0 }}>{title}</h2>
           <button className="ghost icon-btn" onClick={onClose} aria-label="Close"><Icon name="x" /></button>

@@ -19,6 +19,7 @@ import { UpdateBanner } from './updates.jsx';
 import { get } from './api.js';
 import Icon from './icons.jsx';
 import { Toasts } from './toast.jsx';
+import StatusBar from './StatusBar.jsx';
 import { themePref, resolvedTheme, setThemePref, onThemeChange } from './theme.js';
 
 const MapPage = lazy(() => import('./pages/Map.jsx')); // the map library is only loaded when it's opened
@@ -95,6 +96,7 @@ export default function App() {
 
 function Shell({ path, query }) {
   const { online, pending } = useOnline();
+  const [busy, setBusy] = useState(false); // the status bar is showing
   const [setup, setSetup] = useState(null); // null = checking, true = needs a photos folder
   const checkSetup = () => get('/api/settings', { cache: false }).then((s) => setSetup(!s.photos_dir), () => setSetup(false));
   useEffect(() => { checkSetup(); }, []);
@@ -119,9 +121,8 @@ function Shell({ path, query }) {
 
   const section = '/' + (path.split('/')[1] || '');
   const active = section === '/log' ? '/' : ['/labels', '/open'].includes(section) ? '/rolls' : section;
-  const full = path === '/library' && !setup;
   return (
-    <div className={`shell ${full ? 'rail' : ''}`}>
+    <div className={`shell ${busy ? 'busy' : ''}`}>
       <Sidebar active={active} />
       <div className="shell-main">
         {((!online && !desktop) || pending > 0) && (
@@ -130,7 +131,8 @@ function Shell({ path, query }) {
           </div>
         )}
         <UpdateBanner />
-        <main className={full ? 'full' : path === '/map' ? 'wide' : ''}>{page}</main>
+        <main className={['/map', '/library'].includes(path) && !setup ? 'wide' : ''}>{page}</main>
+        <StatusBar onShown={setBusy} />
       </div>
       <Toasts />
     </div>

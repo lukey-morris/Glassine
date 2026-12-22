@@ -59,6 +59,11 @@ jobs:
         run: |
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/result.xcresult" --output-path "$RUNNER_TEMP/screens" || true
           cp "$RUNNER_TEMP/desk/log.txt" "$RUNNER_TEMP/screens/" || true
+      - name: TEMPORARY screenshots in the log
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/screens"; cat manifest.json | head -c 4000
+          for f in *.png *.jpg *.heic; do [ -f "$f" ] || continue; sips -s format jpeg -s formatOptions 55 --resampleWidth 420 "$f" --out /tmp/x.jpg >/dev/null; echo "SHOT $f $(base64 -i /tmp/x.jpg | tr -d '\n')"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

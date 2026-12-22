@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { get, post, patch } from '../api.js';
-import { useLoad, ErrorBox, Empty, Skeleton } from '../ui.jsx';
+import { useLoad, ErrorBox, Empty, Skeleton, PageHead } from '../ui.jsx';
+import { notify } from '../toast.jsx';
 import { dateTime, filedAt, month, plural, when, STATUS_LABEL } from '../format.js';
 import Icon from '../icons.jsx';
 import ImportDialog from './Import.jsx';
+import BulkImport from './BulkImport.jsx';
 import PlaceInput from '../PlaceInput.jsx';
 import GearPicker from '../picker.jsx';
 import BulkEdit from '../BulkEdit.jsx';
@@ -19,10 +21,16 @@ export default function Library({ query }) {
   const [syncing, setSyncing] = useState(false);
   const [report, setReport] = useState(null);
   const [importing, setImporting] = useState(null); // { source } | { inPlace }
+  const [bulk, setBulk] = useState(null); // { source } or {} for the folders already here
   const [dropping, setDropping] = useState(false);
   const current = query.path ?? null;
 
-  useEffect(() => { get('/api/library', { cache: false }).then(setLib, setError); }, []);
+  useEffect(() => {
+    const load = () => get('/api/library', { cache: false }).then(setLib, setError);
+    load();
+    window.addEventListener('rolls-changed', load); // an import has finished in the background
+    return () => window.removeEventListener('rolls-changed', load);
+  }, []);
 
   const sync = async () => {
     setSyncing(true); setError(null);
@@ -31,6 +39,18 @@ export default function Library({ query }) {
     setSyncing(false);
   };
   const open = (p) => { location.hash = `/library?path=${encodeURIComponent(p)}`; };
+
+  /** Rename a folder on disk. Rejects with the reason if it can't be done. */
+  const rename = async (from, name, undoing) => {
+    const r = await post('/api/library/rename-folder', { path: from, name });
+    if (r.to === r.from) return;
+    setLib(r.library); setReport(null);
+    // Stay where we were, inside the folder's new name.
+    const at = new URLSearchParams(location.hash.split('?')[1]).get('path');
+    if (location.hash.startsWith('#/library') && at != null && (at === r.from || at.startsWith(r.from + '/'))) open(r.to + at.slice(r.from.length));
+    const was = r.from.split('/').pop();
+    notify(undoing ? `Named "${name}" again` : `Renamed to "${r.to.split('/').pop()}"`, undoing ? null : () => rename(r.to, was, true).catch(setError));
+  };
 
   // Drop a lab's folder or .zip anywhere on the page to import it.
   const onDrop = (e) => {
@@ -59,25 +79,36 @@ export default function Library({ query }) {
     <div className="library" onDragOver={(e) => { if (desktop) { e.preventDefault(); setDropping(true); } }}
       onDragLeave={(e) => { if (e.currentTarget === e.target) setDropping(false); }} onDrop={onDrop}>
       {dropping && <div className="drop-hint">Drop a folder or .zip of scans to import it</div>}
-      {!lib && <div style={{ padding: 24 }} className="stack"><h1>Library</h1>{error ? <ErrorBox error={error} /> : <Skeleton />}</div>}
+      <PageHead title="Library" sub={lib ? `${plural(lib.tree.total, 'image')} in ${plural(Object.keys(lib.rolls).length, 'roll')}` : ' '}>{actions}</PageHead>
+      {!lib && (
+        <div className="lib-grid">
+          <aside className="lib-tree">{!error && <Skeleton />}</aside>
+          <section className="lib-main span">{error ? <ErrorBox error={error} /> : <Skeleton />}</section>
+        </div>
+      )}
       {lib && (
         <div className="lib-grid">
-          <aside className="lib-tree">
-            <h1>Library</h1>
+          <aside className="lib-tree" aria-label="Folders">
             <Tree node={lib.tree} rolls={lib.rolls} current={current ?? ''} onOpen={open} root />
           </aside>
           {current == null
-            ? <Overview lib={lib} actions={actions} notes={notes} onOpen={open} onAdd={(p) => setImporting({ inPlace: p })} onImport={() => setImporting({})} />
-            : <Folder key={current} path={current} lib={lib} actions={actions} notes={notes} onAdd={() => setImporting({ inPlace: current })} />}
+            ? <Overview lib={lib} notes={notes} onOpen={open} onAdd={(p) => setImporting({ inPlace: p })} onImport={() => setImporting({})} onBulk={() => setBulk({})} />
+            : <Folder key={current} path={current} lib={lib} notes={notes} onRename={(name) => rename(current, name)} onAdd={() => setImporting({ inPlace: current })} />}
         </div>
       )}
       {importing && (
         <ImportDialog {...importing} onClose={() => setImporting(null)}
+          onBulk={(source) => { setImporting(null); setBulk({ source }); }}
+          onLater={(r) => { notify(`Imported to ${r.roll.code}`); window.dispatchEvent(new Event('rolls-changed')); }}
           onDone={async (r) => { setImporting(null); setReport(null); setLib(await get('/api/library', { cache: false })); open(r.folder); }} />
       )}
+      {bulk && <BulkImport source={bulk.source} folders={lib ? foldersOf(lib.tree) : []} onClose={() => setBulk(null)} />}
     </div>
   );
 }
+
+/** Folders to copy into: the ones that hold other folders, or nothing yet. */
+const foldersOf = (node) => [...(node.path && !node.images ? [node.path] : []), ...node.dirs.flatMap(foldersOf)];
 
 function SyncReport({ report, onOpen, onClose, onChanged }) {
   const [busy, setBusy] = useState(false);
@@ -117,15 +148,11 @@ function Tree({ node, rolls, current, onOpen, root }) {
   const [open, setOpen] = useState(() => root || parentsOf(current).includes(node.path));
   useEffect(() => { if (parentsOf(current).includes(node.path)) setOpen(true); }, [current, node.path]);
   const roll = rolls[node.path];
-  // A roll's folder is known by its code and film, not by however the folder was named.
-  const year = roll?.code?.match(/^(\d{4})-/)?.[1];
-  const code = year && node.path.split('/').slice(0, -1).includes(year) ? roll.code.slice(5) : roll?.code;
-  const name = roll ? <><span className="mono small">{code}</span> {roll.stock_name}</> : node.name;
   return (
     <div>
       <div className={`tree-row ${current === node.path ? 'on' : ''}`}>
         {node.dirs.length ? <button type="button" className="twisty" aria-expanded={open} aria-label={`${open ? 'Close' : 'Open'} ${node.name}`} onClick={() => setOpen(!open)}><Icon name={open ? 'down' : 'right'} size={16} /></button> : <span className="twisty" />}
-        <button type="button" className="name" title={roll ? `${roll.code} ${roll.stock}, ${node.path}` : node.path || node.name} onClick={() => onOpen(node.path)}><span>{name}</span></button>
+        <button type="button" className="name" title={roll ? `${node.path}\n${roll.code} ${roll.stock}` : node.path || node.name} onClick={() => onOpen(node.path)}><span>{node.name}</span></button>
         <span className="muted count">{node.total || ''}</span>
       </div>
       {open && node.dirs.length > 0 && (
@@ -137,19 +164,15 @@ function Tree({ node, rolls, current, onOpen, root }) {
   );
 }
 
-function Overview({ lib, actions, notes, onOpen, onAdd, onImport }) {
+function Overview({ lib, notes, onOpen, onAdd, onImport, onBulk }) {
   const rolls = Object.values(lib.rolls).sort((a, b) => String(b.code).localeCompare(String(a.code)));
   return (
     <section className="lib-main span">
-      <div className="row spread">
-        <div><h2 style={{ fontSize: 20 }}>All rolls</h2><div className="muted small">{plural(lib.tree.total, 'image')} in {plural(rolls.length, 'roll')}</div></div>
-        <div className="row">{actions}</div>
-      </div>
       {notes}
       {lib.tree.total === 0 && <div className="card"><Empty icon="import" action={<button className="primary" onClick={onImport}>Import scans</button>}>No images in your photos folder yet. Bring in the scans a lab sent you, as a folder or a .zip.</Empty></div>}
       {lib.unlinked.length > 0 && (
         <div className="card stack">
-          <h2>Folders not in a roll</h2>
+          <div className="row spread"><h2>Folders not in a roll</h2>{lib.unlinked.length > 1 && <button className="primary" onClick={onBulk}>Add all {lib.unlinked.length} to rolls</button>}</div>
           <p className="muted small" style={{ margin: 0 }}>Add them to a roll so Glassine can tag the scans with the camera, lens and film.</p>
           {lib.unlinked.map((u) => (
             <div key={u.path} className="row spread">
@@ -174,14 +197,46 @@ function RollTile({ roll, onOpen }) {
   return (
     <figure>
       <button type="button" onClick={() => onOpen(roll.folder)} aria-label={`${roll.code} ${roll.stock}`}>{first ? <img loading="lazy" src={thumb(first.path)} alt="" /> : <div className="thumb-empty" />}</button>
-      <figcaption><strong>{roll.stock}</strong><div className="mono small muted">{roll.code}</div></figcaption>
+      <figcaption><strong>{roll.folder.split('/').pop()}</strong><div className="small muted"><span className="mono">{roll.code}</span> · {roll.stock}</div></figcaption>
     </figure>
   );
 }
 
 const flagged = (i, flag) => !flag || (flag === 'none' ? !i.scan?.flag : i.scan?.flag === Number(flag));
 
-function Folder({ path, lib, actions, notes, onAdd }) {
+/** A folder's own name as the heading, which can be edited in place. */
+function FolderName({ path, name, onRename }) {
+  const [value, setValue] = useState(null); // null = not editing
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  if (value === null) {
+    return (
+      <div className="folder-name">
+        <h2>{name}</h2>
+        {path && <button type="button" className="icon-btn ghost" onClick={() => setValue(name)} aria-label="Rename folder" title="Rename folder"><Icon name="edit" size={18} /></button>}
+      </div>
+    );
+  }
+  const cancel = () => { setValue(null); setError(null); };
+  const save = async (e) => {
+    e.preventDefault();
+    if (value.trim() === name) { cancel(); return; }
+    setBusy(true); setError(null);
+    try { await onRename(value.trim()); setValue(null); } catch (err) { setError(err); }
+    setBusy(false);
+  };
+  return (
+    <form className="folder-name editing" onSubmit={save}>
+      <input aria-label="Folder name" autoFocus value={value} onFocus={(e) => e.target.select()} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && cancel()} />
+      <button className="primary" disabled={busy || !value.trim()}>{busy ? 'Renaming…' : 'Rename'}</button>
+      <button type="button" className="ghost" onClick={cancel}>Cancel</button>
+      <div className="muted small">This renames the folder on your disk too. Its rolls and scans stay linked.</div>
+      <ErrorBox error={error} />
+    </form>
+  );
+}
+
+function Folder({ path, lib, notes, onAdd, onRename }) {
   const state = useLoad(() => get('/api/library/folder?path=' + encodeURIComponent(path), { cache: false }), [path]);
   const [sel, setSel] = useState([]); // selected image paths
   const [anchor, setAnchor] = useState(null);
@@ -267,18 +322,14 @@ function Folder({ path, lib, actions, notes, onAdd }) {
       <section className="lib-main">
         <div className="row spread">
           <div>
+            <FolderName path={path} name={path.split('/').pop() || lib.tree.name} onRename={onRename} />
             {data.rolls.length ? data.rolls.map((r) => (
               <div key={r.id}>
-                <h2 style={{ fontSize: 20 }}><a href={`#/rolls/${r.id}`} style={{ textDecoration: 'none' }}>{r.stock_manufacturer} {r.stock_name}</a></h2>
-                <div className="muted small"><span className="mono">{r.code}</span>{[r.camera_names || r.camera_name, r.loaded_on && month(r.loaded_on), STATUS_LABEL[r.status]].filter(Boolean).map((x) => ` · ${x}`).join('')}</div>
+                <div className="muted small"><a href={`#/rolls/${r.id}`} className="mono">{r.code}</a>{[`${r.stock_manufacturer} ${r.stock_name}`, r.camera_names || r.camera_name, r.loaded_on && month(r.loaded_on), STATUS_LABEL[r.status]].filter(Boolean).map((x) => ` · ${x}`).join('')}</div>
               </div>
-            )) : <><h2 style={{ fontSize: 20 }}>{path.split('/').pop() || 'Photos folder'}</h2>
-              <div className="muted small">{plural(all.length, 'image')}{node?.dirs.length ? ` · ${plural(node.dirs.length, 'subfolder')}` : ''}</div></>}
+            )) : <div className="muted small">{plural(all.length, 'image')}{node?.dirs.length ? ` · ${plural(node.dirs.length, 'subfolder')}` : ''}</div>}
           </div>
-          <div className="row">
-            {uncatalogued > 0 && <button onClick={onAdd}>{data.rolls.length ? `Add ${uncatalogued} new to a roll` : 'Add to a roll'}</button>}
-            {actions}
-          </div>
+          {uncatalogued > 0 && <button onClick={onAdd}>{data.rolls.length ? `Add ${uncatalogued} new to a roll` : 'Add to a roll'}</button>}
         </div>
         {notes}
         {all.length > 0 && (

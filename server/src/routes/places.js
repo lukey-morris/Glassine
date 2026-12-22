@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { badRequest, HttpError } from '../util.js';
-import { plain, placeLabel, searchCities } from '../places.js';
+import { plain, placeLabel, searchCities, findPoint, fillPoints, unfillPoints } from '../places.js';
 
 const { version } = JSON.parse(fs.readFileSync(new URL('../../../package.json', import.meta.url)));
 
@@ -28,6 +28,17 @@ export default async function placeRoutes(app, { db, config }) {
     }).slice(0, 5).map(({ label, lat, lng }) => ({ label, lat, lng, used: true }));
     // A place typed before without a point is no help over the same place with one.
     return [...mine, ...searchCities(q).filter((c) => !mine.some((m) => m.label === c.label && m.lat != null))];
+  });
+
+  // Where a name typed without choosing a suggestion will go on the map, or null.
+  app.get('/api/places/guess', async (req) => ({ place: findPoint(db, String(req.query.q || '').slice(0, 200)) }));
+
+  app.post('/api/places/fill', async () => ({ placed: fillPoints(db) }));
+  app.post('/api/places/unfill', async (req) => {
+    const b = req.body || {};
+    if (!b.place || !Number.isFinite(b.lat) || !Number.isFinite(b.lng)) throw badRequest('Choose a place');
+    unfillPoints(db, b);
+    return { ok: true };
   });
 
   // The whole map, for streets and landmarks. OpenStreetMap's search service allows this only when

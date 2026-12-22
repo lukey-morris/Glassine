@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { prepareDb } from './db.js';
 import { migrations } from './migrations.js';
 import { nowLocal, today } from './film.js';
+import { folderLog, replayRenames } from './folders.js';
 import { HttpError, notFound, badRequest } from './util.js';
 
 const KINDS = ['daily', 'manual', 'before-update', 'before-restore'];
@@ -129,7 +130,7 @@ export class Backups {
    * describe the files and this computer rather than the library, so they carry over:
    *  - original EXIF of files tagged since the backup (otherwise the next write would save the
    *    already-changed tags as the "original");
-   *  - file names changed by Glassine since the backup;
+   *  - file and folder names changed by Glassine since the backup;
    *  - the photos folder, backup folder and paired iPhones.
    */
   restore(name) {
@@ -142,6 +143,7 @@ export class Backups {
     const originals = [...db.prepare('SELECT path, original_exif FROM scan_file WHERE original_exif IS NOT NULL').all(),
       ...db.prepare('SELECT path, original_exif FROM original_exif_archive').all()];
     const renamed = db.prepare('SELECT path, original_name FROM scan_file WHERE original_name IS NOT NULL').all();
+    const folders = folderLog(db);
     const keep = db.prepare("SELECT key, value FROM setting WHERE key IN ('photos_dir', 'backup_dir', 'phone_sync')").all();
     const phones = db.prepare('SELECT name, token_hash, paired_at, last_seen FROM sync_device').all();
     const purchases = db.prepare('SELECT id, at FROM sync_op').all();
@@ -158,6 +160,7 @@ export class Backups {
     try {
       swap(file);
       db.transaction(() => {
+        replayRenames(db, folders); // before the file names, whose paths are already the new ones
         const has = db.prepare('SELECT 1 FROM scan_file WHERE path = ?');
         const move = db.prepare('UPDATE scan_file SET path = ?, original_name = ? WHERE path = ?');
         for (const r of renamed) {

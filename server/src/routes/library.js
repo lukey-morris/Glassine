@@ -8,7 +8,10 @@ import { listImages } from './fs.js';
 import { buildMapping, saveMapping } from './scans.js';
 import { getRoll, logEvent } from './rolls.js';
 import { safeResolve, toRelative, isImage, naturalCompare, photosRoot } from '../paths.js';
-import { notFound, badRequest, HttpError } from '../util.js';
+import { notFound, badRequest, HttpError, updateRow } from '../util.js';
+import { findPoint } from '../places.js';
+import { renameFolder } from '../folders.js';
+import { readFolderName } from '../foldername.js';
 import { ratingKey } from '../tags.js';
 import { cameraSegments } from '../cameras.js';
 import { nextRollCode, nowLocal, today } from '../film.js';
@@ -16,19 +19,21 @@ import { nextRollCode, nowLocal, today } from '../film.js';
 const MAX_DEPTH = 8;
 const hidden = (name) => name.startsWith('.') || name.startsWith('@') || name === '$RECYCLE.BIN';
 
-/** Walk the photos folder into a tree of { name, path, images, total, dirs }. */
-export async function walkLibrary(root) {
+/** Walk the photos folder into a tree of { name, path, images, total, dirs }. `files` gets each folder's image names. */
+export async function walkLibrary(root, files = new Map()) {
   async function walk(rel, depth) {
     const abs = rel ? path.join(root, ...rel.split('/')) : root;
     let entries = [];
     try { entries = await fsp.readdir(abs, { withFileTypes: true }); } catch { /* unreadable: show as empty */ }
     const node = { name: rel ? rel.split('/').pop() : path.basename(root), path: rel, images: 0, total: 0, dirs: [] };
-    const subdirs = [];
+    const subdirs = [], names = [];
     for (const e of entries) {
       if (hidden(e.name)) continue;
-      if (e.isFile() && isImage(e.name)) node.images++;
+      if (e.isFile() && isImage(e.name)) names.push(e.name);
       else if (e.isDirectory() && depth < MAX_DEPTH) subdirs.push(e.name);
     }
+    node.images = names.length;
+    files.set(rel, names.sort(naturalCompare));
     subdirs.sort(naturalCompare);
     for (const d of subdirs) node.dirs.push(await walk(rel ? `${rel}/${d}` : d, depth + 1));
     node.total = node.images + node.dirs.reduce((n, d) => n + d.total, 0);
@@ -37,6 +42,7 @@ export async function walkLibrary(root) {
   return walk('', 0);
 }
 
+const exists = (abs) => fsp.access(abs).then(() => true, () => false);
 const flatten = (node, out = []) => { out.push(node); node.dirs.forEach((d) => flatten(d, out)); return out; };
 
 /** Offset that the roll's existing scans were matched with (most common), so new files follow suit. */
@@ -55,13 +61,17 @@ function currentOffset(db, roll, files) {
 
 /** Find new scans in every linked roll folder and catalogue them; report files that have gone. */
 export async function syncLibrary(db, root) {
-  const tree = await walkLibrary(root);
+  // One walk finds every file. Asking the disk about each scan in turn is slow on a NAS and freezes the app.
+  const onDisk = new Map();
+  const tree = await walkLibrary(root, onDisk);
+  const present = new Set();
+  for (const [dir, names] of onDisk) for (const n of names) present.add(dir ? `${dir}/${n}` : n);
   const added = [];
   const missingFolders = [];
   const rolls = db.prepare("SELECT * FROM film_roll WHERE folder IS NOT NULL AND folder != ''").all();
   for (const roll of rolls) {
     let files;
-    try { files = await listImages(root, roll.folder); }
+    try { files = onDisk.get(roll.folder)?.map((name) => ({ name, path: `${roll.folder}/${name}` })) ?? await listImages(root, roll.folder); }
     catch { missingFolders.push({ roll_id: roll.id, code: roll.code, folder: roll.folder }); continue; }
     const known = new Set(db.prepare('SELECT path FROM scan_file WHERE path IN (SELECT value FROM json_each(?))')
       .all(JSON.stringify(files.map((f) => f.path))).map((r) => r.path));
@@ -76,7 +86,7 @@ export async function syncLibrary(db, root) {
   const missing = [];
   for (const s of db.prepare(`SELECT sf.id, sf.path, sf.roll_id, r.code FROM scan_file sf
     JOIN film_roll r ON r.id = sf.roll_id ORDER BY sf.path`).all()) {
-    if (!fs.existsSync(safeResolve(root, s.path))) missing.push({ scan_id: s.id, path: s.path, roll_id: s.roll_id, code: s.code });
+    if (!present.has(s.path) && !(await exists(safeResolve(root, s.path)))) missing.push({ scan_id: s.id, path: s.path, roll_id: s.roll_id, code: s.code });
   }
 
   const linked = rolls.map((r) => r.folder);
@@ -155,7 +165,7 @@ async function readSource(source) {
 const readStream = (zip, entry) => new Promise((res, rej) => zip.openReadStream(entry, (e, s) => (e ? rej(e) : res(s))));
 
 /** Copy one subfolder's images flat into dest. Never overwrites anything. */
-async function copyImages(src, source, folder, destAbs) {
+async function copyImages(src, source, folder, destAbs, onCopied) {
   const list = src.entries.filter((e) => (e.rel.includes('/') ? e.rel.slice(0, e.rel.lastIndexOf('/')) : '') === folder);
   if (!list.length) throw badRequest('No images in the chosen folder');
   await fsp.mkdir(destAbs, { recursive: true });
@@ -174,18 +184,19 @@ async function copyImages(src, source, folder, destAbs) {
       await fsp.copyFile(path.join(source, ...e.rel.split('/')), out, fs.constants.COPYFILE_EXCL);
     }
     copied.push(name);
+    onCopied?.();
   }
   return copied;
 }
 
-const slug = (s) => String(s || '').normalize('NFKD').replace(/[^\w-]+/g, '').slice(0, 40);
+/** The name the lab or the person gave the folder, minus anything a disk won't take. */
+const folderNameFrom = (source) => path.basename(source).replace(/\.zip$/i, '').replace(/[\\/:*?"<>|\x00-\x1f]+/g, '-').replace(/^[.@\s]+|[.\s]+$/g, '').slice(0, 120) || 'Import';
 
-/** A free folder name inside the photos folder: YYYY/CODE_Stock, with -2, -3… if taken. */
-function destinationFor(root, roll) {
-  const year = String(roll.loaded_on || roll.purchased_on || today()).slice(0, 4);
-  const base = `${year}/${[roll.code, slug(roll.stock_name)].filter(Boolean).join('_') || 'Import'}`;
+/** A free folder for a copy, keeping the source's own name: `into` or YYYY, then the name, with -2, -3… if taken. */
+async function destinationFor(root, into, year, name) {
+  const base = [into ?? year, name].filter(Boolean).join('/');
   let rel = base, n = 2;
-  while (fs.existsSync(safeResolve(root, rel))) rel = `${base}-${n++}`;
+  while (await exists(safeResolve(root, rel))) rel = `${base}-${n++}`;
   return rel;
 }
 
@@ -200,9 +211,10 @@ function createRoll(db, b) {
   if (b.camera_id && !db.prepare('SELECT 1 FROM camera WHERE id = ?').get(b.camera_id)) throw badRequest('unknown camera');
   const fields = {};
   for (const k of NEW_ROLL_FIELDS) if (b[k] !== undefined && b[k] !== '') fields[k] = b[k];
+  if (fields.location && fields.lat == null) { const at = findPoint(db, fields.location); fields.lat = at?.lat ?? null; fields.lng = at?.lng ?? null; }
   fields.shot_iso ??= stock.box_iso;
   fields.returned_on ??= today();
-  const year = String(fields.loaded_on || fields.returned_on).slice(0, 4);
+  const year = /^(19|20)\d\d$/.test(b.year) ? String(b.year) : String(fields.loaded_on || fields.returned_on).slice(0, 4);
   fields.code = nextRollCode(db, year);
   fields.status = 'developed';
   const keys = Object.keys(fields);
@@ -235,7 +247,7 @@ async function openImportSource(db, root, b, rollId) {
   return { src, inPlace: null };
 }
 
-export default async function libraryRoutes(app, { db, config }) {
+export default async function libraryRoutes(app, { db, config, backups, activity, previews }) {
   let cache = null; // last sync result for this photos folder
 
   const rollsByFolder = () => new Map(db.prepare(`SELECT r.id, r.code, r.folder, r.status, s.manufacturer || ' ' || s.name AS stock, s.name AS stock_name
@@ -257,7 +269,7 @@ export default async function libraryRoutes(app, { db, config }) {
     return respond(cache);
   });
 
-  app.post('/api/library/sync', async () => respond(await sync()));
+  app.post('/api/library/sync', async () => activity.run('Checking the photos folder', null, async () => respond(await sync()), () => 'Library is up to date'));
 
   // Images in one folder, with what the catalogue knows about each.
   app.get('/api/library/folder', async (req) => {
@@ -292,57 +304,159 @@ export default async function libraryRoutes(app, { db, config }) {
    * Import scans and file them under a roll.
    *  - source (absolute folder or .zip) + folder (subfolder inside it): copied into the photos folder;
    *  - or in_place (a folder already inside the photos folder): linked where it is.
+   *  - into: the library folder to copy into (default: one per year).
    *  - roll_id (existing roll) or new_roll ({ stock_id, format, camera_id, lab, scanned_by, ... }).
    */
-  app.post('/api/library/import', async (req, reply) => {
-    const root = photosRoot(config);
-    const b = req.body || {};
+  async function importOne(root, b, onCopied) {
     let rollId = b.roll_id ? Number(b.roll_id) : null;
-    if (rollId) {
-      const r = db.prepare('SELECT folder FROM film_roll WHERE id = ?').get(rollId);
-      if (!r) throw notFound('Roll not found');
-    } else if (!b.new_roll) throw badRequest('Choose a roll, or create a new one');
+    const existing = rollId && db.prepare('SELECT * FROM film_roll WHERE id = ?').get(rollId);
+    if (rollId && !existing) throw notFound('Roll not found');
+    if (!rollId && !b.new_roll) throw badRequest('Choose a roll, or create a new one');
 
     // Validate the source before creating anything.
     const { src, inPlace } = await openImportSource(db, root, b, rollId);
-
-    let createdRoll = null, createdDir = null;
+    let createdDir = null;
     try {
-      if (!rollId) rollId = createdRoll = db.transaction(() => createRoll(db, b.new_roll))();
-      let roll = getRoll(db, rollId);
-      const updates = {};
-      for (const k of ['lab', 'scanned_by', 'location', 'scan_setup']) if (b[k]) updates[k] = b[k];
-      if (b.location) { updates.lat = b.lat ?? null; updates.lng = b.lng ?? null; }
-
-      let folder, copied = null;
-      if (inPlace != null) folder = inPlace;
-      else {
-        folder = destinationFor(root, roll);
+      let folder = inPlace, copied = null;
+      if (inPlace == null) {
+        const from = existing || b.new_roll;
+        const year = from.year || String(from.loaded_on || from.purchased_on || from.returned_on || today()).slice(0, 4);
+        const inside = b.into != null ? toRelative(root, String(b.into)) : null;
+        folder = await destinationFor(root, inside, year, folderNameFrom(b.name || b.source));
         createdDir = safeResolve(root, folder);
-        copied = await copyImages(src, b.source, b.folder ?? src.folders[0].folder, safeResolve(root, folder));
+        copied = await copyImages(src, b.source, b.folder ?? src.folders[0].folder, createdDir, onCopied);
       }
-      if (Object.keys(updates).length) {
-        db.prepare(`UPDATE film_roll SET ${Object.keys(updates).map((k) => `${k} = @${k}`).join(', ')} WHERE id = @id`).run({ ...updates, id: roll.id });
-      }
-      roll = db.prepare('SELECT * FROM film_roll WHERE id = ?').get(roll.id);
       const files = await listImages(root, folder);
-      const frames = db.prepare('SELECT id, number FROM frame WHERE roll_id = ?').all(roll.id);
-      const mapping = buildMapping(files, frames, { offset: Number(b.offset || 0) });
-      const result = saveMapping(db, roll, folder, mapping, {
-        mark_scanned: b.mark_scanned !== false,
-        note: copied ? `${copied.length} scans imported from ${src.name}` : `${files.length} scans added from the library`,
-      });
-      if (cache) await sync();
-      reply.code(201);
-      return { roll: getRoll(db, roll.id), folder, copied: copied?.length ?? 0, ...result };
+      const result = db.transaction(() => {
+        rollId ??= createRoll(db, b.new_roll);
+        const updates = {};
+        for (const k of ['lab', 'scanned_by', 'location', 'scan_setup']) if (b[k]) updates[k] = b[k];
+        if (b.location) { const at = b.lat != null ? b : findPoint(db, b.location); updates.lat = at?.lat ?? null; updates.lng = at?.lng ?? null; }
+        updateRow(db, 'film_roll', rollId, updates);
+        const roll = db.prepare('SELECT * FROM film_roll WHERE id = ?').get(rollId);
+        const frames = db.prepare('SELECT id, number FROM frame WHERE roll_id = ?').all(rollId);
+        return saveMapping(db, roll, folder, buildMapping(files, frames, { offset: Number(b.offset || 0) }), {
+          mark_scanned: b.mark_scanned !== false,
+          note: copied ? `${copied.length} scans imported from ${src.name}` : `${files.length} scans added from the library`,
+        });
+      })();
+      return { roll: getRoll(db, rollId), folder, copied: copied?.length ?? 0, files, ...result };
     } catch (e) {
-      // Undo what this import made: the folder it created (never an existing one) and a new roll.
+      // Undo what this import made: only ever a folder it created itself.
       if (createdDir) await fsp.rm(createdDir, { recursive: true, force: true }).catch(() => {});
-      if (createdRoll) db.prepare('DELETE FROM film_roll WHERE id = ?').run(createdRoll);
       throw e;
     } finally {
       src?.zip?.close();
     }
+  }
+
+  app.post('/api/library/import', async (req, reply) => {
+    const root = photosRoot(config);
+    const b = req.body || {};
+    backups.busy++; // renaming a folder or restoring a backup has to wait until the copy is done
+    try {
+      const { files, ...r } = await activity.run('Importing scans', null, async (job) => {
+        const done = await importOne(root, b, () => job.step());
+        if (cache) await sync();
+        return done;
+      }, (x) => `Imported ${x.saved} scan${x.saved === 1 ? '' : 's'} to ${x.roll.code}`);
+      previews.prepare(files.map((f) => f.path)).catch((e) => app.log.warn(e));
+      reply.code(201);
+      return r;
+    } finally { backups.busy--; }
+  });
+
+  /* ---------- Many folders at once ---------- */
+
+  /** What the library knows, for reading folder names. */
+  const known = () => ({
+    stocks: db.prepare('SELECT s.*, (SELECT COUNT(*) FROM film_roll WHERE stock_id = s.id) AS rolls FROM film_stock s').all(),
+    cameras: db.prepare('SELECT * FROM camera').all(),
+    labs: db.prepare(`SELECT DISTINCT lab FROM film_roll WHERE lab <> '' AND lab <> 'home' UNION SELECT DISTINCT scanned_by FROM film_roll WHERE scanned_by <> ''`).pluck().all(),
+    rolls: db.prepare("SELECT id, code FROM film_roll WHERE code <> '' AND status <> 'in_stock' AND (folder IS NULL OR folder = '')").all(),
+  });
+
+  /** One entry per roll: a folder with images, or one whose images are in JPEG/ and TIFF/ subfolders. */
+  function foldersIn(src) {
+    const groups = new Map();
+    for (const f of src.folders) {
+      const top = f.folder.split('/')[0];
+      const best = groups.get(top);
+      if (!best) groups.set(top, { name: top || src.name, folder: f.folder, images: f.count, others: 0 });
+      else best.others++;
+    }
+    return [...groups.values()];
+  }
+
+  /** What a folder's name says. The folder's own name first; `names` after it fill in what it doesn't say. */
+  function guessFrom(names, k = known()) {
+    let guess = {};
+    for (const n of names) {
+      const more = readFolderName(n, k);
+      if (guess.stock_id || guess.stock_text) for (const x of ['stock_id', 'stock_sure', 'stock_text']) delete more[x];
+      if (guess.camera_id || guess.camera_text) for (const x of ['camera_id', 'camera_text']) delete more[x];
+      guess = { ...more, ...guess };
+    }
+    guess.format ??= k.cameras.find((c) => c.id === guess.camera_id)?.format ?? '35mm';
+    return guess;
+  }
+
+  app.get('/api/library/read-name', async (req) => guessFrom(String(req.query.path || '').replace(/\.zip$/i, '').split(/[/\\]/).filter(Boolean).slice(-3).reverse()));
+
+  // The folders that could be imported, with what their names say about the roll in each.
+  app.post('/api/library/bulk/preview', async (req) => {
+    const root = photosRoot(config);
+    const k = known();
+    let list;
+    if (req.body?.source) {
+      const src = await readSource(req.body.source);
+      src.zip?.close();
+      list = foldersIn(src).map((f) => ({ ...f, names: f.folder.split('/').filter(Boolean).reverse().concat(f.folder ? [] : [src.name]) }));
+    } else {
+      if (!cache || cache.root !== root) await sync();
+      list = cache.unlinked.map((u) => ({ path: u.path, name: u.path.split('/').pop() || cache.tree.name, images: u.images, names: u.path.split('/').reverse() }));
+    }
+    const items = list.map(({ names, ...item }) => {
+      return { ...item, guess: guessFrom(names, k) };
+    }).sort((a, b) => naturalCompare(a.path ?? a.name, b.path ?? b.name));
+    return { items };
+  });
+
+  // Imports in the background; the status bar shows how far it is, and its result lists what failed.
+  let bulk = false;
+  app.post('/api/library/bulk', async (req, reply) => {
+    const root = photosRoot(config);
+    const { items, source, into } = req.body || {};
+    if (!Array.isArray(items) || !items.length) throw badRequest('Choose at least one folder');
+    if (bulk) throw new HttpError(409, 'Another import is still running. Wait for it to finish.');
+    if (items.some((i) => !i.roll_id && !i.new_roll?.stock_id)) throw badRequest('Choose the film for every folder first');
+    bulk = true;
+    backups.busy++;
+    const job = activity.start(items.length === 1 ? 'Importing 1 folder' : `Importing ${items.length} folders`, items.reduce((n, i) => n + (Number(i.images) || 1), 0));
+    const work = async () => {
+      const ok = [], failed = [], paths = [];
+      let upTo = 0;
+      for (const { path: inPlace, folder, name, images, ...item } of items) {
+        job.set({ detail: name });
+        try {
+          const r = await importOne(root, { ...item, ...(source ? { source, folder, name, into } : { in_place: inPlace }) }, () => job.step());
+          ok.push({ roll_id: r.roll.id, code: r.roll.code, folder: r.folder, scans: r.saved });
+          paths.push(...r.files.map((f) => f.path));
+        } catch (e) { failed.push({ name, error: e.message }); }
+        upTo += Number(images) || 1;
+        job.set({ done: upTo });
+        await new Promise((f) => setImmediate(f)); // let the rest of the app have a turn
+      }
+      job.set({ detail: 'Refreshing the Library' });
+      await sync();
+      const text = `Imported ${ok.length} folder${ok.length === 1 ? '' : 's'}${failed.length ? `, ${failed.length} couldn't be imported` : ''}`;
+      if (ok.length) job.finish(text, { ok, failed }); else job.fail(text, { ok, failed });
+      return paths;
+    };
+    work().then((paths) => { previews.prepare(paths).catch((e) => app.log.warn(e)); }, (e) => { app.log.error(e); job.fail(e.message); })
+      .finally(() => { bulk = false; backups.busy--; });
+    reply.code(202);
+    return { id: job.id };
   });
 
   // Remove catalogue rows for files that are no longer on disk. Never touches files.
@@ -353,9 +467,16 @@ export default async function libraryRoutes(app, { db, config }) {
     let removed = 0;
     for (const id of ids) {
       const s = db.prepare('SELECT path FROM scan_file WHERE id = ?').get(id);
-      if (s && !fs.existsSync(safeResolve(root, s.path))) removed += del.run(id).changes;
+      if (s && !(await exists(safeResolve(root, s.path)))) removed += del.run(id).changes;
     }
     if (cache) await sync();
     return { removed };
+  });
+
+  // Rename a folder on disk; its roll and scans stay linked.
+  app.post('/api/library/rename-folder', async (req) => {
+    if (backups.busy) throw new HttpError(409, 'Glassine is still writing files. Try again when it has finished.');
+    const r = renameFolder(db, photosRoot(config), String(req.body?.path || ''), req.body?.name);
+    return { ...r, library: respond(await sync()) };
   });
 }

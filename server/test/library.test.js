@@ -86,13 +86,13 @@ test('import copies a lab folder into the photos folder and files it under an ex
 
   const r = await ctx.call('POST', '/api/library/import', { source: dl, folder: 'JPEG', roll_id: roll.id, scanned_by: 'Hillvale' });
   assert.equal(r.status, 201, JSON.stringify(r.body));
-  assert.equal(r.body.folder, '2026/2026-001_Portra400');
+  assert.equal(r.body.folder, '2026/Order 4411');
   assert.equal(r.body.copied, 3);
   assert.equal(r.body.roll.status, 'scanned');
   assert.equal(r.body.roll.scanned_by, 'Hillvale');
   assert.equal(r.body.frames_created, 3);
   assert.ok(fs.existsSync(path.join(dl, 'JPEG', '00001.jpg')), 'the source is left alone');
-  assert.ok(fs.existsSync(path.join(ctx.photos, '2026', '2026-001_Portra400', '00003.jpg')));
+  assert.ok(fs.existsSync(path.join(ctx.photos, '2026', 'Order 4411', '00003.jpg')));
 });
 
 test('import reads a .zip, never overwrites, and undoes a new roll if it fails', async () => {
@@ -108,14 +108,14 @@ z.writestr('__MACOSX/scans/._F1.jpg','x'); z.writestr('scans/readme.txt','x'); z
   assert.deepEqual(prev.folders.map((f) => [f.folder, f.count]), [['scans', 2]]);
 
   const rollsBefore = (await ctx.call('GET', '/api/rolls')).body.length;
-  // The destination for the next 2026 roll already exists with a clashing file: import picks a -2 folder.
-  fs.mkdirSync(path.join(ctx.photos, '2026', '2026-002_Ektar100'), { recursive: true });
+  // A folder with the download's name is already there: import picks a -2 folder.
+  fs.mkdirSync(path.join(ctx.photos, '2026', 'WeTransfer'), { recursive: true });
   const ektar = (await ctx.call('GET', '/api/stocks')).body.find((s) => s.name === 'Ektar 100');
   const r = await ctx.call('POST', '/api/library/import', {
     source: zip, new_roll: { stock_id: ektar.id, format: '35mm', loaded_on: '2026-05-01', lens_id: lens.id, location: 'Lorne' },
   });
   assert.equal(r.status, 201, JSON.stringify(r.body));
-  assert.equal(r.body.folder, '2026/2026-002_Ektar100-2');
+  assert.equal(r.body.folder, '2026/WeTransfer-2');
   assert.equal(r.body.copied, 2);
   assert.equal((await ctx.call('GET', '/api/rolls')).body.length, rollsBefore + 1);
 
@@ -134,12 +134,12 @@ test('roll lens, location and scanned-by are editable and written to the files',
   await ctx.call('PATCH', `/api/frames/${detail.frames.find((f) => f.number === 2).id}`, { location: 'St Kilda pier' });
   const w = (await ctx.call('POST', `/api/rolls/${roll.id}/exif/write`)).body;
   assert.equal(w.failed, 0, JSON.stringify(w.results));
-  const t1 = readTags(path.join(ctx.photos, '2026', '2026-001_Portra400', '00001.jpg'));
+  const t1 = readTags(path.join(ctx.photos, '2026', 'Order 4411', '00001.jpg'));
   assert.equal(t1['IFD0:Make'], 'OLYMPUS');
   assert.equal(t1['ExifIFD:LensModel'], 'Zuiko 35mm f/2.8', 'roll lens used when the frame has none');
   assert.equal(t1['XMP-iptcCore:Location'], 'Melbourne');
   assert.equal(t1['XMP-film:ScannedBy'], 'Me');
   assert.equal(t1['XMP-film:Lab'], 'Hillvale');
-  const t2 = readTags(path.join(ctx.photos, '2026', '2026-001_Portra400', '00002.jpg'));
+  const t2 = readTags(path.join(ctx.photos, '2026', 'Order 4411', '00002.jpg'));
   assert.equal(t2['XMP-iptcCore:Location'], 'St Kilda pier');
 });
