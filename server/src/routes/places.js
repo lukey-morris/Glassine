@@ -57,7 +57,7 @@ export default async function placeRoutes(app, { db, config }) {
     const url = `${config.placeSearchUrl}?${new URLSearchParams({ q, format: 'jsonv2', addressdetails: '1', limit: '8', 'accept-language': 'en' })}`;
     let list;
     try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(10000), headers: { 'User-Agent': `Glassine/${version} (+https://github.com/morris-industries/glassine)` } });
+      const res = await fetch(url, { signal: AbortSignal.timeout(10000), headers: { 'User-Agent': `Glassine/${version} (+https://github.com/lukey-morris/Glassine)` } });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       list = await res.json();
     } catch (e) {

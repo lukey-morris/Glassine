@@ -144,7 +144,7 @@ The scanning camera's leftovers are **removed** so they can't mislead: maker not
 
 ## Install
 
-**[Download the latest release](https://github.com/morris-industries/glassine/releases/latest)** and pick the file for your system:
+**[Download the latest release](https://github.com/lukey-morris/Glassine/releases/latest)** and pick the file for your system:
 
 | System | File |
 |---|---|
@@ -251,7 +251,7 @@ npm version 0.2.0 -m "Release %s"   # bumps package.json and tags v0.2.0
 git push --follow-tags
 ```
 
-The tag starts the **Release** workflow: it runs the tests, builds macOS, Windows and Linux, and attaches the installers, a `SHA256SUMS.txt` and release notes (install steps plus the changes since the last tag) to a **draft** release. Check it on the [Releases page](https://github.com/morris-industries/glassine/releases) and click **Publish**. A tag with a hyphen, such as `v0.2.0-beta.1`, is published as a pre-release. The tag must match the version in `package.json`, which `npm version` takes care of.
+The tag starts the **Release** workflow: it runs the tests, builds macOS, Windows and Linux, and attaches the installers, a `SHA256SUMS.txt` and release notes (install steps plus the changes since the last tag) to a **draft** release. Check it on the [Releases page](https://github.com/lukey-morris/Glassine/releases) and click **Publish**. A tag with a hyphen, such as `v0.2.0-beta.1`, is published as a pre-release. The tag must match the version in `package.json`, which `npm version` takes care of.
 
 To rebuild an existing tag, run the Release workflow from the Actions tab and enter the tag. The install steps in the notes come from `.github/release-notes.md`.
 
@@ -259,6 +259,6 @@ Mac builds are signed and notarized automatically once the Apple secrets are add
 
 ## License
 
-[MIT](LICENSE) © 2026 Morris Industries
+[MIT](LICENSE) © 2026 Luke Morris
 
 Place names: [GeoNames](https://www.geonames.org), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Map: [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://openmaptiles.org). Map data and map search: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.

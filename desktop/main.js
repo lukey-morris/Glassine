@@ -147,7 +147,7 @@ function setupSession() {
   session.defaultSession.setPermissionRequestHandler((wc, permission, done) => done(allowed.has(permission) && wc.getURL().startsWith(baseUrl)));
   // Say who's asking for map data, without a Referer.
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://tiles.openfreemap.org/*'] }, (d, done) => {
-    const headers = { ...d.requestHeaders, 'User-Agent': `Glassine/${app.getVersion()} (+https://github.com/morris-industries/glassine)` };
+    const headers = { ...d.requestHeaders, 'User-Agent': `Glassine/${app.getVersion()} (+https://github.com/lukey-morris/Glassine)` };
     delete headers.Referer;
     done({ requestHeaders: headers });
   });
