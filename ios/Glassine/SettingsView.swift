@@ -1,0 +1,57 @@
+import SwiftUI
+
+/// What can be changed in Settings. Kept on this iPhone only.
+enum Setting {
+    static let appearance = "appearance", startPage = "startPage", saveLocation = "saveLocation", vibrate = "vibrate", keepAwake = "keepAwake"
+
+    /// For places that aren't views.
+    static var savesLocation: Bool { UserDefaults.standard.object(forKey: saveLocation) as? Bool ?? true }
+}
+
+enum Appearance: String, CaseIterable {
+    case system, light, dark
+    var name: String { switch self { case .system: "Same as iPhone"; case .light: "Light"; case .dark: "Dark" } }
+
+    /// Set on the windows, because preferredColorScheme doesn't reach a sheet that's already open.
+    @MainActor func apply() {
+        let style: UIUserInterfaceStyle = switch self { case .system: .unspecified; case .light: .light; case .dark: .dark }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes { for w in scene.windows { w.overrideUserInterfaceStyle = style } }
+    }
+}
+
+struct SettingsView: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @AppStorage(Setting.appearance) private var appearance = Appearance.system
+    @AppStorage(Setting.startPage) private var startPage = MainView.Page.cameras
+    @AppStorage(Setting.saveLocation) private var saveLocation = true
+    @AppStorage(Setting.vibrate) private var vibrate = true
+    @AppStorage(Setting.keepAwake) private var keepAwake = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Toggle("Save location with shots", isOn: $saveLocation).tint(Color.amber)
+                    if saveLocation && store.location.denied {
+                        Button("Allow location in iPhone Settings") { if let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) } }
+                    }
+                    Toggle("Vibrate when you log a shot", isOn: $vibrate).tint(Color.amber)
+                    Toggle("Keep the screen on", isOn: $keepAwake).tint(Color.amber)
+                } header: { Text("Logging") } footer: { Text("The screen stays on only while a roll is open. That uses more battery.") }
+                Section("App") {
+                    Picker("Appearance", selection: $appearance) { ForEach(Appearance.allCases, id: \.self) { Text($0.name).tag($0) } }
+                    Picker("Open on", selection: $startPage) { ForEach(MainView.Page.allCases, id: \.self) { Text($0.name).tag($0) } }
+                }
+                Section("Sync") {
+                    NavigationLink { SyncDetails() } label: { LabeledContent("Computer", value: store.computer?.name ?? "Not paired") }
+                }
+                Section { LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") }
+                    footer: { Text("These settings are for this iPhone. Your library's settings are in Glassine on your computer.") }
+            }
+            .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+}

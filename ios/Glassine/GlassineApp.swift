@@ -4,6 +4,7 @@ import SwiftUI
 struct GlassineApp: App {
     @State private var store = Store()
     @Environment(\.scenePhase) private var phase
+    @AppStorage(Setting.appearance) private var appearance = Appearance.system
 
     // Alerts don't follow the tint below.
     init() { UIView.appearance(whenContainedInInstancesOf: [UIAlertController.self]).tintColor = .label }
@@ -15,6 +16,8 @@ struct GlassineApp: App {
             }
             .environment(store)
             .tint(Color.primary) // amber is too pale to read as text, so it's only a fill: Color.amber
+            .onAppear { appearance.apply() }
+            .onChange(of: appearance) { _, a in a.apply() }
             .onOpenURL { store.open($0) } // the pairing code, scanned with the Camera app
             .alert("Couldn't pair", isPresented: Binding(get: { store.pairingError != nil }, set: { if !$0 { store.pairingError = nil } })) {
             } message: { Text(store.pairingError ?? "") }

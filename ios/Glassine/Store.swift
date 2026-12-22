@@ -168,14 +168,16 @@ final class Store {
 
     @discardableResult
     func quickShot(_ rollId: Int, set: [String: Value]) -> Frame? {
-        let fix = location.recent
+        let places = Setting.savesLocation
+        let fix = places ? location.recent : nil
         let f = notebook.quickShot(rollId: rollId, set: set, at: .now, lat: fix?.lat, lng: fix?.lng)
-        if let f, fix == nil { needPlace.append((f.clientId, rollId, .now)) }
+        if let f, places, fix == nil { needPlace.append((f.clientId, rollId, .now)) }
         syncSoon()
         return f
     }
 
     private func placeFound() {
+        guard Setting.savesLocation else { needPlace = []; return }
         guard let fix = location.recent else { return }
         let waiting = needPlace
         needPlace = []

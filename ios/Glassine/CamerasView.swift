@@ -36,7 +36,7 @@ struct CamerasView: View {
             .navigationTitle("Cameras")
             .navigationDestination(for: Int.self) { RollView(rollId: $0) }
             .syncing()
-            .toolbar { if lib.canManageStock { ToolbarItem(placement: .topBarTrailing) { Button("Gear", systemImage: "slider.horizontal.3") { showGear = true } } } }
+            .toolbar { if lib.canManageStock { ToolbarItem(placement: .topBarTrailing) { Button("Gear", systemImage: "camera.badge.ellipsis") { showGear = true } } } }
             .sheet(isPresented: $showGear) { GearView() }
             .sheet(item: $loading) { cam in LoadView(camera: cam) { path = [$0] } }
         }
@@ -70,7 +70,7 @@ struct SyncButton: View {
         Button(action: action) {
             if store.sync == .syncing { ProgressView() }
             else if trouble { Label("Sync problem", systemImage: "exclamationmark.icloud").foregroundStyle(.red) }
-            else if n > 0 { Label("\(n) to sync", systemImage: "arrow.triangle.2.circlepath").labelStyle(.titleAndIcon) }
+            else if n > 0 { HStack(spacing: 6) { Image(systemName: "arrow.triangle.2.circlepath").accessibilityHidden(true); Text("\(n) to sync") } } // a toolbar shows only a Label's icon
             else { Label("Synced", systemImage: "checkmark.icloud") }
         }
         .accessibilityIdentifier("sync")
