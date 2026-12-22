@@ -19,7 +19,7 @@ struct RollView: View {
     @AppStorage(Setting.keepAwake) private var keepAwake = false
 
     var body: some View {
-        if let roll = store.roll(rollId) { content(roll) } else {
+        if let roll = store.roll(rollId), roll.status == "loaded", roll.cameraId != nil { content(roll) } else {
             ContentUnavailableView("This roll is no longer loaded", systemImage: "film")
         }
     }
@@ -165,7 +165,7 @@ private struct Chip<Items: View>: View {
     }
 }
 
-private struct FrameRow: View {
+struct FrameRow: View {
     let frame: Frame, lens: String?, photo: UIImage?
     var body: some View {
         HStack(spacing: 12) {

@@ -19,10 +19,11 @@ struct LabView: View {
                     }
                 }
                 section("At the lab", rolls.filter { $0.status == "at_lab" }) { r in Button("Mark developed") { step = Step(roll: r, to: "developed") }.buttonStyle(.bordered) }
-                section("Ready to scan", rolls.filter { $0.status == "developed" }) { _ in EmptyView() }
+                section(store.computer == nil ? "Developed" : "Ready to scan", rolls.filter { $0.status == "developed" }) { _ in EmptyView() }
             }
-            .overlay { if rolls.isEmpty && store.library.canManageStock { ContentUnavailableView("Nothing to develop", systemImage: "testtube.2", description: Text("Rolls appear here when you finish them, and leave once they're scanned.")) } }
+            .overlay { if rolls.isEmpty && store.library.canManageStock { ContentUnavailableView("Nothing to develop", systemImage: "testtube.2", description: Text(store.computer == nil ? "Rolls appear here when you finish them, with every frame you logged." : "Rolls appear here when you finish them, and leave once they're scanned.")) } }
             .navigationTitle("Lab")
+            .navigationDestination(for: Int.self) { FinishedRollView(rollId: $0) }
             .syncing()
             .sheet(item: $step) { StepView(step: $0) }
         }
@@ -33,12 +34,14 @@ struct LabView: View {
         if !rolls.isEmpty {
             Section(title) {
                 ForEach(rolls) { r in
-                    VStack(alignment: .leading, spacing: 4) {
+                    let row = VStack(alignment: .leading, spacing: 4) {
                         Text(r.film).font(.headline)
                         Text(details(r)).font(.subheadline).foregroundStyle(.secondary)
                         actions(r).buttonBorderShape(.capsule).padding(.top, 8)
                     }
                     .padding(.vertical, 4)
+                    // Only rolls the computer doesn't have keep their frames here.
+                    if r.frames == nil { row } else { NavigationLink(value: r.id) { row }.accessibilityIdentifier("finished-\(r.film)") }
                 }
             }
         }
@@ -53,6 +56,46 @@ struct LabView: View {
         }
         return [r.code, store.library.camera(r.cameraId)?.name, r.status == "exposed" ? nil : r.lab.map { $0 == "home" ? "Home" : $0 }, last].compactMap { $0 }.joined(separator: " · ")
     }
+}
+
+/// A finished roll that's kept on this phone, with its frames.
+private struct FinishedRollView: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let rollId: Int
+    @State private var editing: Frame?
+    @State private var deleting = false
+
+    var body: some View {
+        if let roll = store.roll(rollId) {
+            let lib = store.library
+            List {
+                Section {
+                    row("Camera", lib.camera(roll.cameraId)?.name)
+                    row("Shot at", "ISO \(roll.shotIso ?? roll.boxIso)")
+                    row("Loaded", day(roll.loadedOn))
+                    row("Finished", day(roll.finishedOn))
+                    row("Lab", roll.lab.map { $0 == "home" ? "Developed at home" : $0 })
+                    row("Developed", day(roll.returnedOn))
+                    row("Film and development", (roll.priceCents ?? 0) + (roll.devCostCents ?? 0) > 0 ? money((roll.priceCents ?? 0) + (roll.devCostCents ?? 0)) : nil)
+                }
+                Section(roll.shots.isEmpty ? "No frames logged" : counted(roll.shots.count, "frame")) {
+                    ForEach(roll.shots) { f in
+                        Button { editing = f } label: { FrameRow(frame: f, lens: lib.lens(f.lensId)?.name, photo: store.photo(f)) }.buttonStyle(.plain).accessibilityIdentifier("frame-\(f.number)")
+                    }
+                }
+                if store.computer == nil && roll.id < 0 { Section { Button("Delete this roll", role: .destructive) { deleting = true }.frame(minHeight: 44) } }
+            }
+            .navigationTitle(roll.film).navigationBarTitleDisplayMode(.inline)
+            .sheet(item: $editing) { FrameEditor(frame: $0, roll: roll) }
+            .confirmationDialog("Delete this roll?", isPresented: $deleting, titleVisibility: .visible) {
+                Button("Delete roll", role: .destructive) { dismiss(); store.delete(roll) }
+            } message: { Text("Its \(counted(roll.shots.count, "frame")) and reference photos are deleted for good.") }
+        } else { ContentUnavailableView("This roll is no longer here", systemImage: "film") }
+    }
+    @ViewBuilder
+    private func row(_ name: String, _ value: String?) -> some View { if let value { LabeledContent(name, value: value) } }
+    private func day(_ s: String?) -> String? { s.map { dayText($0, .dateTime.day().month(.abbreviated).year()) } }
 }
 
 private struct StepView: View {

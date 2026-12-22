@@ -12,6 +12,8 @@ final class Store {
     private(set) var computer: Computer?
     private(set) var sync = SyncState.idle
     private(set) var saveError: String?
+    /// Used without a computer, by choice or after forgetting one.
+    private(set) var alone = UserDefaults.standard.bool(forKey: "alone") { didSet { UserDefaults.standard.set(alone, forKey: "alone") } }
     var pairingError: String?
     let location = LocationFinder()
 
@@ -42,6 +44,7 @@ final class Store {
         library = notebook.library
         token = Keychain.token
         if token != nil, let data = try? Data(contentsOf: Self.computerFile) { computer = try? JSONDecoder().decode(Computer.self, from: data) }
+        if let computer, notebook.home == nil { notebook.paired(with: computer.fingerprint) } // paired by an earlier version
         location.onFix = { [weak self] in self?.placeFound() }
     }
 
@@ -52,6 +55,22 @@ final class Store {
         } catch { saveError = "Your iPhone couldn't save the last change. Free up some storage. (\(error.localizedDescription))" }
     }
     private func removeFiles(_ files: [String]) { for f in files { try? FileManager.default.removeItem(at: Self.photoURL(f)) } }
+
+    // MARK: Without a computer
+
+    func startAlone() { notebook.start(); alone = true }
+
+    /// Whether gear and film can be added here. An older computer couldn't take them.
+    var canAdd: Bool { computer == nil || library.adds != nil || notebook.hasOwn }
+
+    @discardableResult
+    func addCamera(_ name: String, format: String, lensId: Int?, serial: String) -> Int { defer { syncSoon() }; return notebook.addCamera(name, format: format, lensId: lensId, serial: serial) }
+    @discardableResult
+    func addLens(_ name: String, maxAperture: Double?, serial: String) -> Int { defer { syncSoon() }; return notebook.addLens(name, maxAperture: maxAperture, serial: serial) }
+    func film(_ f: Film) -> Int { defer { syncSoon() }; return notebook.film(f) }
+    func change(_ kind: Notebook.Gear, _ id: Int, _ fields: [String: Value]) { notebook.change(kind, id, fields); syncSoon() }
+    /// A finished roll that only this phone has.
+    func delete(_ roll: Roll) { removeFiles(notebook.delete(roll)); syncSoon() }
 
     // MARK: Pairing
 
@@ -68,14 +87,18 @@ final class Store {
             Keychain.token = made.token
             token = made.token
             cloud = nil
+            notebook.paired(with: c.fingerprint)
             computer = c
+            alone = false
             syncSoon()
             return true
         } catch { pairingError = Self.explain(error); return false }
     }
 
-    /// Forget the computer. Shots that haven't been sent stay on the phone.
+    /// Forget the computer. Everything here stays, and the phone carries on alone.
     func unpair() {
+        if let computer { notebook.unpaired(from: computer.fingerprint) }
+        startAlone()
         Keychain.token = nil
         token = nil
         computer = nil
@@ -115,6 +138,7 @@ final class Store {
                     catch SyncError.refused(let why) { notebook.refusedPhoto(id, why) }
                 }
                 let fresh = try await client.state()
+                guard notebook.canTake(fresh) else { throw SyncError.message("Update Glassine on your computer to bring across what you've added on this iPhone. It's safe here until then.") }
                 removeFiles(notebook.refresh(fresh, at: .now))
             } while again || !notebook.outgoing().isEmpty
             sync = .idle
@@ -164,7 +188,7 @@ final class Store {
 
     // MARK: Logging
 
-    func roll(_ id: Int) -> Roll? { library.loaded.first { $0.id == id } }
+    func roll(_ id: Int) -> Roll? { library.roll(notebook.current(id)) }
 
     @discardableResult
     func quickShot(_ rollId: Int, set: [String: Value]) -> Frame? {
@@ -202,7 +226,7 @@ final class Store {
 
     func purchase(_ box: Barcode?, stockId: Int, format: String, exposures: Int?, boxes: Int, pack: Int, expires: Date?, storage: String?, cents: Int?) {
         notebook.purchase(box, stockId: stockId, format: format, exposures: exposures, boxes: boxes, pack: pack,
-                          expires: expires.map(dayString), storage: storage, cents: cents, at: .now)
+                          expires: expires.map(dayString), storage: storage, cents: cents, own: canAdd, at: .now)
         syncSoon()
     }
     func restock(_ rolls: [Roll], storage: String?, expires: String?) { notebook.restock(rolls, storage: storage, expires: expires); syncSoon() }

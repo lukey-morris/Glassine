@@ -1,7 +1,7 @@
 import GlassineCore
 import SwiftUI
 
-/// The computer's stats, as of the last sync.
+/// The computer's stats as of the last sync, or this phone's own without a computer.
 struct StatsView: View {
     @Environment(Store.self) private var store
     @State private var chosen: String?
@@ -13,7 +13,7 @@ struct StatsView: View {
                 if !store.library.canManageStock && store.notebook.syncedAt != nil { Section { UpdateNote(what: "see your stats here") } }
                 if let s = all.first(where: { $0.id == chosen }) ?? all.first { content(s, all) }
             }
-            .overlay { if all.isEmpty && store.library.canManageStock { ContentUnavailableView("No stats yet", systemImage: "chart.bar", description: Text("They appear once you've loaded a roll and synced.")) } }
+            .overlay { if all.isEmpty && store.library.canManageStock { ContentUnavailableView("No stats yet", systemImage: "chart.bar", description: Text(store.computer == nil ? "They appear once you've loaded a roll." : "They appear once you've loaded a roll and synced.")) } }
             .navigationTitle("Stats")
             .syncing()
             .toolbar {

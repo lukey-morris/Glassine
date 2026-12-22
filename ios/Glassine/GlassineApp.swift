@@ -12,7 +12,7 @@ struct GlassineApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if store.computer == nil { WelcomeView() } else { MainView() }
+                if store.computer == nil && !store.alone { WelcomeView() } else { MainView() }
             }
             .environment(store)
             .tint(Color.primary) // amber is too pale to read as text, so it's only a fill: Color.amber

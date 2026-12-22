@@ -30,19 +30,88 @@ final class GlassineUITests: XCTestCase {
         e.tap()
     }
 
+    let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+
+    /// A first roll with no computer: add a camera and film, shoot, finish and develop it.
+    func useWithoutAComputer(_ app: XCUIApplication) throws {
+        tap(app.buttons["Use on this iPhone"], toOpen: app.buttons["Add a camera"], in: app)
+        shot("1b-no-cameras")
+        let name = app.textFields["gearName"]
+        tap(app.buttons["Add a camera"], toOpen: name, in: app)
+        name.tap()
+        name.typeText("Mamiya 7")
+        labelled("Film format", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["120"].waitForExistence(timeout: 8), app.debugDescription)
+        app.buttons["120"].firstMatch.tap()
+        shot("1c-add-camera")
+        app.navigationBars.buttons["Add"].tap()
+
+        XCTAssertTrue(app.buttons["Load film"].waitForExistence(timeout: 8), app.debugDescription)
+        tap(app.buttons["Load film"], toOpen: app.buttons["Add film"], in: app)
+        shot("1d-no-film")
+        tap(app.buttons["Add film"].firstMatch, toOpen: app.buttons["Add without a barcode"], in: app)
+        if system.alerts.buttons["Allow"].waitForExistence(timeout: 2) { system.alerts.buttons["Allow"].tap() } // the camera, on a device that has one
+        let choose = labelled("Choose", in: app)
+        tap(app.buttons["Add without a barcode"], toOpen: choose, in: app)
+        let find = app.searchFields.firstMatch
+        tap(choose, toOpen: find, in: app)
+        shot("1e-film-list")
+        find.tap()
+        find.typeText("Gold 200")
+        tap(labelled("Kodak Gold 200", in: app), toOpen: app.navigationBars["Add film"], in: app)
+        reach(app.buttons["Add 1 roll"], in: app)
+        let gold = labelled("Kodak Gold 200", in: app)
+        XCTAssertTrue(gold.waitForExistence(timeout: 8), app.debugDescription)
+        gold.tap()
+        let log = app.buttons["logShot"]
+        tap(app.navigationBars.buttons["Load"], toOpen: log, in: app)
+        let ask = system.alerts.buttons["Allow While Using App"]
+        if ask.waitForExistence(timeout: 8) { ask.tap() }
+        log.tap()
+        log.tap()
+        XCTAssertTrue(app.buttons["Log shot 3"].waitForExistence(timeout: 5) || log.label == "Log shot 3", log.label)
+        finishRoll(app)
+
+        app.tabBars.buttons["Lab"].tap()
+        tap(app.buttons["Developed at home"], toOpen: app.navigationBars.buttons["Save"], in: app)
+        app.navigationBars.buttons["Save"].tap()
+        let row = app.descendants(matching: .any)["finished-Kodak Gold 200"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5), app.debugDescription)
+        shot("1f-lab")
+        tap(row, toOpen: app.buttons["frame-2"].firstMatch, in: app)
+        shot("1g-finished-roll")
+        app.tabBars.buttons["Stats"].tap()
+        XCTAssertTrue(labelled("Mamiya 7", in: app).waitForExistence(timeout: 5) || app.descendants(matching: .any)["Mamiya 7, 1 roll"].exists, app.debugDescription)
+        shot("1h-stats")
+        XCTAssertFalse(app.buttons["sync"].exists, "there's nothing to sync with")
+        tap(app.buttons["Settings"].firstMatch, toOpen: app.navigationBars["Settings"], in: app)
+        tap(labelled("Computer", in: app), toOpen: app.buttons["Scan the code"], in: app)
+        shot("1i-pair")
+    }
+
+    func finishRoll(_ app: XCUIApplication) {
+        tap(app.navigationBars.buttons["Finish roll"], toOpen: app.staticTexts["Finish this roll?"], in: app)
+        shot("finish")
+        let bar = app.navigationBars.firstMatch.frame // the dialog's button has the same name as the one in the bar
+        guard let finish = app.buttons.matching(identifier: "Finish roll").allElementsBoundByIndex.first(where: { !bar.intersects($0.frame) }) else { return XCTFail(app.debugDescription) }
+        finish.tap()
+        XCTAssertTrue(app.tabBars.buttons["Lab"].waitForExistence(timeout: 5), app.debugDescription)
+    }
+
     func testLogARollAndSyncIt() throws {
         let link = try XCTUnwrap(ProcessInfo.processInfo.environment["PAIR_URL"], "Start scripts/ios-test-server.js first")
         let app = XCUIApplication()
         app.launch()
-        XCTAssertTrue(app.buttons["Scan the code"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Use on this iPhone"].waitForExistence(timeout: 20))
         shot("1-welcome")
+        try useWithoutAComputer(app)
         app.terminate()
 
         app.launchEnvironment["PAIR_URL"] = link
         app.launch()
-        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         if system.alerts.buttons["Allow"].waitForExistence(timeout: 5) { system.alerts.buttons["Allow"].tap() }
         XCTAssertTrue(app.staticTexts["Leica M4"].waitForExistence(timeout: 40), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Mamiya 7"].exists, "what was added before pairing is still here")
         shot("2-cameras")
 
         // An empty camera: load film, then log.
@@ -54,8 +123,6 @@ final class GlassineUITests: XCTestCase {
         app.navigationBars.buttons["Load"].tap()
         let log = app.buttons["logShot"]
         XCTAssertTrue(log.waitForExistence(timeout: 10))
-        let ask = system.alerts.buttons["Allow While Using App"]
-        if ask.waitForExistence(timeout: 8) { ask.tap() }
         app.buttons["Aperture"].tap()
         app.buttons["f/4"].tap()
         for _ in 0..<4 { log.tap() }
@@ -143,12 +210,7 @@ final class GlassineUITests: XCTestCase {
         // Finish the roll and send it to the lab.
         app.tabBars.buttons["Cameras"].tap()
         tap(labelled("Leica M4", in: app), toOpen: app.navigationBars.buttons["Finish roll"], in: app)
-        tap(app.navigationBars.buttons["Finish roll"], toOpen: app.staticTexts["Finish this roll?"], in: app)
-        shot("12b-finish")
-        let bar = app.navigationBars.firstMatch.frame // the dialog's button has the same name as the one in the bar
-        let finish = app.buttons.matching(identifier: "Finish roll").allElementsBoundByIndex.first { !bar.intersects($0.frame) }
-        try XCTUnwrap(finish, app.debugDescription).tap()
-        XCTAssertTrue(app.tabBars.buttons["Lab"].waitForExistence(timeout: 5), app.debugDescription)
+        finishRoll(app)
         app.tabBars.buttons["Lab"].tap()
         XCTAssertTrue(app.buttons["Send to lab"].waitForExistence(timeout: 5), app.debugDescription)
         shot("13-lab")
