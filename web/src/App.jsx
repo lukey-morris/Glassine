@@ -19,6 +19,7 @@ import { UpdateBanner } from './updates.jsx';
 import { get } from './api.js';
 import Icon from './icons.jsx';
 import { Toasts } from './toast.jsx';
+import { loadFormats } from './formats.js';
 import StatusBar from './StatusBar.jsx';
 import { themePref, resolvedTheme, setThemePref, onThemeChange } from './theme.js';
 
@@ -49,6 +50,7 @@ function useOnline() {
     const off = onQueueChange((q) => setPending(q.length));
     pendingQueue().then((q) => setPending(q.length));
     sync();
+    loadFormats();
     return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down); off(); };
   }, []);
   return { online, pending };

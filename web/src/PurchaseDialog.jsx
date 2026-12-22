@@ -2,24 +2,24 @@ import { useState } from 'react';
 import { get, post } from './api.js';
 import BarcodeScanner from './BarcodeScanner.jsx';
 import { useLoad, Loading, Modal, ErrorBox, Fields } from './ui.jsx';
-import { FORMATS, FORMAT_LABEL, todayLocal, toCents } from './format.js';
-
-const DEFAULT_EXPOSURES = { '35mm': 36, '120': 10, sheet: 1, half_frame: 72 };
+import { useFormats, usualExposures } from './formats.js';
+import { todayLocal, toCents } from './format.js';
 
 const plural = (n) => `${n} roll${n === 1 ? '' : 's'}`;
 
 /** Add film to stock by hand, or by scanning the box it came in. preset: { stock_id, format } to start from. */
 export default function PurchaseDialog({ scan, preset, onClose, onAdded }) {
   const stocks = useLoad(() => get('/api/stocks'));
+  const formats = useFormats();
   const [v, setV] = useState({ format: '35mm', exposures: '36', qty: '1', purchased_on: todayLocal(), storage: 'fridge',
-    ...(preset && { stock_id: preset.stock_id, format: preset.format, exposures: String(DEFAULT_EXPOSURES[preset.format] ?? '') }) });
+    ...(preset && { stock_id: preset.stock_id, format: preset.format, exposures: usualExposures(preset.format) }) });
   const [scanning, setScanning] = useState(scan);
   const [box, setBox] = useState(null); // { code, known } once a box is scanned
   const [added, setAdded] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const onChange = (nv) => {
-    if (nv.format !== v.format) nv.exposures = String(DEFAULT_EXPOSURES[nv.format] ?? '');
+    if (nv.format !== v.format) nv.exposures = usualExposures(nv.format);
     setV(nv);
   };
   const found = ({ code, film }) => {
@@ -74,7 +74,7 @@ export default function PurchaseDialog({ scan, preset, onClose, onAdded }) {
             ) : <div><button type="button" onClick={() => setScanning(true)}>Scan the box instead</button></div>}
             <Fields value={v} onChange={onChange} fields={[
               { k: 'stock_id', label: 'Film stock', required: true, wide: true, gear: { kind: 'stocks', list } },
-              { k: 'format', label: 'Format', required: true, options: FORMATS.map((f) => [f, FORMAT_LABEL[f]]) },
+              { k: 'format', label: 'Format', required: true, options: formats },
               { k: 'exposures', label: 'Exposures', type: 'number' },
               ...(box ? [
                 { k: 'pack', label: 'Rolls in each box', type: 'number', required: true },

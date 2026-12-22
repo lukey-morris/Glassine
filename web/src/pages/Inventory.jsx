@@ -4,7 +4,7 @@ import { useLoad, useWidth, Loading, ExpiryBadge, PageHead, Empty } from '../ui.
 import PurchaseDialog from '../PurchaseDialog.jsx';
 import Icon from '../icons.jsx';
 import { NextStep } from '../next.jsx';
-import { money, FORMAT_LABEL, TYPE_LABEL, month, day, plural } from '../format.js';
+import { money, formatLabel, TYPE_LABEL, month, day, plural } from '../format.js';
 
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
 const sum = (rolls) => rolls.reduce((n, r) => n + (r.price_cents ?? 0), 0);
@@ -78,7 +78,7 @@ function Stock({ groups, rolls, reload }) {
                     <button className="ghost icon-btn" style={{ width: 32, minHeight: 32 }} aria-expanded={!!open[key]} aria-label={`Each roll of ${g.manufacturer} ${g.name}`} onClick={(e) => { e.stopPropagation(); toggle(); }}><Icon name={open[key] ? 'down' : 'right'} size={18} /></button>
                     <div><strong>{g.manufacturer} {g.name}</strong><span className="muted small">{TYPE_LABEL[g.type]} · ISO {g.box_iso}</span></div>
                   </div></td>
-                  <td className="least"><span className="badge code">{FORMAT_LABEL[g.format] || g.format}</span></td>
+                  <td className="least"><span className="badge code">{formatLabel(g.format)}</span></td>
                   <td className="less">{[...new Set(mine.map((r) => cap(r.storage)).filter(Boolean))].join(', ')}</td>
                   <td><span className="canisters"><strong>{g.count}</strong>{Array.from({ length: Math.min(8, g.count) }, (_, i) => <i key={i} className="least" />)}</span></td>
                   <td><ExpiryBadge state={g.expiry_state} date={g.soonest_expiry} /></td>

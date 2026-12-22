@@ -5,6 +5,8 @@ import { filedAt, isAssumed, when, stockName } from './format.js';
 import { Settings as Exposure } from './pages/Logger.jsx';
 import { Stars } from './rating.jsx';
 import Icon from './icons.jsx';
+import { useOwnFormats } from './formats.js';
+import { ExtraExposures, exposureExtras } from './Exposures.jsx';
 
 // How film is cut and shown: frames in a strip at full width, frame shape, and the narrowest a frame may get.
 const FILM = {
@@ -21,7 +23,10 @@ export default function ContactSheet({ roll }) {
   if (!roll.scans.length) {
     return <div className="card"><Empty action={<a className="btn primary" href={`#/rolls/${roll.id}?tab=scans`}>Add scans</a>}>No scans yet. Pick the folder they're in and Glassine lays them out here.</Empty></div>;
   }
-  const film = FILM[roll.format];
+  // Formats of your own are cut in strips when their frame size is known.
+  const own = useOwnFormats().find((f) => f.name === roll.format);
+  const film = FILM[roll.format] || (own?.width_mm && own.height_mm ? { per: own.width_mm < 30 ? 8 : 5, ratio: `${own.width_mm} / ${own.height_mm}`, min: 100 } : null);
+  const holes = ['35mm', 'half_frame'].includes(roll.format);
   const cols = film && Math.max(2, Math.min(film.per, Math.floor(width / film.min)));
   const strips = film ? Array.from({ length: Math.ceil(roll.scans.length / cols) }, (_, i) => roll.scans.slice(i * cols, (i + 1) * cols)) : [];
   const edge = stockName(roll).toUpperCase();
@@ -40,9 +45,9 @@ export default function ContactSheet({ roll }) {
             <div key={strip[0].id} className="strip-set">
               <div className="strip">
                 <div className="cells" style={grid} aria-hidden="true">{strip.map((s) => <span key={s.id} className="edge"><span>{n(s)}</span>{roll.format === '35mm' && <span style={{ opacity: 0.75 }}>{n(s)}A</span>}</span>)}</div>
-                {roll.format !== '120' && <div className="holes" />}
+                {holes && <div className="holes" />}
                 <div className="cells" style={grid}>{strip.map((s) => pic(s, film.ratio))}</div>
-                {roll.format !== '120' && <div className="holes" />}
+                {holes && <div className="holes" />}
                 <div className="edge" aria-hidden="true"><span>{edge}</span>{cols > 3 && <span>{edge}</span>}</div>
               </div>
               <div className="strip-caps" style={grid}>{strip.map((s) => <Caption key={s.id} scan={s} f={frames.get(s.frame_id)} />)}</div>
@@ -64,6 +69,7 @@ function Caption({ scan, f }) {
   const set = [['aperture', f?.aperture && `f/${f.aperture}`], ['shutter', f?.shutter]].filter(([, v]) => v);
   return (
     <div>
+      {f?.exposures && <span className="badge">{f.exposures.length + 1} exposures</span>}
       <div className="mono" title={f?.lens_name || undefined}>{set.map(([k, v]) => <span key={k} className={isAssumed(f, k) ? 'assumed' : ''} title={isAssumed(f, k) ? 'Assumed' : undefined}>{v} </span>)}</div>
       <div className="row" style={{ gap: 4 }}>
         <Stars value={f?.rating} />
@@ -81,7 +87,9 @@ const FrameLine = ({ f }) => (f ? (
   <div className="muted">
     {(f.aperture || f.shutter || f.lens_name) && <Exposure f={f} lensName={f.lens_name} />}
     {f.exposure_comp ? ` · ${f.exposure_comp > 0 ? '+' : ''}${f.exposure_comp} EV` : null}{f.filter ? ` · ${f.filter}` : ''}
+    {exposureExtras(f) && <div>{exposureExtras(f)}</div>}
     {f.taken_at && <div>{when(f.taken_at)}</div>}
+    <ExtraExposures frame={f} />
     {f.notes && <div style={{ color: 'var(--text)' }}>{f.notes}</div>}
   </div>
 ) : null);

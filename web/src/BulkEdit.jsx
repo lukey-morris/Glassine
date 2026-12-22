@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { post } from './api.js';
 import PlaceInput from './PlaceInput.jsx';
 import GearPicker from './picker.jsx';
+import { MODE_LABEL } from './format.js';
 import { Modal, ErrorBox } from './ui.jsx';
 
 /** Change several frames together. Only the ticked fields change; typing in one ticks it. */
 export default function BulkEdit({ frameIds, lenses, onClose, onDone }) {
-  const [v, setV] = useState({ lens_id: '', date: '', time: '', location: '', filter: '', notes: '' });
+  const [v, setV] = useState({ lens_id: '', date: '', time: '', location: '', filter: '', exposure_mode: '', notes: '' });
   const [place, setPlace] = useState(null);
   const [on, setOn] = useState({});
   const [append, setAppend] = useState(true);
@@ -21,6 +22,7 @@ export default function BulkEdit({ frameIds, lenses, onClose, onDone }) {
     if (on.date) s.taken_at = v.date ? v.date + (v.time ? `T${v.time.length === 5 ? `${v.time}:00` : v.time}` : '') : null;
     if (on.location) s.location = v.location.trim() || null;
     if (on.filter) s.filter = v.filter.split(',').map((x) => x.trim()).filter(Boolean).join(', ') || null;
+    if (on.exposure_mode) s.exposure_mode = v.exposure_mode || null;
     if (on.notes && !append) s.notes = v.notes.trim() || null;
     try {
       await post('/api/frames/bulk', { frame_ids: ids, set: s, place: on.location && place ? { lat: place.lat, lng: place.lng } : undefined, append_notes: on.notes && append ? v.notes : undefined });
@@ -46,6 +48,10 @@ export default function BulkEdit({ frameIds, lenses, onClose, onDone }) {
           </div>))}
         {row('location', 'Location', <PlaceInput value={v.location} onChange={(x, p) => { set('location', x); setPlace(p); }} />)}
         {row('filter', 'Filters', <input aria-label="Filters" value={v.filter} placeholder="e.g. Yellow, ND8" onChange={(e) => set('filter', e.target.value)} />)}
+        {row('exposure_mode', 'Exposure mode', (
+          <select aria-label="Exposure mode" value={v.exposure_mode} onChange={(e) => set('exposure_mode', e.target.value)}>
+            <option value="">—</option>{Object.entries(MODE_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>))}
         {row('notes', 'Notes', (
           <div>
             <textarea aria-label="Notes" value={v.notes} onChange={(e) => set('notes', e.target.value)} />

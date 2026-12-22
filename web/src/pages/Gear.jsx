@@ -4,13 +4,16 @@ import { useLoad, Loading, Modal, Fields, ErrorBox, PageHead, Empty, clean } fro
 import Icon from '../icons.jsx';
 import { matches } from '../picker.jsx';
 import { notify } from '../toast.jsx';
-import { FORMATS, FORMAT_LABEL, TYPE_LABEL, PROCESSES, splitCameraName } from '../format.js';
+import { useFormats, loadFormats } from '../formats.js';
+import { RecipeDialog, recipeStart } from '../ScanSetup.jsx';
+import { formatLabel, TYPE_LABEL, PROCESSES, splitCameraName } from '../format.js';
 
 const LOG_MODE = { frames: 'Log each frame', roll_only: 'Whole roll only' };
-const TABS = { cameras: 'Cameras', lenses: 'Lenses', stocks: 'Film stocks' };
+const TABS = { cameras: 'Cameras', lenses: 'Lenses', stocks: 'Film stocks', formats: 'Film formats', recipes: 'Scan recipes' };
 
 export default function Gear({ tab = 'cameras' }) {
   const lenses = useLoad(() => get('/api/lenses'));
+  const formats = useFormats();
   return (
     <div className="page">
       <PageHead title="Gear" />
@@ -22,7 +25,7 @@ export default function Gear({ tab = 'cameras' }) {
       {tab === 'cameras' && <Resource key="cameras" name="cameras" single="camera" numeric={['default_lens_id']}
         fields={[
           { k: 'name', label: 'Name', required: true, placeholder: 'e.g. Leica M4' },
-          { k: 'format', label: 'Format', required: true, options: FORMATS.map((f) => [f, FORMAT_LABEL[f]]) },
+          { k: 'format', label: 'Format', required: true, options: formats, hint: 'Something else? Add it under Film formats' },
           { k: 'make', label: 'Make', placeholder: 'e.g. Leica', hint: 'Written to the scans as the camera make' },
           { k: 'model', label: 'Model', placeholder: 'e.g. M4', hint: 'Written to the scans as the camera model' },
           { k: 'default_lens_id', label: 'Default lens', gear: { kind: 'lenses', list: lenses.data || [], onAdded: lenses.reload } },
@@ -34,7 +37,7 @@ export default function Gear({ tab = 'cameras' }) {
         columns={[['name', 'Name'], ['serial', 'Serial number', mono],
           ['make', 'Make', (v, r) => v || <span className="muted" title="From the name">{splitCameraName(r.name).make}</span>],
           ['model', 'Model', (v, r) => v || <span className="muted" title="From the name">{splitCameraName(r.name).model}</span>],
-          ['format', 'Format', (v) => FORMAT_LABEL[v]],
+          ['format', 'Format', (v) => formatLabel(v)],
           ['default_lens_id', 'Default lens', (v) => lenses.data?.find((l) => l.id === v)?.name]]}
         transform={autoMakeModel}
         hint="Make and Model are written into your scans, so Lightroom shows e.g. Make “Leica”, Model “M4”. They fill in from the name; change them if needed." />}
@@ -44,6 +47,7 @@ export default function Gear({ tab = 'cameras' }) {
           { k: 'mount', label: 'Mount' },
           { k: 'focal_mm', label: 'Focal length (mm)', type: 'number', step: 'any' },
           { k: 'max_aperture', label: 'Max aperture (f/)', type: 'number', step: 'any' },
+          { k: 'apertures', label: 'Its own aperture stops', placeholder: 'e.g. 2, 2.9, 4.5, 6.3, 9', hint: 'Only for a lens with unusual stops. These replace the standard ones when you log.', wide: true },
           { k: 'serial', label: 'Serial number' },
         ]}
         archivable
@@ -59,6 +63,61 @@ export default function Gear({ tab = 'cameras' }) {
           { k: 'notes', label: 'Notes', type: 'textarea', wide: true },
         ]}
         columns={[['manufacturer', 'Make'], ['name', 'Name'], ['box_iso', 'ISO'], ['type', 'Type', (v) => TYPE_LABEL[v]], ['process', 'Process']]} />}
+      {tab === 'formats' && <Resource key="formats" name="formats" single="format" numeric={['width_mm', 'height_mm', 'exposures']} onChange={loadFormats}
+        fields={[
+          { k: 'name', label: 'Name', required: true, placeholder: 'e.g. Minox' },
+          { k: 'exposures', label: 'Usual exposures', type: 'number' },
+          { k: 'width_mm', label: 'Frame width (mm)', type: 'number', step: 'any' },
+          { k: 'height_mm', label: 'Frame height (mm)', type: 'number', step: 'any' },
+        ]}
+        columns={[['name', 'Name'], ['width_mm', 'Frame', (v, r) => v && r.height_mm && `${v} × ${r.height_mm} mm`], ['exposures', 'Exposures']]}
+        hint="35mm, 120, sheet and half frame are built in. Add anything else you shoot, like Minox or 110, and it appears wherever you choose a format." />}
+      {tab === 'recipes' && <Recipes />}
+    </div>
+  );
+}
+
+/** Saved scanning settings, the last used first. */
+function Recipes() {
+  const state = useLoad(() => get('/api/recipes', { cache: false }));
+  const [edit, setEdit] = useState(null);
+  const remove = async (r) => {
+    await del(`/api/recipes/${r.id}`);
+    state.reload();
+    notify(`${r.name} deleted. Rolls scanned with it keep their settings.`);
+  };
+  return (
+    <div className="stack">
+      <div className="row spread">
+        <p className="muted small" style={{ margin: 0, maxWidth: 600 }}>Save the light levels and camera settings that worked for a film. Glassine suggests them the next time you scan it, keeps them with the roll and writes them into the scans.</p>
+        <button className="primary" onClick={() => setEdit(recipeStart(state.data || []))}><Icon name="plus" size={18} />Add recipe</button>
+      </div>
+      <Loading state={state}>
+        {(list) => (list.length === 0 ? <div className="card"><Empty icon="camera" action={<button onClick={() => setEdit({})}>Add recipe</button>}>No scan recipes yet.</Empty></div> : (
+          <div className="card table-wrap">
+            <table>
+              <thead><tr><th>Name</th><th>Film</th><th>Light</th><th>Camera and lens</th><th>Exposure</th><th>Rolls</th><th /></tr></thead>
+              <tbody>
+                {list.map((r) => (
+                  <tr key={r.id} className="click" onClick={() => setEdit(r)}>
+                    <td><strong>{r.name}</strong>{r.notes && <div className="muted small">{r.notes}</div>}</td>
+                    <td>{r.film || <span className="muted">Any film</span>}</td>
+                    <td className="small">{['red', 'green', 'blue', 'white'].filter((k) => r[k] != null).map((k) => <span key={k} className="nowrap" style={{ marginRight: 8 }}>{k[0].toUpperCase()} {r[k]}</span>)}</td>
+                    <td className="small">{[r.camera, r.lens].filter(Boolean).join(', ')}</td>
+                    <td className="small nowrap">{[r.aperture && `f/${r.aperture}`, r.shutter, r.iso && `ISO ${r.iso}`].filter(Boolean).join(' · ')}</td>
+                    <td>{r.rolls || ''}</td>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
+                      <button className="pill" aria-label={`Edit ${r.name}`} onClick={() => setEdit(r)}>Edit</button>{' '}
+                      <button className="ghost pill danger" aria-label={`Delete ${r.name}`} onClick={() => remove(r)}>Delete</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
+      </Loading>
+      {edit && <RecipeDialog recipe={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); state.reload(); }} />}
     </div>
   );
 }

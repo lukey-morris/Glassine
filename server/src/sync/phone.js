@@ -8,7 +8,8 @@ import Fastify from 'fastify';
 import { HttpError, badRequest } from '../util.js';
 import { getSetting, putSetting } from '../routes/settings.js';
 import { loadIdentity } from './cert.js';
-import { applyOp, phoneState } from './ops.js';
+import { applyOps, phoneState } from './ops.js';
+import { Relay } from './relay.js';
 import { savePhoto } from './photos.js';
 
 const PAIR_MINUTES = 10;
@@ -30,7 +31,7 @@ function hosts() {
 
 export class PhoneSync {
   constructor(app, { db, config }) {
-    Object.assign(this, { app, db, config, server: null, port: null, error: null, code: null });
+    Object.assign(this, { app, db, config, server: null, port: null, error: null, code: null, relay: new Relay(app, { db, config }) });
   }
 
   get enabled() { return getSetting(this.db, 'phone_sync') === '1'; }
@@ -41,6 +42,7 @@ export class PhoneSync {
   }
 
   async start() {
+    this.relay.start();
     if (this.server) return;
     this.error = null;
     try {
@@ -57,12 +59,13 @@ export class PhoneSync {
   async stop() {
     const s = this.server;
     this.server = this.port = this.code = null;
+    await this.relay.stop();
     await s?.close();
   }
 
   status() {
     return {
-      enabled: this.enabled, running: !!this.server, error: this.error, port: this.port,
+      enabled: this.enabled, running: !!this.server, error: this.error, port: this.port, relay: this.relay.status(),
       devices: this.db.prepare('SELECT id, name, paired_at, last_seen FROM sync_device ORDER BY id').all(),
     };
   }
@@ -108,13 +111,11 @@ export class PhoneSync {
 
     s.register(async (r) => {
       r.addHook('onRequest', async (req) => { this.device(req); });
-      r.get('/sync/state', async () => phoneState(db));
+      r.get('/sync/state', async () => ({ ...phoneState(db), relay: this.relay.settings }));
       r.post('/sync/push', async (req) => {
         const ops = req.body?.ops;
         if (!Array.isArray(ops) || ops.length > 500) throw badRequest('Expected up to 500 changes');
-        const results = [];
-        for (const op of ops) results.push({ id: op?.id ?? null, ...await applyOp(app, db, op || {}) }); // in order: loading a roll comes before its frames
-        return { results };
+        return { results: await applyOps(app, db, ops) };
       });
       r.put('/sync/photos/:cid', async (req, reply) => {
         await savePhoto(db, config, req.params.cid, req.body);

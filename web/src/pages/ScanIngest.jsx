@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { get, post } from '../api.js';
 import { ErrorBox, Modal, Skeleton } from '../ui.jsx';
 import Icon from '../icons.jsx';
+import ScanSetup from '../ScanSetup.jsx';
 import ReferencePhoto from '../ReferencePhoto.jsx';
 
 function FolderBrowser({ start, onPick }) {
@@ -95,7 +96,7 @@ export default function ScanIngest({ roll, onDone, onRenamed }) {
   const [overrides, setOverrides] = useState({});
   const [kind, setKind] = useState('final');
   const [markScanned, setMarkScanned] = useState(roll.status === 'developed');
-  const [scanSetup, setScanSetup] = useState(roll.scan_setup || localStorage.getItem('scanSetup') || '');
+  const [setup, setSetup] = useState({ scan_recipe_id: roll.scan_recipe_id, scan_setup: roll.scan_setup || '' });
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -112,8 +113,7 @@ export default function ScanIngest({ roll, onDone, onRenamed }) {
   const commit = async () => {
     setBusy(true); setError(null);
     try {
-      if (scanSetup) localStorage.setItem('scanSetup', scanSetup);
-      const r = await post(`/api/rolls/${roll.id}/scans/commit`, { folder, offset, overrides, kind, mark_scanned: markScanned, scan_setup: scanSetup || null });
+      const r = await post(`/api/rolls/${roll.id}/scans/commit`, { folder, offset, overrides, kind, mark_scanned: markScanned, scan_setup: setup.scan_setup || null, scan_recipe_id: setup.scan_recipe_id || null });
       onDone(r);
     } catch (e) { setError(e); }
     setBusy(false);
@@ -156,8 +156,8 @@ export default function ScanIngest({ roll, onDone, onRenamed }) {
             <option value="raw_scan">Raw camera scan</option>
           </select>
         </label>
-        <label>Scan setup<input value={scanSetup} placeholder="X-A3 + macro + RGB light" onChange={(e) => setScanSetup(e.target.value)} /></label>
         <label className="check"><input type="checkbox" checked={markScanned} onChange={(e) => setMarkScanned(e.target.checked)} /> Mark roll as scanned</label>
+        <ScanSetup roll={roll} value={setup} onChange={setSetup} suggest />
       </div>
 
       <ErrorBox error={error} />

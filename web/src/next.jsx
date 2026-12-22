@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { get, enqueue, patch } from './api.js';
 import { useLoad, ErrorBox } from './ui.jsx';
-import { stockName, nowLocal, day, plural, FORMAT_LABEL } from './format.js';
+import { stockName, nowLocal, day, plural, formatLabel } from './format.js';
 import { go } from './router.js';
 import { notify, clearToast } from './toast.jsx';
 import PurchaseDialog from './PurchaseDialog.jsx';
@@ -78,7 +78,7 @@ export function NeedsYou({ onChange }) {
       return { key: r.key, bad: r.kind === 'expired', title: `${plural(r.count, 'roll')} of ${r.stock} ${r.kind === 'expired' ? 'just expired' : `expire${r.count === 1 ? 's' : ''} soon`}`, sub: day(r.expires_on),
         action: roll && <NextStep roll={roll} reload={reload} /> };
     }),
-    ...reminders.filter((r) => r.kind === 'low').map((r) => ({ key: r.key, title: `${r.left ? `${plural(r.left, 'roll')} of` : 'No'} ${r.stock} left`, sub: FORMAT_LABEL[r.format],
+    ...reminders.filter((r) => r.kind === 'low').map((r) => ({ key: r.key, title: `${r.left ? `${plural(r.left, 'roll')} of` : 'No'} ${r.stock} left`, sub: formatLabel(r.format),
       action: <button className="primary pill" onClick={() => setBuying(r)}>Add purchase</button> })),
   ];
   if (!items.length) return null;

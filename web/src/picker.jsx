@@ -1,11 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { post } from './api.js';
-import { FORMATS, FORMAT_LABEL, TYPE_LABEL, PROCESSES, splitCameraName } from './format.js';
+import { useFormats } from './formats.js';
+import { formatLabel, TYPE_LABEL, PROCESSES, splitCameraName } from './format.js';
 
 const DEFAULT_PROCESS = { bw: 'BW', colour_neg: 'C-41', slide: 'E-6' };
 const KINDS = {
   stocks: { what: 'film', label: (s) => `${s.manufacturer} ${s.name}`, sub: (s) => `ISO ${s.box_iso} · ${TYPE_LABEL[s.type]}` },
-  cameras: { what: 'camera', label: (c) => c.name, sub: (c) => [FORMAT_LABEL[c.format], c.serial, c.archived && 'archived'].filter(Boolean).join(' · ') },
+  cameras: { what: 'camera', label: (c) => c.name, sub: (c) => [formatLabel(c.format), c.serial, c.archived && 'archived'].filter(Boolean).join(' · ') },
   lenses: { what: 'lens', label: (l) => l.name, sub: (l) => [l.serial, l.archived && 'archived'].filter(Boolean).join(' · ') },
 };
 
@@ -62,6 +63,7 @@ export function useFit(ref) {
 export default function GearPicker({ kind, label, list, value, onChange, onAdded, required, empty = '—', format, fixedFormat, disabled, wide }) {
   const { what, label: nameOf, sub } = KINDS[kind];
   const id = useId();
+  const formats = useFormats();
   const box = useRef(null), input = useRef(null), popup = useRef(null);
   const [extra, setExtra] = useState([]); // added here, until the parent reloads its list
   const [text, setText] = useState(null); // null = not typing, show the chosen one
@@ -194,7 +196,7 @@ export default function GearPicker({ kind, label, list, value, onChange, onAdded
             </>
           ) : (
             <label>Format<select autoFocus value={adding.format} onChange={(e) => set({ format: e.target.value })}>
-              {FORMATS.map((f) => <option key={f} value={f}>{FORMAT_LABEL[f]}</option>)}</select></label>
+              {formats.map(([f, l]) => <option key={f} value={f}>{l}</option>)}</select></label>
           )}
           <div className="row picker-actions">
             <button type="button" className="primary" disabled={busy} onClick={finishAdding}>Add {what}</button>

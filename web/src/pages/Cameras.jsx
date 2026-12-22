@@ -6,7 +6,7 @@ import Icon from '../icons.jsx';
 import PurchaseDialog from '../PurchaseDialog.jsx';
 import { NeedsYou, finishRoll } from '../next.jsx';
 import { clearToast } from '../toast.jsx';
-import { stockName, isoLabel, FORMAT_LABEL, plural, day } from '../format.js';
+import { stockName, isoLabel, formatLabel, plural, day } from '../format.js';
 import { go } from '../router.js';
 
 export default function Cameras() {
@@ -68,7 +68,7 @@ export default function Cameras() {
 }
 
 const CamHead = ({ camera: c }) => (
-  <header><div><h2>{c.name}</h2>{c.serial && <span className="mono muted small">{c.serial}</span>}</div><span className="badge code">{FORMAT_LABEL[c.format]}</span></header>
+  <header><div><h2>{c.name}</h2>{c.serial && <span className="mono muted small">{c.serial}</span>}</div><span className="badge code">{formatLabel(c.format)}</span></header>
 );
 
 function LoadedCamera({ camera: c, onMove }) {
@@ -109,7 +109,7 @@ const EmptyCamera = ({ camera: c, onLoad }) => (
     <CamHead camera={c} />
     <div>
       <div className="film muted">Empty</div>
-      <div className="muted small" style={{ marginTop: 4 }}>{c.available_rolls ? `${plural(c.available_rolls, 'roll')} of ${FORMAT_LABEL[c.format]} in stock` : `No ${FORMAT_LABEL[c.format]} in stock`}</div>
+      <div className="muted small" style={{ marginTop: 4 }}>{c.available_rolls ? `${plural(c.available_rolls, 'roll')} of ${formatLabel(c.format)} in stock` : `No ${formatLabel(c.format)} in stock`}</div>
     </div>
     <footer><button className="grow" disabled={!c.available_rolls} onClick={onLoad}><Icon name="plus" size={18} />Load a roll</button></footer>
   </article>
@@ -138,7 +138,7 @@ export function MoveRollDialog({ roll, onClose, onDone }) {
       <div className="stack">
         {cams.data && (
           <form className="stack" onSubmit={(e) => { e.preventDefault(); move({ camera_id: Number(cam), start_frame: Number(from) }); }}>
-            <GearPicker label={`Camera (${FORMAT_LABEL[roll.format]})`} kind="cameras" required list={fits} format={roll.format} fixedFormat
+            <GearPicker label={`Camera (${formatLabel(roll.format)})`} kind="cameras" required list={fits} format={roll.format} fixedFormat
               disabled={(c) => c.roll && `has ${c.roll.code}`} value={cam} onChange={setCam} />
             <label>First frame in this camera<input type="number" min="1" required value={from} onChange={(e) => setFrom(e.target.value)} /></label>
             <p className="muted small" style={{ margin: 0 }}>Frames before this keep the camera they were shot with. If you wind past a few blank frames, count them too.</p>
@@ -175,7 +175,7 @@ export function LoadRollDialog({ camera, onClose, onDone }) {
     <Modal title={`Load ${camera.name}`} onClose={onClose}>
       {!pick ? (
         <Loading state={rolls}>
-          {(list) => list.length === 0 ? <Empty icon="box">No {FORMAT_LABEL[camera.format]} rolls in stock.</Empty> : (
+          {(list) => list.length === 0 ? <Empty icon="box">No {formatLabel(camera.format)} rolls in stock.</Empty> : (
             <div className="stack">
               <p className="muted small" style={{ margin: 0 }}>Oldest expiry first.</p>
               {list.map((r) => (
