@@ -51,7 +51,7 @@ jobs:
         run: |
           set -o pipefail
           export TEST_RUNNER_PAIR_URL="$(cat "$RUNNER_TEMP/desk/pair-url")"
-          xcodebuild test-without-building -project ios/Glassine.xcodeproj -scheme Glassine -destination "id=$SIM" -resultBundlePath "$RUNNER_TEMP/result.xcresult" -derivedDataPath "$RUNNER_TEMP/dd" | grep -E 'error:|Test Case|\*\*|t = '
+          xcodebuild test-without-building -project ios/Glassine.xcodeproj -scheme Glassine -destination "id=$SIM" -resultBundlePath "$RUNNER_TEMP/result.xcresult" -derivedDataPath "$RUNNER_TEMP/dd" | grep -E "error:|Test Case|\*\*|t = |label: '"
       - name: Check the shots reached the desktop
         run: node scripts/ios-test-server.js check
       - name: Collect screenshots

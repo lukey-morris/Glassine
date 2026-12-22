@@ -69,7 +69,8 @@ final class GlassineUITests: XCTestCase {
 
         // Stock: move one of the two rolls left, then buy more.
         app.tabBars.buttons["Stock"].tap()
-        let hp5 = labelled("Ilford HP5 Plus", in: app)
+        // It's also listed under Running low, where tapping the name does nothing.
+        let hp5 = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'stock-' AND label CONTAINS 'Ilford HP5 Plus'")).firstMatch
         XCTAssertTrue(hp5.waitForExistence(timeout: 5), app.debugDescription)
         shot("7-stock")
         hp5.tap()
