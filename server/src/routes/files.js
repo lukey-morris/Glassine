@@ -6,12 +6,38 @@ import sharp from 'sharp';
 import { safeResolve, isImage, photosRoot } from '../paths.js';
 import { notFound, badRequest } from '../util.js';
 
-const SIZES = { thumb: 400, large: 1600 };
+const SIZES = { thumb: 400, print: 800, large: 1600 };
 
-export default async function fileRoutes(app, { db, config, exiftool }) {
+/**
+ * Previews are made two at a time. Reading a big scan holds up every other file the app wants to read,
+ * so a page full of them would otherwise freeze the rest of the app. The newest request goes first,
+ * because that's what is on screen; previews made ahead of time after an import wait for a quiet moment.
+ */
+export class PreviewQueue {
+  constructor(limit = 2) { this.limit = limit; this.running = 0; this.now = []; this.later = []; }
+  add(work, { later = false, gone = () => false } = {}) {
+    return new Promise((resolve, reject) => {
+      (later ? this.later : this.now).push({ work, gone, resolve, reject });
+      this.next();
+    });
+  }
+  next() {
+    while (this.running < this.limit) {
+      const job = this.now.pop() ?? (this.running ? null : this.later.shift());
+      if (!job) return;
+      if (job.gone()) { job.resolve(false); continue; } // nobody is waiting for it any more
+      this.running++;
+      Promise.resolve().then(job.work).then(() => job.resolve(true), job.reject).finally(() => { this.running--; this.next(); });
+    }
+  }
+  clear() { for (const j of [...this.now.splice(0), ...this.later.splice(0)]) j.resolve(false); }
+}
+
+export default async function fileRoutes(app, { db, config, exiftool, activity, previews }) {
   const cacheDir = path.join(config.dataDir, 'thumbs');
   await fsp.mkdir(cacheDir, { recursive: true });
-  const inflight = new Map();
+  const queue = new PreviewQueue();
+  const inflight = new Map(); // file being made → { later, waiting, made }
 
   async function render(abs, width, out) {
     try {
@@ -33,7 +59,8 @@ export default async function fileRoutes(app, { db, config, exiftool }) {
     await fsp.rename(out + '.tmp', out);
   }
 
-  async function preview(rel, size, reply) {
+  /** The preview's file, made if needed. null if everyone who wanted it has left. */
+  async function make(rel, size, { later = false, gone } = {}) {
     const abs = safeResolve(photosRoot(config), rel);
     if (!isImage(abs)) throw badRequest('Not an image');
     let st;
@@ -41,10 +68,25 @@ export default async function fileRoutes(app, { db, config, exiftool }) {
     const width = SIZES[size] || SIZES.thumb;
     const key = crypto.createHash('sha1').update(`${rel}|${st.mtimeMs}|${st.size}|${width}`).digest('hex');
     const out = path.join(cacheDir, `${key}.jpg`);
-    if (!fs.existsSync(out)) {
-      if (!inflight.has(out)) inflight.set(out, render(abs, width, out).finally(() => inflight.delete(out)));
-      await inflight.get(out);
+    if (await fsp.access(out).then(() => true, () => false)) return out;
+    let job = inflight.get(out);
+    if (!job || (job.later && !later)) {
+      job = { later, waiting: new Set([gone || (() => false)]) };
+      const mine = job;
+      job.made = queue.add(async () => {
+        if (await fsp.access(out).then(() => true, () => false)) return; // made meanwhile by another request
+        await render(abs, width, out);
+      }, { later, gone: () => !later && [...mine.waiting].every((g) => g()) })
+        .finally(() => { if (inflight.get(out) === mine) inflight.delete(out); });
+      inflight.set(out, job);
     }
+    job.waiting.add(gone || (() => false));
+    return (await job.made) ? out : null;
+  }
+
+  async function preview(rel, size, reply) {
+    const out = await make(rel, size, { gone: () => reply.raw.destroyed });
+    if (!out) return reply.code(503).send({ error: 'No longer needed' });
     reply.header('Cache-Control', 'private, max-age=86400').type('image/jpeg');
     return reply.send(fs.createReadStream(out));
   }
@@ -57,4 +99,14 @@ export default async function fileRoutes(app, { db, config, exiftool }) {
 
   // Preview any image under /photos by path (used by the ingest screen before commit).
   app.get('/api/fs/preview', async (req, reply) => preview(String(req.query.path || ''), req.query.size, reply));
+
+  /** Make the Library's previews ahead of time, so new folders open quickly. */
+  previews.prepare = async (paths) => {
+    if (!paths.length) return;
+    const job = activity.start('Making previews', paths.length);
+    let failed = 0;
+    await Promise.all(paths.map((p) => make(p, 'thumb', { later: true }).catch(() => { failed++; }).then(() => job.step())));
+    job.finish(failed ? `Previews ready. ${failed} file${failed === 1 ? '' : 's'} couldn't be read.` : 'Previews ready');
+  };
+  app.addHook('onClose', async () => queue.clear());
 }

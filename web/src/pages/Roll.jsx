@@ -1,10 +1,23 @@
 import { useState } from 'react';
-import { get, post, patch, del, enqueue, clientId } from '../api.js';
-import { useLoad, Loading, Modal, Fields, ErrorBox, StatusBadge, ExpiryBadge, clean } from '../ui.jsx';
-import { STATUSES, STATUS_LABEL, FORMATS, FORMAT_LABEL, TYPE_LABEL, stockName, isoLabel, money, toCents, fromCents, todayLocal, nowLocal, dateTime } from '../format.js';
+import { get, post, put, patch, del, enqueue, clientId } from '../api.js';
+import { useLoad, Loading, Skeleton, Modal, Fields, ErrorBox, ExpiryBadge, PageHead, Menu, Empty, clean } from '../ui.jsx';
+import { STATUSES, STATUS_LABEL, formatLabel, TYPE_LABEL, stockName, isoLabel, money, toCents, fromCents, todayLocal, nowLocal, filedAt, isAssumed, day, when, plural, focusLabel, MODE_LABEL } from '../format.js';
 import { go } from '../router.js';
+import { useFormats } from '../formats.js';
+import ScanSetup from '../ScanSetup.jsx';
+import ExposureList, { FOCUS_FIELD, MODE_FIELD, focusText } from '../Exposures.jsx';
+import ReferencePhoto from '../ReferencePhoto.jsx';
 import ScanIngest from './ScanIngest.jsx';
 import ExifWrite from './ExifWrite.jsx';
+import GearPicker from '../picker.jsx';
+import BulkEdit from '../BulkEdit.jsx';
+import { MoveRollDialog } from './Cameras.jsx';
+import { ExportSheet } from './Print.jsx';
+import ContactSheet from '../ContactSheet.jsx';
+import ImportDialog from './Import.jsx';
+import { finishRoll } from '../next.jsx';
+import { clearToast } from '../toast.jsx';
+import Icon from '../icons.jsx';
 
 const TABS = { sheet: 'Contact sheet', frames: 'Frames', scans: 'Scans', metadata: 'Metadata', details: 'Details', history: 'History' };
 
@@ -17,90 +30,124 @@ export default function Roll({ id, tab }) {
   );
 }
 
+/** The roll's life as a dotted line, with the date of each step it has reached. */
+function Timeline({ roll }) {
+  const at = { in_stock: roll.purchased_on, loaded: roll.loaded_on, exposed: roll.finished_on, at_lab: roll.sent_on, developed: roll.returned_on, scanned: roll.scanned_on };
+  const now = STATUSES.indexOf(roll.status);
+  return (
+    <ol className="line" aria-label="Roll progress">
+      {STATUSES.map((s, i) => {
+        const skipped = s === 'at_lab' && i < now && !roll.sent_on;
+        return (
+          <li key={s} className={i === now ? 'now' : i < now ? 'done' : ''} aria-current={i === now ? 'step' : undefined}>
+            {skipped ? 'No lab' : s === 'in_stock' ? 'Bought' : STATUS_LABEL[s]}<small>{i <= now ? day(at[s]) : ''}</small>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+const stepLabel = (roll, s) => (s === 'loaded' ? 'Load into camera' : s === 'developed' && roll.status === 'exposed' ? 'Developed at home' : s === 'at_lab' ? 'Send to lab' : `Mark ${STATUS_LABEL[s].toLowerCase()}`);
+
 function RollView({ roll, tab, reload }) {
   const [stepTo, setStepTo] = useState(null);
+  const [moving, setMoving] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
   const setTab = (t) => { location.hash = `/rolls/${roll.id}?tab=${t}`; };
-  const idx = STATUSES.indexOf(roll.status);
+  const whole = roll.log_mode === 'roll_only';
+  // One main action, the other next steps beside it, everything else in the menu.
+  const step = (s) => [stepLabel(roll, s), () => (s === 'exposed' ? finishRoll(roll) : setStepTo(s))];
+  const steps = roll.next_statuses.map((s) => (s === 'exposed' ? ['Finish roll', step(s)[1]] : step(s)));
+  if (roll.status === 'loaded' && !whole && roll.camera_id) steps.unshift(['Log a frame', () => go(`/log/${roll.id}`)]);
+  if (roll.status === 'loaded' && !roll.camera_id) steps.unshift(['Load again', () => setMoving(true)]);
+  if (roll.status === 'developed') steps.unshift(['Import scans', () => setImporting(true)]);
+  if (roll.status === 'scanned') steps.unshift(['Export contact sheet', () => setExporting(true)]);
+  const facts = [
+    ['Camera', (roll.camera_names || roll.camera_name) && `${roll.camera_names || roll.camera_name}${roll.status === 'loaded' && !roll.camera_id ? ' (taken out)' : ''}`],
+    ['Lens', roll.lens_name], [roll.shot_iso ? 'Shot at' : 'Speed', isoLabel(roll)],
+    ['Type', `${TYPE_LABEL[roll.stock_type]}${roll.stock_process !== 'BW' ? `, ${roll.stock_process}` : ''}`],
+    ['Place', roll.location], ['Developed by', roll.lab], ['Scanned by', roll.scanned_by],
+    ['Cost', roll.cost_cents != null && money(roll.cost_cents)],
+    ['Negatives', (filedAt(roll) || roll.binder_note) && [filedAt(roll), roll.binder_note].filter(Boolean).join(' · ')],
+  ].filter(([, v]) => v);
   return (
-    <div>
+    <div className="page">
+      <PageHead title={stockName(roll)} sub={<><span className="mono">{roll.code || 'No code yet'}</span> · {formatLabel(roll.format)}{roll.exposures ? ` · ${plural(roll.exposures, 'frame')}` : ''}{roll.cost_per_frame_cents != null ? ` · ${money(roll.cost_per_frame_cents)} a frame` : ''}</>}>
+        {['expired', 'expiring'].includes(roll.expiry_state) && <ExpiryBadge state={roll.expiry_state} date={roll.expires_on} />}
+        {steps.slice(1).map(([l, act]) => <button key={l} onClick={act}>{l}</button>)}
+        {steps[0] && <button className="primary" onClick={steps[0][1]}>{steps[0][0]}</button>}
+        {roll.status !== 'in_stock' && (
+          <Menu label="More for this roll">
+            {roll.status === 'loaded' && roll.camera_id && <button onClick={() => setMoving(true)}>Move or take out</button>}
+            {roll.status !== 'scanned' && <button onClick={() => setExporting(true)}>Export contact sheet</button>}
+            {roll.code && <a className="btn" href={`#/labels?ids=${roll.id}`}>Print a sleeve label</a>}
+            {roll.folder && <a className="btn" href={`#/library?path=${encodeURIComponent(roll.folder)}`}>Open in Library</a>}
+          </Menu>
+        )}
+      </PageHead>
+      <section className="card" style={{ display: 'grid', gap: 24 }}>
+        <Timeline roll={roll} />
+        <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt className="lbl">{k}</dt><dd>{v}</dd></div>)}</dl>
+      </section>
+
       <div className="row spread">
-        <div>
-          <div className="muted small"><span className="mono">{roll.code || 'No code yet'}</span> · {FORMAT_LABEL[roll.format]}{roll.exposures ? ` · ${roll.exposures} exp` : ''}</div>
-          <h1 style={{ margin: 0 }}>{stockName(roll)}</h1>
-          <div className="muted small">
-            {TYPE_LABEL[roll.stock_type]}{roll.stock_process !== 'BW' ? ` · ${roll.stock_process}` : ''} · {isoLabel(roll)}
-            {roll.camera_name && <> · {roll.camera_name}</>}
-            {roll.lens_name && <> · {roll.lens_name}</>}
-            {roll.location && <> · {roll.location}</>}
-            {roll.lab && <> · developed by {roll.lab}</>}
-            {roll.scanned_by && <> · scanned by {roll.scanned_by}</>}
-          </div>
+        <div className="tabs" role="group" aria-label="Roll sections">
+          {Object.entries(TABS).map(([k, l]) => <button key={k} className={tab === k ? 'active' : ''} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
         </div>
-        <div className="row">
-          <StatusBadge status={roll.status} />
-          {roll.expiry_state && roll.expiry_state !== 'ok' && <ExpiryBadge state={roll.expiry_state} date={roll.expires_on} />}
-          {roll.cost_cents != null && <span className="badge" title="Stock + development">{money(roll.cost_cents)}{roll.cost_per_frame_cents != null ? ` · ${money(roll.cost_per_frame_cents)}/frame` : ''}</span>}
-        </div>
+        {tab === 'sheet' && roll.folder && roll.scans.length > 0 && <a className="btn ghost" href={`#/library?path=${encodeURIComponent(roll.folder)}`}><Icon name="grid" size={18} />Edit in Library</a>}
       </div>
 
-      <div className="lifecycle">
-        {STATUSES.map((s, i) => {
-          const skipped = s === 'at_lab' && i < idx && !roll.sent_on;
-          return <span key={s} className={i === idx ? 'now' : i < idx && !skipped ? 'done' : ''}>{skipped ? 'No lab' : STATUS_LABEL[s]}</span>;
-        })}
-      </div>
-      <div className="row">
-        {roll.status === 'loaded' && <button className="primary" onClick={() => go(`/log/${roll.id}`)}>Log frames</button>}
-        {roll.next_statuses.map((s) => (
-          <button key={s} onClick={() => setStepTo(s)}>
-            {s === 'loaded' ? 'Load into camera' : s === 'developed' && roll.status === 'exposed' ? 'Developed (home)' : s === 'at_lab' ? 'Sent to lab' : `Mark ${STATUS_LABEL[s].toLowerCase()}`}
-          </button>
-        ))}
+      <div>
+        {tab === 'sheet' && <ContactSheet roll={roll} />}
+        {tab === 'frames' && <Frames roll={roll} reload={reload} />}
+        {tab === 'scans' && <ScanIngest roll={roll} onDone={() => { reload(); setTab('metadata'); }} onRenamed={reload} />}
+        {tab === 'metadata' && <ExifWrite roll={roll} onDone={reload} />}
+        {tab === 'details' && <Details roll={roll} reload={reload} />}
+        {tab === 'history' && <History roll={roll} />}
       </div>
 
-      <div className="tabs">
-        {Object.entries(TABS).map(([k, l]) => <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{l}</button>)}
-      </div>
-
-      {tab === 'sheet' && <ContactSheet roll={roll} />}
-      {tab === 'frames' && <Frames roll={roll} reload={reload} />}
-      {tab === 'scans' && <ScanIngest roll={roll} onDone={() => { reload(); setTab('metadata'); }} />}
-      {tab === 'metadata' && <ExifWrite roll={roll} onDone={reload} />}
-      {tab === 'details' && <Details roll={roll} reload={reload} />}
-      {tab === 'history' && <History roll={roll} />}
-
-      {stepTo === 'loaded' && <LoadDialog roll={roll} onClose={() => setStepTo(null)} onDone={() => { setStepTo(null); reload(); }} />}
-      {stepTo && stepTo !== 'loaded' && <StepDialog roll={roll} to={stepTo} onClose={() => setStepTo(null)} onDone={() => { setStepTo(null); reload(); }} />}
+      {moving && <MoveRollDialog roll={roll} onClose={() => setMoving(false)} onDone={() => { clearToast(); setMoving(false); reload(); }} />}
+      {exporting && <ExportSheet roll={roll} onClose={() => setExporting(false)} />}
+      {importing && <ImportDialog rollId={roll.id} onClose={() => setImporting(false)} onDone={() => { setImporting(false); reload(); setTab('sheet'); }} />}
+      {stepTo === 'loaded' && <LoadDialog roll={roll} onClose={() => setStepTo(null)} onDone={() => { clearToast(); setStepTo(null); reload(); }} />}
+      {stepTo && stepTo !== 'loaded' && <StepDialog roll={roll} to={stepTo} onClose={() => setStepTo(null)} onDone={() => { clearToast(); setStepTo(null); reload(); }} />}
     </div>
   );
 }
 
-function StepDialog({ roll, to, onClose, onDone }) {
+export function StepDialog({ roll, to, onClose, onDone }) {
   const datetime = to === 'exposed';
   const [v, setV] = useState({
     date: datetime ? nowLocal().slice(0, 16) : todayLocal(),
     lab: roll.lab || (to === 'developed' && roll.status === 'exposed' ? 'home' : ''),
-    dev_notes: roll.dev_notes || '', dev_cost: fromCents(roll.dev_cost_cents), scan_setup: roll.scan_setup || '', scanned_by: roll.scanned_by || '', note: '',
+    dev_notes: roll.dev_notes || '', dev_cost: fromCents(roll.dev_cost_cents), scan_setup: roll.scan_setup || '', scan_recipe_id: roll.scan_recipe_id, scanned_by: roll.scanned_by || '', binder: roll.binder || '', binder_page: roll.binder_page || '', note: '',
   });
   const [error, setError] = useState(null);
   const fields = [{ k: 'date', label: 'Date', type: datetime ? 'datetime-local' : 'date' }];
   if (to === 'at_lab' || to === 'developed') fields.push({ k: 'lab', label: "Developed by (lab, or 'home')" }, { k: 'dev_cost', label: 'Dev cost', type: 'number', step: '0.01' });
   if (to === 'developed') fields.push({ k: 'dev_notes', label: 'Dev notes (developer, dilution, time, temp)', type: 'textarea', wide: true });
-  if (to === 'scanned') fields.push({ k: 'scanned_by', label: 'Scanned by' }, { k: 'scan_setup', label: 'Scan setup' });
+  if (to === 'scanned') fields.push({ k: 'scanned_by', label: 'Scanned by' });
+  const filing = to === 'developed' || to === 'scanned';
+  if (filing) fields.push({ k: 'binder', label: 'Negatives: binder' }, { k: 'binder_page', label: 'Negatives: page' });
   fields.push({ k: 'note', label: 'Note for history', wide: true });
   const submit = async (e) => {
     e.preventDefault();
     const body = { to, date: v.date || null, note: v.note || null };
     if (fields.find((f) => f.k === 'lab')) { body.lab = v.lab || null; body.dev_cost_cents = toCents(v.dev_cost); }
     if (to === 'developed') body.dev_notes = v.dev_notes || null;
-    if (to === 'scanned') { body.scan_setup = v.scan_setup || null; body.scanned_by = v.scanned_by || null; }
-    try { await enqueue('POST', `/api/rolls/${roll.id}/status`, body, { wait: true }); onDone(); }
+    if (to === 'scanned') { Object.assign(body, v.scan_recipe_id ? { scan_recipe_id: v.scan_recipe_id } : { scan_setup: v.scan_setup || null }); body.scanned_by = v.scanned_by || null; }
+    try { await enqueue('POST', `/api/rolls/${roll.id}/status`, body, { wait: true });
+      if (filing && (v.binder !== (roll.binder || '') || v.binder_page !== (roll.binder_page || ''))) await patch(`/api/rolls/${roll.id}`, { binder: v.binder || null, binder_page: v.binder_page || null });
+      onDone(); }
     catch (err) { setError(err); }
   };
   return (
     <Modal title={`${STATUS_LABEL[to]}: ${roll.code || stockName(roll)}`} onClose={onClose}>
       <form onSubmit={submit} className="stack">
         <Fields fields={fields} value={v} onChange={setV} />
+        {to === 'scanned' && <ScanSetup roll={roll} value={v} suggest={!roll.scanned_by} onChange={(o) => setV((x) => ({ ...x, ...o }))} />}
         <ErrorBox error={error} />
         <button className="primary big" type="submit">Mark {STATUS_LABEL[to].toLowerCase()}</button>
       </form>
@@ -108,31 +155,27 @@ function StepDialog({ roll, to, onClose, onDone }) {
   );
 }
 
-function LoadDialog({ roll, onClose, onDone }) {
+export function LoadDialog({ roll, onClose, onDone }) {
   const cams = useLoad(() => get('/api/cameras/loaded'));
   const check = useLoad(() => get(`/api/rolls/${roll.id}/load-check`), [roll.id]);
   const [cam, setCam] = useState('');
   const [iso, setIso] = useState(null);
   const [error, setError] = useState(null);
   const isoVal = iso ?? String(check.data?.suggested_iso ?? roll.box_iso);
-  const load = async () => {
+  const load = async (e) => {
+    e.preventDefault();
     try { await post(`/api/rolls/${roll.id}/load`, { camera_id: Number(cam), shot_iso: Number(isoVal) }); onDone(); }
     catch (e) { setError(e); }
   };
   return (
-    <Modal title="Load into camera" onClose={onClose}>
+    <Modal title={`Load ${stockName(roll)}`} onClose={onClose}>
       <Loading state={cams}>
         {(list) => {
           const fits = list.filter((c) => c.format === roll.format);
           return (
-            <div className="stack">
-              {fits.length === 0 && <p className="muted">No {FORMAT_LABEL[roll.format]} cameras. <a href="#/gear?tab=cameras">Add one</a>.</p>}
-              <label>Camera
-                <select value={cam} onChange={(e) => setCam(e.target.value)}>
-                  <option value="">Choose…</option>
-                  {fits.map((c) => <option key={c.id} value={c.id} disabled={!!c.roll}>{c.name}{c.roll ? ` (has ${c.roll.code})` : ''}</option>)}
-                </select>
-              </label>
+            <form className="stack" onSubmit={load}>
+              <GearPicker label={`Camera (${formatLabel(roll.format)})`} kind="cameras" required list={fits} format={roll.format} fixedFormat
+                disabled={(c) => c.roll && `has ${c.roll.code}`} value={cam} onChange={setCam} />
               {check.data?.expired && (
                 <div className="notice">
                   Expired {check.data.expired.years_past} years ago. Rule of thumb: overexpose about 1 stop per decade
@@ -141,65 +184,11 @@ function LoadDialog({ roll, onClose, onDone }) {
               )}
               <label>Shoot at ISO<input type="number" value={isoVal} onChange={(e) => setIso(e.target.value)} /></label>
               <ErrorBox error={error} />
-              <button className="primary big" disabled={!cam} onClick={load}>Load roll</button>
-            </div>
+              <button className="primary big" type="submit">Load roll</button>
+            </form>
           );
         }}
       </Loading>
-    </Modal>
-  );
-}
-
-function ContactSheet({ roll }) {
-  const [open, setOpen] = useState(null);
-  const frames = new Map(roll.frames.map((f) => [f.id, f]));
-  if (!roll.scans.length) return <p className="muted">No scans yet. Use the <a href={`#/rolls/${roll.id}?tab=scans`}>Scans</a> tab to link the folder.</p>;
-  return (
-    <>
-      {roll.folder && <p className="small" style={{ marginTop: 0 }}><a href={`#/library?path=${encodeURIComponent(roll.folder)}`}>Open in Library</a> <span className="muted">to edit camera, lens and location per frame</span></p>}
-      <div className="sheet">
-        {roll.scans.map((s) => {
-          const f = frames.get(s.frame_id);
-          return (
-            <figure key={s.id} onClick={() => setOpen(s)} style={{ cursor: 'zoom-in' }}>
-              <img loading="lazy" src={`/api/files/${s.id}/preview`} alt={s.path} />
-              <figcaption>
-                <div className="row spread"><strong>#{f?.number ?? '?'}</strong>
-                  <span className="muted">{s.kind !== 'final' && s.kind.replace('_', ' ')} {s.exif_written_at ? '✓ EXIF' : ''}</span></div>
-                <FrameLine f={f} />
-              </figcaption>
-            </figure>
-          );
-        })}
-      </div>
-      {open && <ScanModal scan={open} frame={frames.get(open.frame_id)} onClose={() => setOpen(null)} />}
-    </>
-  );
-}
-
-const FrameLine = ({ f }) => (f ? (
-  <div className="muted">
-    {[f.aperture && `f/${f.aperture}`, f.shutter, f.exposure_comp ? `${f.exposure_comp > 0 ? '+' : ''}${f.exposure_comp} EV` : null, f.lens_name].filter(Boolean).join(' · ')}
-    {f.taken_at && <div>{dateTime(f.taken_at)}</div>}
-    {f.notes && <div style={{ color: 'var(--text)' }}>{f.notes}</div>}
-  </div>
-) : null);
-
-function ScanModal({ scan, frame, onClose }) {
-  const [exif, setExif] = useState(null);
-  return (
-    <Modal title={scan.path.split('/').pop()} onClose={onClose}>
-      <img src={`/api/files/${scan.id}/preview?size=large`} alt="" style={{ width: '100%', background: 'var(--photo-bg)', borderRadius: 8 }} />
-      <div className="small" style={{ margin: '.5rem 0' }}><strong>Frame {frame?.number ?? '?'}</strong> <FrameLine f={frame} /></div>
-      <div className="row">
-        <button onClick={() => get(`/api/scans/${scan.id}/exif`, { cache: false }).then((d) => setExif({ label: 'Current file tags', d }))}>Current tags</button>
-        {window.glassine?.reveal && <button onClick={async () => {
-          const st = await get('/api/settings', { cache: false });
-          if (st.photos_dir) window.glassine.reveal(`${st.photos_dir}/${scan.path}`);
-        }}>Show in folder</button>}
-        {scan.has_original_exif ? <button onClick={() => get(`/api/scans/${scan.id}/original-exif`).then((d) => setExif({ label: 'Original EXIF (before write-back)', d }))}>Original EXIF</button> : null}
-      </div>
-      {exif && <><h3 style={{ marginTop: '.75rem' }}>{exif.label}</h3><pre className="tags">{JSON.stringify(exif.d, null, 1)}</pre></>}
     </Modal>
   );
 }
@@ -208,12 +197,32 @@ function Frames({ roll, reload }) {
   const lenses = useLoad(() => get('/api/lenses'));
   const [edit, setEdit] = useState(null);
   const [error, setError] = useState(null);
+  const [sel, setSel] = useState([]); // selected frame ids
+  const [anchor, setAnchor] = useState(null);
+  const [bulk, setBulk] = useState(false);
+  const [range, setRange] = useState(null);
+  const photos = roll.frames.some((f) => f.photo); // reference photos from the phone
+  const focus = roll.frames.some((f) => f.focus), modes = roll.frames.some((f) => f.exposure_mode);
+  const guesses = roll.frames.filter((f) => f.assumed);
+  const tick = (e, i) => {
+    const id = roll.frames[i].id;
+    if (e.nativeEvent.shiftKey && anchor != null) {
+      const ids = roll.frames.slice(Math.min(anchor, i), Math.max(anchor, i) + 1).map((f) => f.id);
+      setSel((s) => [...new Set([...s, ...ids])]);
+    } else setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+    setAnchor(i);
+  };
+  const confirmAll = async () => { await post('/api/frames/bulk', { frame_ids: guesses.map((f) => f.id), set: { assumed: null } }); reload(); };
+  const addRange = async (e) => {
+    e.preventDefault(); setError(null);
+    try { await post(`/api/rolls/${roll.id}/frames/range`, { from: Number(range.from), to: Number(range.to) }); setRange(null); reload(); } catch (err) { setError(err); }
+  };
   const save = async (e) => {
     e.preventDefault();
     setError(null);
     const body = clean({
       number: edit.number, lens_id: edit.lens_id, aperture: edit.aperture, shutter: edit.shutter, exposure_comp: edit.exposure_comp,
-      taken_at: edit.taken_at, location: edit.location, lat: edit.lat, lng: edit.lng, notes: edit.notes,
+      taken_at: edit.taken_at, location: edit.location, filter: edit.filter, focus: edit.focus, exposure_mode: edit.exposure_mode, lat: edit.lat, lng: edit.lng, place_point: edit.place_point, notes: edit.notes,
     }, ['number', 'lens_id', 'aperture', 'exposure_comp', 'lat', 'lng']);
     try {
       if (edit.id) await patch(`/api/frames/${edit.id}`, body);
@@ -225,19 +234,45 @@ function Frames({ roll, reload }) {
   return (
     <div className="stack">
       <div className="row">
-        {roll.status === 'loaded' && <button className="primary" onClick={() => go(`/log/${roll.id}`)}>Open shot logger</button>}
-        <button onClick={() => { setError(null); setEdit({ number: (roll.frames.at(-1)?.number ?? 0) + 1, lens_id: roll.frames.at(-1)?.lens_id ?? roll.camera?.default_lens_id ?? '' }); }}>+ Add frame</button>
+        {roll.status === 'loaded' && roll.log_mode !== 'roll_only' && <button onClick={() => go(`/log/${roll.id}`)}>Open shot logger</button>}
+        <button onClick={() => { setError(null); setEdit({ number: (roll.frames.at(-1)?.number ?? 0) + 1, lens_id: roll.frames.at(-1)?.lens_id ?? roll.camera?.default_lens_id ?? '' }); }}><Icon name="plus" size={18} />Add frame</button>
+        <button onClick={() => { setError(null); setRange({ from: 1, to: roll.exposures || 36 }); }}>Add several</button>
+        <span className="grow" />
+        {sel.length > 0 && <><span className="muted small">{sel.length} selected</span><button className="primary" onClick={() => setBulk(true)}>Edit together</button><button className="ghost" onClick={() => setSel([])}>Clear</button></>}
       </div>
-      {roll.frames.length === 0 ? <p className="muted">No frames logged. That's fine: scans can still be tagged with roll-level data.</p> : (
+      {guesses.length > 0 && (
+        <div className="notice row spread">
+          <span>{guesses.length} frame{guesses.length === 1 ? ' has' : 's have'} settings Quick Shot carried over. Assumed apertures and shutter speeds aren't written to your scans until you confirm them.</span>
+          <button onClick={confirmAll}>Confirm all</button>
+        </div>
+      )}
+      {bulk && <BulkEdit frameIds={sel} lenses={lenses.data || []} onClose={() => setBulk(false)} onDone={() => { setBulk(false); setSel([]); reload(); }} />}
+      {range && (
+        <Modal title="Add several frames" onClose={() => setRange(null)}>
+          <form className="stack" onSubmit={addRange}>
+            <p className="muted small" style={{ margin: 0 }}>Adds empty frames you can then select and edit together. Frames that already exist are left alone.</p>
+            <div className="form-grid">
+              <label>From<input type="number" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} /></label>
+              <label>To<input type="number" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} /></label>
+            </div>
+            <ErrorBox error={error} />
+            <button className="primary big" type="submit">Add frames</button>
+          </form>
+        </Modal>
+      )}
+      {roll.frames.length === 0 ? <div className="card"><Empty>{roll.log_mode === 'roll_only' ? 'This roll is set to whole roll only, so frames aren\'t expected.' : 'No frames logged, and that\'s fine.'} Scans can still be tagged with the roll's camera, film and place.</Empty></div> : (
         <div className="card table-wrap">
           <table>
-            <thead><tr><th>#</th><th>Lens</th><th>f/</th><th>Shutter</th><th>EV</th><th>Taken</th><th>GPS</th><th>Notes</th></tr></thead>
+            <thead><tr><th style={{ width: 30 }}><input type="checkbox" className="tickbox" aria-label="Select all frames" checked={sel.length === roll.frames.length} onChange={(e) => setSel(e.target.checked ? roll.frames.map((f) => f.id) : [])} /></th><th>#</th><th>Lens</th><th>f/</th><th>Shutter</th><th>EV</th>{focus && <th>Focus</th>}{modes && <th>Mode</th>}<th>Taken</th><th>GPS</th><th>Filter</th><th>Notes</th>{photos && <th>Reference</th>}</tr></thead>
             <tbody>
-              {roll.frames.map((f) => (
-                <tr key={f.id} className="click" onClick={() => { setError(null); setEdit({ ...f }); }}>
-                  <td><strong>{f.number}</strong></td><td>{f.lens_name}</td><td>{f.aperture}</td><td>{f.shutter}</td>
-                  <td>{f.exposure_comp || ''}</td><td className="small">{dateTime(f.taken_at)}</td>
-                  <td className="small">{f.lat != null ? '📍' : ''}</td><td className="small">{f.notes}</td>
+              {roll.frames.map((f, i) => (
+                <tr key={f.id} className="click" onClick={() => { setError(null); setEdit({ ...f, focus: focusText(f.focus) }); }}>
+                  <td onClick={(e) => e.stopPropagation()}><input type="checkbox" className="tickbox" aria-label={`Select frame ${f.number}`} checked={sel.includes(f.id)} onChange={(e) => tick(e, i)} /></td>
+                  <td className="nowrap"><strong>{f.number}</strong>{f.exposures && <span className="badge" style={{ marginLeft: 6 }} title={`${f.exposures.length + 1} exposures on this frame`}>×{f.exposures.length + 1}</span>}</td>
+                  {[['lens_id', f.lens_name], ['aperture', f.aperture], ['shutter', f.shutter]].map(([k, val]) => <td key={k}><span className={isAssumed(f, k) ? 'assumed' : ''} title={isAssumed(f, k) ? 'Assumed' : undefined}>{val}</span></td>)}
+                  <td>{f.exposure_comp || ''}</td>{focus && <td className="nowrap">{focusLabel(f.focus)}</td>}{modes && <td className="small">{MODE_LABEL[f.exposure_mode]}</td>}<td className="small nowrap">{when(f.taken_at)}</td>
+                  <td className="small">{f.lat != null && <Icon name="pin" size={16} label="Has a location" />}</td><td className="small">{f.filter}</td><td className="small">{f.notes}</td>
+                  {photos && <td><ReferencePhoto frame={f} onRemoved={reload} /></td>}
                 </tr>
               ))}
             </tbody>
@@ -247,18 +282,21 @@ function Frames({ roll, reload }) {
       {edit && (
         <Modal title={edit.id ? `Frame ${edit.number}` : 'Add frame'} onClose={() => setEdit(null)}>
           <form onSubmit={save} className="stack">
-            <Fields value={edit} onChange={setEdit} fields={[
+            <Fields value={edit} onChange={(n) => setEdit(n.location === edit.location && (n.lat !== edit.lat || n.lng !== edit.lng) ? { ...n, place_point: null } : n)} fields={[
               { k: 'number', label: 'Frame #', type: 'number' },
-              { k: 'lens_id', label: roll.lens_name ? `Lens (blank = ${roll.lens_name})` : 'Lens', options: (lenses.data || []).map((l) => [l.id, l.name]) },
+              { k: 'lens_id', label: roll.lens_name ? `Lens (blank = ${roll.lens_name})` : 'Lens', gear: { kind: 'lenses', list: lenses.data || [], onAdded: lenses.reload } },
               { k: 'aperture', label: 'Aperture (f/)', type: 'number', step: 'any' },
               { k: 'shutter', label: "Shutter ('1/125', '2', 'B')" },
               { k: 'exposure_comp', label: 'Exposure comp (EV)', type: 'number', step: 'any' },
               { k: 'taken_at', label: 'Taken at', type: 'datetime-local' },
-              { k: 'location', label: 'Location', wide: true },
+              { k: 'location', label: 'Location', place: framePoint },
+              FOCUS_FIELD, MODE_FIELD,
+              { k: 'filter', label: 'Filters', placeholder: 'e.g. Yellow, ND8' },
               { k: 'lat', label: 'Latitude', type: 'number', step: 'any' },
               { k: 'lng', label: 'Longitude', type: 'number', step: 'any' },
               { k: 'notes', label: 'Notes', type: 'textarea', wide: true },
             ]} />
+            {edit.id && <ExposureList rollId={roll.id} frame={roll.frames.find((f) => f.id === edit.id) || edit} lenses={lenses.data || []} onChanged={reload} />}
             <ErrorBox error={error} />
             <div className="row">
               {edit.id && <button type="button" className="danger" onClick={remove}>Delete</button>}
@@ -271,20 +309,26 @@ function Frames({ roll, reload }) {
   );
 }
 
-const DETAIL_FIELDS = (stocks, cameras, lenses) => [
+/** A chosen place fills in the frame's point, but never replaces one from GPS or typed by hand. */
+const framePoint = (p, v) => {
+  const own = v.lat != null && v.lat !== '' && !v.place_point;
+  return own ? {} : { lat: p?.lat ?? null, lng: p?.lng ?? null, place_point: p ? 1 : null };
+};
+
+const DETAIL_FIELDS = (stocks, lenses, formats) => [
   { k: 'code', label: 'Roll code' },
   { k: 'status', label: 'Status', required: true, options: STATUSES.map((s) => [s, STATUS_LABEL[s]]) },
-  { k: 'stock_id', label: 'Film stock', required: true, options: stocks.map((s) => [s.id, `${s.manufacturer} ${s.name}`]) },
-  { k: 'format', label: 'Format', required: true, options: FORMATS.map((f) => [f, FORMAT_LABEL[f]]) },
+  { k: 'stock_id', label: 'Film stock', required: true, gear: { kind: 'stocks', list: stocks } },
+  { k: 'format', label: 'Format', required: true, options: formats },
   { k: 'exposures', label: 'Exposures', type: 'number' },
   { k: 'purchased_on', label: 'Bought on', type: 'date' },
   { k: 'supplier', label: 'Supplier' },
   { k: 'price', label: 'Price', type: 'number', step: '0.01' },
   { k: 'expires_on', label: 'Expires', type: 'date' },
   { k: 'storage', label: 'Storage', options: ['fridge', 'freezer', 'shelf'] },
-  { k: 'camera_id', label: 'Camera', options: cameras.map((c) => [c.id, c.name]) },
-  { k: 'lens_id', label: 'Lens (frames without their own)', options: lenses.map((l) => [l.id, l.name]) },
-  { k: 'location', label: 'Location' },
+  { k: 'log_mode', label: 'Logging', required: true, options: [['frames', 'Log each frame'], ['roll_only', 'Whole roll only']] },
+  { k: 'lens_id', label: 'Lens (frames without their own)', gear: { kind: 'lenses', list: lenses } },
+  { k: 'location', label: 'Location', place: (p) => ({ lat: p?.lat ?? null, lng: p?.lng ?? null }) },
   { k: 'loaded_on', label: 'Loaded', type: 'datetime-local' },
   { k: 'shot_iso', label: 'Shot ISO', type: 'number' },
   { k: 'finished_on', label: 'Finished', type: 'datetime-local' },
@@ -294,36 +338,66 @@ const DETAIL_FIELDS = (stocks, cameras, lenses) => [
   { k: 'dev_cost', label: 'Dev cost', type: 'number', step: '0.01' },
   { k: 'scanned_on', label: 'Scanned', type: 'date' },
   { k: 'scanned_by', label: 'Scanned by' },
-  { k: 'scan_setup', label: 'Scan setup' },
+  { k: 'binder', label: 'Negatives: binder' },
+  { k: 'binder_page', label: 'Negatives: page' },
+  { k: 'binder_note', label: 'Negatives: note' },
   { k: 'folder', label: 'Folder (inside the photos folder)', wide: true },
   { k: 'dev_notes', label: 'Dev notes', type: 'textarea', wide: true },
   { k: 'notes', label: 'Notes', type: 'textarea', wide: true },
 ];
 
 function Details({ roll, reload }) {
+  const formats = useFormats();
   const stocks = useLoad(() => get('/api/stocks'));
   const cameras = useLoad(() => get('/api/cameras'));
   const lenses = useLoad(() => get('/api/lenses'));
   const [v, setV] = useState(() => ({ ...roll, price: fromCents(roll.price_cents), dev_cost: fromCents(roll.dev_cost_cents) }));
   const [error, setError] = useState(null);
   const [saved, setSaved] = useState(false);
+  const startCams = roll.cameras.length ? roll.cameras.map((c) => ({ camera_id: c.camera_id, start_frame: c.start_frame })) : [{ camera_id: roll.camera_id ?? '', start_frame: 1 }];
+  const [cams, setCams] = useState(startCams);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  if (!stocks.data || !cameras.data || !lenses.data) return <p className="muted">Loading…</p>;
-  const fields = DETAIL_FIELDS(stocks.data, cameras.data, lenses.data);
+  if (!stocks.data || !cameras.data || !lenses.data) return <Skeleton />;
+  const fields = DETAIL_FIELDS(stocks.data, lenses.data, formats);
   const save = async (e) => {
     e.preventDefault();
     setError(null); setSaved(false);
     const keys = fields.map((f) => f.k).filter((k) => k !== 'price' && k !== 'dev_cost');
-    const body = clean(Object.fromEntries(keys.map((k) => [k, v[k]])), ['stock_id', 'exposures', 'camera_id', 'lens_id', 'shot_iso']);
+    const body = clean(Object.fromEntries(keys.map((k) => [k, v[k]])), ['stock_id', 'exposures', 'lens_id', 'shot_iso']);
+    Object.assign(body, v.scan_recipe_id ? { scan_recipe_id: v.scan_recipe_id } : { scan_recipe_id: null, scan_setup: v.scan_setup || null });
+    body.lat = v.lat ?? null; body.lng = v.lng ?? null;
     body.price_cents = toCents(v.price);
     body.dev_cost_cents = toCents(v.dev_cost);
-    try { await patch(`/api/rolls/${roll.id}`, body); setSaved(true); reload(); }
+    try {
+      await patch(`/api/rolls/${roll.id}`, body);
+      const chosen = cams.filter((c) => c.camera_id);
+      if (JSON.stringify(cams) !== JSON.stringify(startCams)) {
+        if (chosen.length) await put(`/api/rolls/${roll.id}/cameras`, { cameras: chosen });
+        else await patch(`/api/rolls/${roll.id}`, { camera_id: null });
+      }
+      setSaved(true); reload();
+    }
     catch (err) { setError(err); }
   };
   return (
     <form onSubmit={save} className="stack card">
       <p className="muted small" style={{ margin: 0 }}>Correct any field here, including status. Status changes are recorded in the history.</p>
       <Fields fields={fields} value={v} onChange={setV} />
+      <ScanSetup roll={{ ...roll, stock_id: Number(v.stock_id) }} value={v} onChange={(o) => setV((x) => ({ ...x, ...o }))} />
+      <div>
+        <div className="section-label">Camera{cams.length > 1 ? 's' : ''}</div>
+        {cams.map((c, i) => {
+          const change = (o) => setCams(cams.map((x, j) => (j === i ? { ...x, ...o } : x)));
+          return (
+            <div key={i} className="row" style={{ marginBottom: 8 }}>
+              <div style={{ width: 260 }}><GearPicker label={cams.length > 1 ? `Camera ${i + 1}` : 'Camera'} kind="cameras" list={cameras.data} format={v.format} value={c.camera_id} onAdded={cameras.reload} onChange={(x) => change({ camera_id: x })} /></div>
+              {cams.length > 1 && <span className="row">from frame {i === 0 ? '1' : <input aria-label="First frame" type="number" min="2" style={{ width: 80 }} value={c.start_frame} onChange={(e) => change({ start_frame: Number(e.target.value) })} />}</span>}
+              {i > 0 && <button type="button" className="ghost small" onClick={() => setCams(cams.filter((_, j) => j !== i))}>Remove</button>}
+            </div>
+          );
+        })}
+        <button type="button" className="ghost small" onClick={() => setCams([...cams, { camera_id: '', start_frame: (cams.at(-1).start_frame || 1) + 1 }])}><Icon name="plus" size={18} />Moved to another camera part-way</button>
+      </div>
       <ErrorBox error={error} />
       <div className="row">
         <button type="button" className="danger" onClick={() => setConfirmDelete(true)}>Delete roll</button>
@@ -343,14 +417,14 @@ function Details({ roll, reload }) {
 
 function History({ roll }) {
   return (
-    <div className="card">
+    <div className="card table-wrap">
       <table>
         <thead><tr><th>When</th><th>Change</th><th>Note</th></tr></thead>
         <tbody>
           {roll.events.map((e) => (
             <tr key={e.id}>
-              <td className="small">{dateTime(e.at)}</td>
-              <td>{e.from_status ? `${STATUS_LABEL[e.from_status]} → ` : ''}{STATUS_LABEL[e.to_status]}</td>
+              <td className="small">{when(e.at)}</td>
+              <td>{e.from_status ? `${STATUS_LABEL[e.from_status]} to ` : ''}{STATUS_LABEL[e.to_status]}</td>
               <td className="small muted">{e.note}</td>
             </tr>
           ))}

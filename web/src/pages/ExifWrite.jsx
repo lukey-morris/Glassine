@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { post } from '../api.js';
-import { ErrorBox, Modal } from '../ui.jsx';
+import { ErrorBox, Modal, Empty } from '../ui.jsx';
 
 export default function ExifWrite({ roll, onDone }) {
   const [preview, setPreview] = useState(null);
@@ -10,7 +10,7 @@ export default function ExifWrite({ roll, onDone }) {
   const [confirm, setConfirm] = useState(false);
   const [open, setOpen] = useState(null);
 
-  if (!roll.scans.length) return <p className="muted">No scans catalogued yet. Use the <a href={`#/rolls/${roll.id}?tab=scans`}>Scans</a> tab first.</p>;
+  if (!roll.scans.length) return <div className="card"><Empty action={<a className="btn" href={`#/rolls/${roll.id}?tab=scans`}>Add scans</a>}>Add this roll's scans first. Then Glassine can write the camera, lens and film into them.</Empty></div>;
 
   const loadPreview = async () => {
     setError(null); setResults(null);
@@ -22,6 +22,7 @@ export default function ExifWrite({ roll, onDone }) {
     setBusy(false);
   };
   const resultFor = (id) => results?.results.find((r) => r.scan_id === id);
+  const guesses = preview?.filter((p) => /aperture|shutter/.test(p.assumed || '')).length;
   const written = roll.scans.filter((s) => s.exif_written_at).length;
 
   return (
@@ -39,9 +40,12 @@ export default function ExifWrite({ roll, onDone }) {
       </div>
       <ErrorBox error={error} />
       {results && (
-        <div className={results.failed ? 'error' : 'notice'} style={results.failed ? undefined : { background: 'var(--green-bg)', borderColor: 'var(--green)', color: 'var(--green-ink)' }}>
+        <div role="status" className={results.failed ? 'error' : 'notice good'}>
           {results.ok} written, {results.failed} failed.
         </div>
+      )}
+      {guesses > 0 && (
+        <div className="notice">{guesses} frame{guesses === 1 ? ' has' : 's have'} an aperture or shutter speed that Quick Shot only carried over. Those stay out of the files until you confirm them under <a href={`#/rolls/${roll.id}?tab=frames`}>Frames</a>.</div>
       )}
       {preview && (
         <div className="card table-wrap">

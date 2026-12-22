@@ -1,9 +1,11 @@
 // Glassine desktop shell (macOS, Windows, Linux): runs the API in-process on
 // 127.0.0.1 and shows the UI. Everything platform-specific lives in this file.
-import { app, BrowserWindow, dialog, ipcMain, shell, Menu, nativeTheme } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell, session, systemPreferences, Menu, Notification, nativeTheme } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setupUpdates } from './updates.js';
+import { exportPage } from './export.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..'); // app root (inside app.asar when packaged)
@@ -13,6 +15,22 @@ const unpacked = (p) => p.replace(`app.asar${path.sep}`, `app.asar.unpacked${pat
 const PREFERRED_PORT = Number(process.env.GLASSINE_PORT || 47311);
 
 if (!app.requestSingleInstanceLock()) app.quit();
+
+/* Sleeve labels link to glassine://roll/2026-014 */
+if (app.isPackaged) app.setAsDefaultProtocolClient('glassine');
+let pendingRoute = routeFrom(process.argv);
+
+/** UI route for a glassine:// link among these arguments, or null. */
+function routeFrom(args) {
+  const m = args.map((a) => String(a).match(/^glassine:\/\/roll\/([^/?#\s]+)\/?$/)).find(Boolean);
+  return m ? `/open/${m[1]}` : null;
+}
+function openRoute(route) {
+  if (!route) return;
+  if (win && !win.webContents.isLoading()) win.webContents.send('glassine:open', route);
+  else { pendingRoute = route; if (!win && baseUrl) createWindow(); }
+}
+app.on('open-url', (e, url) => { e.preventDefault(); openRoute(routeFrom([url])); });
 
 function findExifTool() {
   const isWin = process.platform === 'win32';
@@ -64,10 +82,11 @@ function createWindow() {
     minWidth: 720,
     minHeight: 500,
     title: 'Glassine',
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#141210' : '#f6f3ee',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#121213' : '#eeeff1',
     webPreferences: { preload: path.join(here, 'preload.cjs'), contextIsolation: true, sandbox: true },
   });
-  win.loadURL(baseUrl);
+  win.loadURL(baseUrl + (pendingRoute ? `#${pendingRoute}` : ''));
+  pendingRoute = null;
   // Links to other sites open in the default browser, not inside the app.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url) && !url.startsWith(baseUrl)) shell.openExternal(url);
@@ -79,10 +98,10 @@ function createWindow() {
   win.on('closed', () => { win = null; });
 }
 
-ipcMain.handle('glassine:pick-folder', async (_e, current) => {
+ipcMain.handle('glassine:pick-folder', async (_e, current, title) => {
   const r = await dialog.showOpenDialog(win, {
-    title: 'Choose your photos folder',
-    message: 'Pick the folder that holds one subfolder per roll.',
+    title: title || 'Choose your photos folder',
+    message: title || 'Pick the folder that holds one subfolder per roll.',
     defaultPath: current || app.getPath('pictures'),
     properties: ['openDirectory', 'createDirectory'],
   });
@@ -105,14 +124,51 @@ ipcMain.handle('glassine:pick-import', async (_e, kind) => {
 ipcMain.on('glassine:theme', (_e, pref) => {
   if (!['system', 'light', 'dark'].includes(pref)) return;
   nativeTheme.themeSource = pref;
-  win?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#141210' : '#f6f3ee');
+  win?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#121213' : '#eeeff1');
 });
 
 ipcMain.handle('glassine:reveal', async (_e, absPath) => {
   if (typeof absPath === 'string' && path.isAbsolute(absPath)) shell.showItemInFolder(absPath);
 });
 
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+ipcMain.handle('glassine:export', (_e, opts) => exportPage(win, baseUrl, opts || {}));
+
+// Scanning a sleeve label: macOS asks for camera access once per app.
+ipcMain.handle('glassine:ask-camera', () => (process.platform === 'darwin' ? systemPreferences.askForMediaAccess('camera') : true));
+
+app.on('second-instance', (_e, argv) => {
+  if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
+  openRoute(routeFrom(argv));
+});
+
+function setupSession() {
+  // The UI only ever needs the camera (labels), location (shot logger) and the clipboard.
+  const allowed = new Set(['media', 'geolocation', 'clipboard-sanitized-write', 'fullscreen']);
+  session.defaultSession.setPermissionRequestHandler((wc, permission, done) => done(allowed.has(permission) && wc.getURL().startsWith(baseUrl)));
+  // Say who's asking for map data, without a Referer.
+  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://tiles.openfreemap.org/*'] }, (d, done) => {
+    const headers = { ...d.requestHeaders, 'User-Agent': `Glassine/${app.getVersion()} (+https://github.com/lukey-morris/Glassine)` };
+    delete headers.Referer;
+    done({ requestHeaders: headers });
+  });
+}
+
+/** One notification when there's a reminder that hasn't been shown before. */
+async function notifyReminders() {
+  try {
+    const { reminders } = await import('../server/src/routes/insights.js');
+    const { getPref, getSetting, putSetting } = await import('../server/src/routes/settings.js');
+    if (!Notification.isSupported() || !getPref(server.db, 'notify')) return;
+    const now = reminders(server.db);
+    const seen = new Set(JSON.parse(getSetting(server.db, 'reminders_shown') || '[]'));
+    const fresh = now.filter((r) => !seen.has(r.key));
+    putSetting(server.db, 'reminders_shown', JSON.stringify(now.map((r) => r.key)));
+    if (!fresh.length) return;
+    const n = new Notification({ title: 'Glassine', body: fresh.slice(0, 3).map((r) => r.text).join('\n') + (fresh.length > 3 ? `\nand ${fresh.length - 3} more` : '') });
+    n.on('click', () => { if (win) { win.show(); win.focus(); } openRoute('/inventory'); });
+    n.show();
+  } catch (e) { console.error('Reminder check failed', e); }
+}
 
 app.whenReady().then(async () => {
   try {
@@ -125,16 +181,29 @@ app.whenReady().then(async () => {
   if (process.platform === 'darwin') Menu.setApplicationMenu(Menu.buildFromTemplate([
     { role: 'appMenu' }, { role: 'fileMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' },
   ]));
+  setupSession();
   createWindow();
+  const { getPref } = await import('../server/src/routes/settings.js');
+  setupUpdates({
+    isAuto: () => !!getPref(server.db, 'auto_update'),
+    beforeInstall: closeServer,
+    send: (s) => win?.webContents.send('glassine:update', s),
+  });
+  setTimeout(notifyReminders, 5000);
+  setInterval(notifyReminders, 6 * 60 * 60 * 1000);
   app.on('activate', () => { if (!win) createWindow(); });
 });
 
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 
-let closing = false;
+// Close the database and ExifTool cleanly before quitting (or before an update replaces the app).
+let closing = null, closed = false;
+function closeServer() {
+  closing ??= Promise.resolve(server?.close()).catch(() => {}).then(() => { closed = true; });
+  return closing;
+}
 app.on('before-quit', (e) => {
-  if (closing || !server) return;
+  if (closed || !server) return;
   e.preventDefault();
-  closing = true;
-  server.close().finally(() => app.quit());
+  closeServer().then(() => app.quit());
 });

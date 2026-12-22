@@ -4,7 +4,11 @@ export const STATUS_LABEL = {
 export const STATUSES = Object.keys(STATUS_LABEL);
 export const TYPE_LABEL = { bw: 'B&W', colour_neg: 'Colour neg', slide: 'Slide' };
 export const FORMATS = ['35mm', '120', 'sheet', 'half_frame'];
-export const FORMAT_LABEL = { '35mm': '35mm', '120': '120', sheet: 'Sheet', half_frame: 'Half frame' };
+const FORMAT_LABEL = { '35mm': '35mm', '120': '120', sheet: 'Sheet', half_frame: 'Half frame' };
+/** Formats of your own are stored by name. */
+export const formatLabel = (f) => FORMAT_LABEL[f] || f;
+export const MODE_LABEL = { manual: 'Manual', aperture: 'Aperture priority', shutter: 'Shutter priority', program: 'Program' };
+export const focusLabel = (f) => (!f ? '' : f === 'inf' ? '∞' : `${f} m`);
 export const PROCESSES = ['C-41', 'E-6', 'BW', 'ECN-2'];
 
 const REGION_CURRENCY = { GB: 'GBP', US: 'USD', CA: 'CAD', AU: 'AUD', NZ: 'NZD', JP: 'JPY', CH: 'CHF', SE: 'SEK', NO: 'NOK', DK: 'DKK' };
@@ -18,6 +22,15 @@ export const money = (c) => (c == null ? '' : (c / 100).toLocaleString(undefined
 export const stockName = (r) => `${r.stock_manufacturer ?? r.manufacturer} ${r.stock_name ?? r.name}`;
 export const date = (s) => (s ? String(s).slice(0, 10) : '');
 export const dateTime = (s) => (s ? String(s).replace('T', ' ').slice(0, 16) : '');
+
+export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** '2026-12-06…' → '6 Dec 2026'. */
+export const day = (s) => { const [y, m, d] = date(s).split('-'); return MONTHS[m - 1] ? `${d ? `${Number(d)} ` : ''}${MONTHS[m - 1]} ${y}` : date(s); };
+/** '2027-09-01' → 'Sep 2027'. */
+export const month = (s) => day(date(s).slice(0, 7));
+/** '6 Dec 2026, 16:22'. Without a time, just the day. */
+export const when = (s) => { const t = dateTime(s).slice(11); return day(s) + (t ? `, ${t}` : ''); };
+export const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 export const toCents = (v) => (v === '' || v == null ? null : Math.round(Number(v) * 100));
 export const fromCents = (c) => (c == null ? '' : (c / 100).toFixed(2));
@@ -36,6 +49,12 @@ export function isoLabel(roll) {
   const txt = s % 1 === 0 ? String(s) : s.toFixed(1);
   return `ISO ${roll.shot_iso} (${stops > 0 ? 'push' : 'pull'} ${txt})`;
 }
+
+/** Where a roll's negatives are filed: "Binder 3, page 14". */
+export const filedAt = (r) => [r?.binder && `Binder ${String(r.binder).replace(/^binder\s+/i, '')}`, r?.binder_page && `page ${r.binder_page}`].filter(Boolean).join(', ');
+
+/** Values Quick Shot carried over and nobody confirmed. */
+export const isAssumed = (f, k) => !!f?.assumed && f.assumed.split(',').includes(k);
 
 /** Best guess at EXIF Make/Model from a camera's display name: "Leica M4" → Leica / M4. */
 export function splitCameraName(name = '') {

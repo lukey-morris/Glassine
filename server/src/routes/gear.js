@@ -1,28 +1,32 @@
+import { parseApertures } from '../exposure.js';
+import { checkFormat } from './formats.js';
 import { pick, insertRow, updateRow, notFound, badRequest, HttpError } from '../util.js';
 
 // Things that would silently lose their link if this row went away.
 const IN_USE = {
-  cameras: [['SELECT COUNT(*) FROM film_roll WHERE camera_id = ?', 'roll']],
-  lenses: [['SELECT COUNT(*) FROM frame WHERE lens_id = ?', 'frame']],
-  stocks: [['SELECT COUNT(*) FROM film_roll WHERE stock_id = ?', 'roll']],
+  cameras: [['SELECT COUNT(*) FROM film_roll WHERE camera_id = @id OR id IN (SELECT roll_id FROM roll_camera WHERE camera_id = @id)', 'roll']],
+  lenses: [['SELECT COUNT(*) FROM frame WHERE lens_id = @id', 'frame']],
+  stocks: [['SELECT COUNT(*) FROM film_roll WHERE stock_id = @id', 'roll']],
 };
 
 const RESOURCES = {
   stocks: {
     table: 'film_stock',
-    fields: ['manufacturer', 'name', 'box_iso', 'type', 'process', 'notes'],
+    // Films you have used come first in the pickers.
+    extra: ', (SELECT COUNT(*) FROM film_roll WHERE stock_id = film_stock.id) AS rolls',
+    fields: ['manufacturer', 'name', 'box_iso', 'type', 'process', 'notes', 'low_at'],
     required: ['manufacturer', 'name', 'box_iso', 'type', 'process'],
     order: 'manufacturer COLLATE NOCASE, name COLLATE NOCASE',
   },
   cameras: {
     table: 'camera',
-    fields: ['name', 'make', 'model', 'format', 'default_lens_id', 'notes'],
+    fields: ['name', 'make', 'model', 'format', 'default_lens_id', 'log_mode', 'notes', 'serial', 'archived'],
     required: ['name', 'format'],
     order: 'name COLLATE NOCASE',
   },
   lenses: {
     table: 'lens',
-    fields: ['name', 'mount', 'focal_mm', 'max_aperture'],
+    fields: ['name', 'mount', 'focal_mm', 'max_aperture', 'apertures', 'serial', 'archived'],
     required: ['name'],
     order: 'name COLLATE NOCASE',
   },
@@ -36,8 +40,13 @@ function sqliteError(e) {
 }
 
 export default async function gearRoutes(app, { db }) {
+  const check = (f) => {
+    if ('apertures' in f) f.apertures = parseApertures(f.apertures);
+    if (f.format) checkFormat(db, f.format);
+    return f;
+  };
   for (const [name, r] of Object.entries(RESOURCES)) {
-    app.get(`/api/${name}`, async () => db.prepare(`SELECT * FROM ${r.table} ORDER BY ${r.order}`).all());
+    app.get(`/api/${name}`, async () => db.prepare(`SELECT *${r.extra || ''} FROM ${r.table} ORDER BY ${r.order}`).all());
 
     app.get(`/api/${name}/:id`, async (req) => {
       const row = db.prepare(`SELECT * FROM ${r.table} WHERE id = ?`).get(req.params.id);
@@ -46,7 +55,7 @@ export default async function gearRoutes(app, { db }) {
     });
 
     app.post(`/api/${name}`, async (req, reply) => {
-      const fields = pick(req.body, r.fields);
+      const fields = check(pick(req.body, r.fields));
       for (const k of r.required) if (fields[k] == null) throw badRequest(`${k} is required`);
       try {
         const id = insertRow(db, r.table, fields);
@@ -56,7 +65,11 @@ export default async function gearRoutes(app, { db }) {
     });
 
     app.patch(`/api/${name}/:id`, async (req) => {
-      const fields = pick(req.body, r.fields);
+      const fields = check(pick(req.body, r.fields));
+      if ('archived' in fields) fields.archived = fields.archived ? 1 : 0;
+      if (name === 'cameras' && fields.archived && db.prepare("SELECT 1 FROM film_roll WHERE camera_id = ? AND status = 'loaded'").get(req.params.id)) {
+        throw new HttpError(409, 'There\'s film in this camera. Finish the roll or take it out first.');
+      }
       try {
         if (!db.prepare(`SELECT 1 FROM ${r.table} WHERE id = ?`).get(req.params.id)) throw notFound();
         updateRow(db, r.table, req.params.id, fields);
@@ -66,7 +79,7 @@ export default async function gearRoutes(app, { db }) {
 
     app.delete(`/api/${name}/:id`, async (req, reply) => {
       for (const [sql, what] of IN_USE[name] || []) {
-        const n = db.prepare(sql).pluck().get(req.params.id);
+        const n = db.prepare(sql).pluck().get({ id: Number(req.params.id) });
         if (n) throw new HttpError(409, `Can't delete: ${n} ${what}${n === 1 ? '' : 's'} still use${n === 1 ? 's' : ''} it`);
       }
       try {

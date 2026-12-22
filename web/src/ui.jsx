@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { STATUS_LABEL } from './format.js';
+import { createPortal } from 'react-dom';
+import { STATUS_LABEL, month, day } from './format.js';
+import Icon from './icons.jsx';
+import PlaceInput from './PlaceInput.jsx';
+import GearPicker from './picker.jsx';
 
 export function useLoad(fn, deps = []) {
   const [state, setState] = useState({ data: null, error: null, loading: true });
@@ -9,46 +13,92 @@ export function useLoad(fn, deps = []) {
     catch (e) { setState({ data: null, error: e, loading: false }); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    window.addEventListener('rolls-changed', load); // an Undo can be pressed after leaving the page it came from
+    return () => window.removeEventListener('rolls-changed', load);
+  }, [load]);
   return { ...state, reload: load, setData: (d) => setState((s) => ({ ...s, data: typeof d === 'function' ? d(s.data) : d })) };
 }
 
 export function Loading({ state, children }) {
-  if (state.error) return <ErrorBox error={state.error} />;
-  if (!state.data) return <p className="muted">Loading…</p>;
+  if (state.error) return <div className="stack"><ErrorBox error={state.error} /><button onClick={state.reload}>Try again</button></div>;
+  if (!state.data) return <Skeleton />;
   return children(state.data);
 }
 
-export const ErrorBox = ({ error }) => (error ? <div className="error">{error.message || String(error)}</div> : null);
+/** [ref, width] of an element, kept up to date as it's resized. */
+export function useWidth() {
+  const [el, ref] = useState(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    if (!el) return undefined;
+    const o = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
+    o.observe(el);
+    return () => o.disconnect();
+  }, [el]);
+  return [ref, width];
+}
 
-export function Modal({ title, onClose, children }) {
+/** Grey rows shaped like a list, while it loads. */
+export const Skeleton = () => (
+  <div className="skeleton" role="status" aria-label="Loading">{[45, 35, 55].map((w) => <div key={w}><i /><i style={{ width: `${w}%` }} /></div>)}</div>
+);
+
+/** Nothing here yet: an icon, one sentence, and a way to add the first thing. */
+export const Empty = ({ icon = 'film', children, action }) => <div className="empty"><Icon name={icon} size={28} /><p>{children}</p>{action}</div>;
+
+export const PageHead = ({ title, sub, children }) => (
+  <header className="page-head"><div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>{children && <div className="row">{children}</div>}</header>
+);
+
+/** A roll as ticks: frames logged, the next one, and what's left. */
+export function Ticks({ done, total }) {
+  const n = Math.max(total || 36, done);
+  return <div className="ticks" role="img" aria-label={`${done} of ${total ?? 'an unknown number of'} frames logged`}>{Array.from({ length: n }, (_, i) => <i key={i} className={i < done ? 'done' : i === done ? 'next' : ''} />)}</div>;
+}
+
+/** Actions behind a "…" button. Children are buttons or links. */
+export function Menu({ label, children }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="menu" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }} onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
+      <button type="button" className="icon-btn" aria-label={label} aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="more" /></button>
+      {open && <div className="menu-list" onClick={() => setOpen(false)}>{children}</div>}
+    </div>
+  );
+}
+
+export const ErrorBox = ({ error }) => (error ? <div className="error" role="alert">{error.message || String(error)}</div> : null);
+
+export function Modal({ title, onClose, wide, children }) {
   useEffect(() => {
     const k = (e) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [onClose]);
-  return (
+  // On the body, so a dialog opened from a table row or card isn't styled or clipped by it.
+  return createPortal(
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-label={title}>
-        <div className="row spread" style={{ marginBottom: '.75rem' }}>
+      <div className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-label={title}>
+        <div className="row spread" style={{ marginBottom: 12, flexWrap: 'nowrap' }}>
           <h2 style={{ margin: 0 }}>{title}</h2>
-          <button className="ghost" onClick={onClose} aria-label="Close">✕</button>
+          <button className="ghost icon-btn" onClick={onClose} aria-label="Close"><Icon name="x" /></button>
         </div>
         {children}
       </div>
-    </div>
-  );
+    </div>, document.body);
 }
 
 export function ExpiryBadge({ state, date }) {
-  if (state === 'expired') return <span className="badge red" title={date}>Expired {date?.slice(0, 7)}</span>;
-  if (state === 'expiring') return <span className="badge amber" title={date}>Expires {date?.slice(0, 7)}</span>;
-  return date ? <span className="badge" title="Expiry">{date.slice(0, 7)}</span> : null;
+  if (state === 'expired') return <span className="badge red" title={day(date)}>Expired {month(date)}</span>;
+  if (state === 'expiring') return <span className="badge amber" title={day(date)}>Expires {month(date)}</span>;
+  return date ? <span className="badge" title={`Expires ${day(date)}`}>{month(date)}</span> : null;
 }
 
-export const StatusBadge = ({ status }) => <span className={`badge status-${status}`}>{STATUS_LABEL[status] || status}</span>;
+export const StatusBadge = ({ status }) => <span className={`status status-${status}`}>{STATUS_LABEL[status] || status}</span>;
 
-/** Simple form driven by field specs: { k, label, type?, options?, wide?, step? } */
+/** Simple form driven by field specs: { k, label, type?, options?, wide?, step?, gear? }. gear: props for a film, camera or lens picker. place: a place search; (place, value) => other fields to set. */
 export function Fields({ fields, value, onChange }) {
   const set = (k, v) => onChange({ ...value, [k]: v });
   // A required select with no "—" option shows its first option, so make that the
@@ -62,7 +112,11 @@ export function Fields({ fields, value, onChange }) {
   }, [missing.map((f) => f.k).join(), fields.map((f) => f.options?.length ?? 0).join()]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="form-grid">
-      {fields.map((f) => (
+      {fields.map((f) => (f.place ? (
+        <PlaceInput key={f.k} label={f.label} wide={f.wide} value={value[f.k]} onChange={(v, p) => onChange({ ...value, [f.k]: v, ...f.place(p, value) })} />
+      ) : f.gear ? (
+        <GearPicker key={f.k} label={f.label} required={f.required} wide={f.wide} {...f.gear} value={value[f.k] ?? ''} onChange={(v) => set(f.k, v)} />
+      ) : (
         <label key={f.k} className={f.wide ? 'wide' : ''}>
           {f.label}
           {f.options ? (
@@ -79,9 +133,9 @@ export function Fields({ fields, value, onChange }) {
               inputMode={f.type === 'number' ? 'decimal' : undefined}
               onChange={(e) => set(f.k, e.target.value)} />
           )}
-          {f.hint && <span className="small" style={{ display: 'block', marginTop: '.25rem' }}>{f.hint}</span>}
+          {f.hint && <span className="small" style={{ display: 'block', marginTop: 4 }}>{f.hint}</span>}
         </label>
-      ))}
+      )))}
     </div>
   );
 }

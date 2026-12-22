@@ -6,6 +6,9 @@ name: Release
 #   npm version 0.2.0 -m "Release %s"   # bumps package.json and tags v0.2.0
 #   git push --follow-tags
 #
+# The latest*.yml and .blockmap files are what installed copies read to update
+# themselves, so keep them in the release. Copies only see a release once it's published.
+#
 # Review the draft on the Releases page, then click Publish. Tags with a
 # hyphen (v0.2.0-beta.1) are marked as pre-releases.
 
@@ -66,14 +69,20 @@ jobs:
             files: |
               release/*.dmg
               release/*.zip
+              release/*.blockmap
+              release/latest-mac.yml
           - os: windows-latest
             script: dist:win
-            files: release/*.exe
+            files: |
+              release/*.exe
+              release/*.blockmap
+              release/latest.yml
           - os: ubuntu-latest
             script: dist:linux
             files: |
               release/*.AppImage
               release/*.deb
+              release/latest-linux.yml
     runs-on: ${{ matrix.os }}
     env:
       # macOS signing and notarization switch on once the Apple secrets exist

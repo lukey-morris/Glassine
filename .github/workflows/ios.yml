@@ -1,0 +1,68 @@
+name: iPhone app
+on:
+  push:
+    branches: [main]
+    paths: ['ios/**', 'server/src/sync/**', 'scripts/ios-test-server.js', '.github/workflows/ios.yml']
+  pull_request:
+    paths: ['ios/**', 'server/src/sync/**', 'scripts/ios-test-server.js', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-latest # the xcode-27 machines are often all in use
+    timeout-minutes: 40
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: xcodebuild -version
+      - run: swift test --package-path ios/Core
+      - name: Build the app and its tests
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project ios/Glassine.xcodeproj -scheme Glassine -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 | grep -E 'error:|warning:|\*\*'
+      - run: npm ci --ignore-scripts
+      - name: Pick a simulator
+        run: |
+          id=$(xcrun simctl list devices available -j | node -e "
+            const d = JSON.parse(require('fs').readFileSync(0)).devices;
+            const all = Object.entries(d).filter(([k]) => k.includes('iOS')).sort(([a], [b]) => b.localeCompare(a, 'en', { numeric: true })).flatMap(([, v]) => v);
+            console.log(all.find((x) => x.name.startsWith('iPhone')).udid)")
+          echo "SIM=$id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl location "$id" set -37.8136,144.9631
+      # The app is tested against the real desktop server, over the real encrypted connection.
+      # Started last, because its pairing code expires and the simulator can take ten minutes to start.
+      - name: Start a desktop server
+        run: |
+          mkdir -p "$RUNNER_TEMP/desk"
+          nohup node scripts/ios-test-server.js serve "$RUNNER_TEMP/desk" > "$RUNNER_TEMP/desk/log.txt" 2>&1 &
+          for i in $(seq 30); do [ -f "$RUNNER_TEMP/desk/pair-url" ] && break; sleep 1; done
+          cat "$RUNNER_TEMP/desk/log.txt"
+          test -f "$RUNNER_TEMP/desk/pair-url"
+      - name: Log a roll on a simulated iPhone
+        run: |
+          set -o pipefail
+          export TEST_RUNNER_PAIR_URL="$(cat "$RUNNER_TEMP/desk/pair-url")"
+          xcodebuild test-without-building -project ios/Glassine.xcodeproj -scheme Glassine -destination "id=$SIM" -resultBundlePath "$RUNNER_TEMP/result.xcresult" -derivedDataPath "$RUNNER_TEMP/dd" | grep -E "error:|Test Case|\*\*|t = |label: '"
+      - name: Check the shots reached the desktop
+        run: node scripts/ios-test-server.js check
+      - name: Collect screenshots
+        if: always()
+        run: |
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/result.xcresult" --output-path "$RUNNER_TEMP/screens" || true
+          cp "$RUNNER_TEMP/desk/log.txt" "$RUNNER_TEMP/screens/" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iPhone-screens
+          path: ${{ runner.temp }}/screens
+          if-no-files-found: ignore

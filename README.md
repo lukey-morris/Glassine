@@ -35,10 +35,14 @@ One card per camera: the roll inside it, the shot ISO (with push/pull noted), ho
 
 ### Inventory
 - **Batch purchases**: add 10 rolls of Portra 400 in one go, with price, supplier, storage and expiry.
+- **Scan a box**: hold a film box's barcode up to your computer's camera, or use a USB scanner. The first time, you choose the film. After that Glassine remembers the box, including how many rolls are in it.
+- **iPhone app** (new, in [`ios/`](ios/README.md)): log shots with their location, take a reference photo for each frame, and sync over your own Wi-Fi. Turn it on under **Settings → iPhone**. Reference photos show beside your scans when you match them to frames.
+- **Cloud sync** (optional, off by default): keep the iPhone and computer in step from anywhere, through one small file on a website of your own. Messages are encrypted, there's no Glassine account, and scans never leave your computer. See [`relay/`](relay/README.md).
 - **Stock on hand** grouped by film and format, plus every in-stock roll sorted by expiry.
 - **Expiry badges**: red when expired, amber within six months.
 - **Costs**: stock plus development, per roll and per frame.
-- About 30 common film stocks are included (Portra, Ektar, Gold, Tri-X, HP5, Delta, Velvia, CineStill, Foma and more). You can add your own.
+- **Reminders** when a film you shoot is running low ("2 rolls of HP5 left") or about to expire. Set the limits in **Settings**, or per film under **Gear → Film stocks**.
+- **300 films are included**, from Portra and HP5 to discontinued ones still in people's freezers. Start typing to find one. If yours isn't there, type its name and add it on the spot. Cameras and lenses work the same way wherever you pick one.
 
 ![Inventory](docs/screenshots/inventory.png)
 
@@ -50,7 +54,13 @@ When you load an expired roll, Glassine works out how many years past expiry it 
 ### Shot logger
 Built for speed: big buttons for lens, aperture (full or half stops) and shutter speed, a note, then **Save → next**. The next frame keeps the same lens, aperture and shutter, so most frames take one or two taps. The time is recorded automatically, and everything can be edited later.
 
-Logging is optional. A roll you shot without notes can still be scanned and tagged with the roll's details.
+**Quick Shot** logs a frame with one tap, using the last lens, aperture and shutter speed, and has an **Undo**. Those carried-over settings are marked *assumed*, and an assumed aperture or shutter speed isn't written to your scans until you confirm it.
+
+For each frame you can also keep the **focus distance** and **exposure mode**, and log a **double exposure** as a second shot on the same frame. If a lens has unusual aperture stops, list them under **Gear → Lenses** and the logger shows those. Film in another format, like Minox or 110, goes under **Gear → Film formats**.
+
+Moved a part-shot roll to another camera? Use **Move…** and each frame keeps the camera it was shot with.
+
+Logging is optional. For a camera you never log with, set it to **Whole roll only** under Gear. A roll you shot without notes can still be scanned and tagged with the roll's details.
 
 <p align="center"><img src="docs/screenshots/logger.png" alt="Shot logger" width="720"></p>
 
@@ -61,6 +71,8 @@ Point a roll at its folder. Glassine lists the images in natural order (`DSCF2.j
 - **Per-file overrides** handle doubles and skips.
 - Thumbnails let you check the mapping before you save.
 - If you didn't log the roll, frames are created from the files.
+- **Scan recipes**: save the light levels, camera, lens and exposure that worked for a film. Glassine suggests the recipe the next time you scan that film, keeps it with the roll and writes it into the scans. Manage them under **Gear → Scan recipes**.
+- **File names** (optional): rename the scans after the roll and frame, like `2026-014_22.jpg`. You see every new name first, and you can put the original names back.
 
 ![Matching scans to frames](docs/screenshots/scan-ingest.png)
 
@@ -68,15 +80,34 @@ Point a roll at its folder. Glassine lists the images in natural order (`DSCF2.j
 A Lightroom-style view of your photos folder: the folder tree on the left (with each roll's code), thumbnails in the middle and an info panel on the right. Double-click (or press Space) for a full-size view, and use the arrow keys to move through the roll.
 
 - **Edit metadata** from the panel: camera, lens, location, film stock, developed by and scanned by for the whole roll, plus a lens and location for just the selected frames (shift- or ⌘-click to select several). **Save & write** puts it straight into the files.
+- **Ratings and picks**: press 1 to 5 for stars, P to pick and X to reject, then filter by them. **Write ratings** puts them into the files for Lightroom.
+- **Edit several frames together**: date, lens, location, filters and notes, here or in a roll's Frames tab (which also covers frames without scans).
 - **Sync** rescans the photos folder. New images in a roll's folder are added to that roll and matched to frames the same way as the existing ones. Files that have gone missing are listed, and folders of images that don't belong to a roll yet are offered for **Add to a roll**.
 
 ![Library](docs/screenshots/library.png)
 
+### Stats, comparisons and the map
+- **Stats**: rolls per year, cost per frame, and your most-used film, cameras and lenses.
+- **Compare film**: the same film side by side across cameras, ISOs or labs.
+- **Map**: every frame that has a location. Map images come from OpenStreetMap, so it can see which area you look at. Your photos and notes aren't sent.
+- **Place search**: start typing in any Location field to find a town, city or suburb. These come with the app and work offline. For a street or landmark, press Enter to search the whole map, which sends what you typed to OpenStreetMap. Choosing a place also puts the frames on the map and its coordinates in your scans, but never replaces a GPS point. You can still type anything you like.
+
+![Stats](docs/screenshots/stats.png)
+
+### Contact sheets and sleeve labels
+- **Export contact sheet** saves a roll as a PDF or an image, with your settings and notes under each frame.
+- **Sleeve labels** print on common label sheets with a QR code. Use **Scan a label** with your computer's camera to open the roll, or scan it with another device that has Glassine installed.
+- **Negative finder**: give a roll a binder and page, and it shows on the roll, its label and its contact sheet.
+
 ### Light and dark mode
-Follows your computer's setting by default. Choose Light or Dark in **Settings → Appearance**, or switch with the ☀︎/☾ button in the top bar. The accent colour can be Yellow, Green, Red or Purple.
+Follows your computer's setting by default. Choose Light or Dark in **Settings → Appearance**, or switch with the button at the bottom of the sidebar. The accent colour marks what's selected or needs you, and can be Yellow, Green, Red or Purple. The same settings choose the **start page**: where Glassine opens, and where clicking its logo takes you.
 
 ### Import from a lab
-Got your scans back by email? Download them, then **Import…** (or drag the folder or `.zip` onto the Library). Glassine copies the images into your photos folder as `YYYY/CODE_Stock/`, files them under the roll you logged (or a new one, for rolls you never logged) and marks it scanned. If the download has `JPEG/` and `TIFF/` subfolders, you choose which to import. The download itself is left as it is, and existing files are never overwritten.
+Got your scans back by email? Download them, then **Import…** (or drag the folder or `.zip` onto the Library). Glassine copies the images into a year folder inside your photos folder, keeping the name the lab or you gave the download, files them under the roll you logged (or a new one, for rolls you never logged) and marks it scanned. If the download has `JPEG/` and `TIFF/` subfolders, you choose which to import. The download itself is left as it is, and existing files are never overwritten.
+
+**Many rolls at once:** when several folders in your photos folder aren't in a roll yet, **Library → Add all to rolls** files them together, one roll each. For folders elsewhere, use **Import → Choose a folder of rolls**. Glassine reads each folder's name, so `25 - Sunny16 Lab PH - Leica M4 - Agfa 200` fills in the lab, camera and film for you to check. It runs in the background, and the bar at the bottom of the window shows how far it is.
+
+Folders always show their own names in the Library. Use the pencil next to a folder's name to rename it on disk; its rolls and scans stay linked.
 
 <p align="center"><img src="docs/screenshots/import.png" alt="Import dialog" width="520"></p>
 
@@ -93,8 +124,9 @@ What gets written:
 | Lens | `LensModel`, `XMP-aux:Lens`, `FocalLength` (the frame's lens, else the roll's, else the camera's default) |
 | Frame | `FNumber`, `ApertureValue`, `ExposureTime`, `ExposureCompensation` |
 | Roll | `ISO` (the ISO you shot at) |
-| Time | `DateTimeOriginal`, `CreateDate`, `XMP:DateCreated` |
-| Location | GPS latitude/longitude (when the frame has one); the place name in `XMP-iptcCore:Location` (Lightroom's *Sublocation*), from the frame or else the roll |
+| Time | `DateTimeOriginal`, `CreateDate`, `XMP:DateCreated` (only `XMP:DateCreated` if you know the day but not the time) |
+| Rating | `XMP:Rating`, and the pick flag for Lightroom Classic |
+| Location | GPS latitude/longitude (the frame's, else the place chosen for the roll); the place name in `XMP-iptcCore:Location` (Lightroom's *Sublocation*), from the frame or else the roll |
 | Note | `XMP-dc:Description`, `ImageDescription` |
 | Keywords | `film:Kodak Portra 400`, `roll:2026-002`, `camera:Olympus XA`, `process:C-41`, `type:colour`, `lab:…`, `scanned:…` |
 | Film fields | Custom `XMP-film` namespace: stock, box ISO, shot ISO, process, format, roll code, frame number, lab, dev notes, scan setup, scanned by, location, expired |
@@ -116,7 +148,7 @@ The scanning camera's leftovers are **removed** so they can't mislead: maker not
 
 ## Install
 
-**[Download the latest release](https://github.com/morris-industries/glassine/releases/latest)** and pick the file for your system:
+**[Download the latest release](https://github.com/lukey-morris/Glassine/releases/latest)** and pick the file for your system:
 
 | System | File |
 |---|---|
@@ -135,7 +167,9 @@ ExifTool comes bundled, so there's nothing else to install. **Settings → About
 **Linux**: make the AppImage executable (`chmod +x Glassine-*.AppImage`) and run it, or install the `.deb` with `sudo apt install ./Glassine-*.deb`.
 
 ### Updating
-Download the new version and install it over the old one. Your rolls live in `glassine.db` in the app's data folder (see [Your data](#your-data)), not inside the app, so they carry over.
+Glassine checks GitHub for new versions, downloads them and asks before restarting to install. You can check by hand or turn this off in **Settings → Updates**. If an update changes your library's format, Glassine backs the library up first.
+
+Version 0.1.0 doesn't have this yet, so install the next version by hand, over the old one. Your rolls carry over. Updates need the signed Mac build; the Linux `.deb` may ask for your password.
 
 ## Getting started
 
@@ -153,14 +187,15 @@ Download the new version and install it over the old one. Your rolls live in `gl
 4. **Load a roll** from **Cameras**. It gets a roll code (`2026-001`, `2026-002`, …) and your shot ISO.
 5. **Log frames** as you shoot, then **Finish roll**.
 6. Move the roll along as it goes to the lab and comes back, using the buttons on the roll page.
-7. **Library → Import…** the lab's scans (or, for scans already in your photos folder, the roll's **Scans tab**: pick the folder, check the matching and save).
+7. **Library → Import** the lab's scans (or, for scans already in your photos folder, the roll's **Scans tab**: pick the folder, check the matching and save).
 8. **Metadata tab**: preview, then write. Import into Lightroom or digiKam and the film camera, lens and keywords are there.
 
 ### What Glassine touches
-Glassine never moves, renames or deletes your folders or images. It changes your files in two ways only, and only when you ask:
+Glassine never moves or deletes your folders or images. It changes your files in three ways only, and only when you ask:
 
 - **Import** copies images into a new folder inside your photos folder. It never overwrites a file, and the folder or `.zip` you imported from is left as it is.
 - **Write** updates the metadata of the original files, after saving their original EXIF in the database.
+- **Rename** (optional) names a roll's scans after the roll and frame. It never overwrites a file, and it can be undone.
 
 ### Your data
 Everything is in one SQLite file, `glassine.db`, in the app's data folder (the path is shown in **Settings**):
@@ -171,13 +206,11 @@ Everything is in one SQLite file, `glassine.db`, in the app's data folder (the p
 | Windows | `%APPDATA%\Glassine\` |
 | Linux | `~/.config/Glassine/` |
 
-To back up, copy `glassine.db*` while the app is closed.
+Glassine backs this file up every day it's open and keeps the last 30 days. **Settings → Backups** restores any of them in one click, and backs up what you have now first. Backups don't include the photos themselves. They start on the same disk as the library, so choose a folder in iCloud Drive or on a NAS to be safe if the disk fails.
 
 ## Roadmap
 
-- **iPhone logger**: a small app for logging frames in the field, with GPS, that syncs to the desktop app. The frame API (`POST /api/rolls/:id/frames` with an idempotent client id) is already in place for it.
 - Signed Windows builds; an Intel Mac build.
-- Barcode scanning of film boxes for faster purchases.
 
 ## Development
 
@@ -214,12 +247,18 @@ npm version 0.2.0 -m "Release %s"   # bumps package.json and tags v0.2.0
 git push --follow-tags
 ```
 
-The tag starts the **Release** workflow: it runs the tests, builds macOS, Windows and Linux, and attaches the installers, a `SHA256SUMS.txt` and release notes (install steps plus the changes since the last tag) to a **draft** release. Check it on the [Releases page](https://github.com/morris-industries/glassine/releases) and click **Publish**. A tag with a hyphen, such as `v0.2.0-beta.1`, is published as a pre-release. The tag must match the version in `package.json`, which `npm version` takes care of.
+The tag starts the **Release** workflow: it runs the tests, builds macOS, Windows and Linux, and attaches the installers, a `SHA256SUMS.txt` and release notes (install steps plus the changes since the last tag) to a **draft** release. Check it on the [Releases page](https://github.com/lukey-morris/Glassine/releases) and click **Publish**. A tag with a hyphen, such as `v0.2.0-beta.1`, is published as a pre-release. The tag must match the version in `package.json`, which `npm version` takes care of.
 
 To rebuild an existing tag, run the Release workflow from the Actions tab and enter the tag. The install steps in the notes come from `.github/release-notes.md`.
 
 Mac builds are signed and notarized automatically once the Apple secrets are added to the repository. [docs/mac-signing.md](docs/mac-signing.md) walks through the one-time setup.
 
+## Support Glassine
+
+Everything in Glassine is free, whether you tip or not. If it has saved you some time, you can [leave a tip on Ko-fi](https://ko-fi.com/lukeymorris) to help with its upkeep.
+
 ## License
 
-[MIT](LICENSE) © 2026 Morris Industries
+[MIT](LICENSE) © 2026 Luke Morris
+
+Place names: [GeoNames](https://www.geonames.org), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Map: [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://openmaptiles.org). Map data and map search: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.

@@ -34,8 +34,12 @@ export async function get(url, { cache = true } = {}) {
   }
 }
 
-export const post = (url, body = {}) => raw('POST', url, body);
+export const post = (url, body = {}) => {
+  window.dispatchEvent(new Event('activity')); // for the status bar
+  return raw('POST', url, body);
+};
 export const patch = (url, body) => raw('PATCH', url, body);
+export const put = (url, body = {}) => raw('PUT', url, body);
 export const del = (url) => raw('DELETE', url);
 
 /** Queue a write for background sync (offline-first). Resolves once queued, not once sent. */
@@ -52,7 +56,9 @@ export function sync() {
   syncing ??= (async () => {
     let sent = 0;
     try {
-      for (const item of await queueAll()) {
+      // Keep going until the queue is empty: more writes can arrive while these are being sent.
+      for (let items; (items = await queueAll()).length;) {
+        const item = items[0];
         try {
           await raw(item.method, item.url, item.body);
         } catch (e) {

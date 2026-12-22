@@ -1,13 +1,13 @@
 {
   "name": "glassine",
   "productName": "Glassine",
-  "version": "0.1.0",
+  "version": "0.6.0",
   "description": "Film inventory, shot log and scan catalogue for your desktop",
   "author": {
-    "name": "Morris Industries",
-    "email": "343900134+morris-industries@users.noreply.github.com"
+    "name": "Luke Morris",
+    "email": "343900134+lukey-morris@users.noreply.github.com"
   },
-  "homepage": "https://github.com/morris-industries/glassine",
+  "homepage": "https://github.com/lukey-morris/Glassine",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -30,6 +30,7 @@
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",
+    "electron-updater": "^6.8.11",
     "fastify": "^5.6.0",
     "sharp": "^0.35.6",
     "yauzl": "^3.4.0"
@@ -37,6 +38,13 @@
   "devDependencies": {
     "electron": "^45.0.0",
     "electron-builder": "^26.0.0"
+  },
+  "overrides": {
+    "minimatch@9": "^11.0.8",
+    "minimatch@10": "^11.0.8",
+    "semver@~7.7.3": "^7.8.6",
+    "plist": "^5.2.2",
+    "tar": "^8.0.2"
   },
   "build": {
     "appId": "com.morrisindustries.glassine",
@@ -49,6 +57,7 @@
       "package.json",
       "desktop/**",
       "server/src/**",
+      "relay/glassine-relay.php",
       "server/exiftool.config",
       "web/dist/**"
     ],
@@ -81,7 +90,12 @@
             "arm64"
           ]
         }
-      ]
+      ],
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "extendInfo": {
+        "NSCameraUsageDescription": "Glassine uses the camera to scan the QR codes on your sleeve labels."
+      }
     },
     "win": {
       "target": [
@@ -115,7 +129,20 @@
       "category": "Graphics",
       "syncDesktopName": true
     },
-    "afterPack": "scripts/after-pack.cjs"
+    "afterPack": "scripts/after-pack.cjs",
+    "protocols": [
+      {
+        "name": "Glassine roll",
+        "schemes": [
+          "glassine"
+        ]
+      }
+    ],
+    "publish": {
+      "provider": "github",
+      "owner": "lukey-morris",
+      "repo": "Glassine"
+    }
   },
   "desktopName": "glassine.desktop"
 }

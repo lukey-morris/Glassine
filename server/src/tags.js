@@ -1,4 +1,5 @@
 import { shutterSeconds, expiredSuggestion } from './film.js';
+import { EXPOSURE_MODES, exposureText } from './exposure.js';
 
 // Fuji (or any digitising camera) leftovers that would mislead once the file
 // describes the film shot. Cleared on every write.
@@ -9,7 +10,6 @@ export const CLEAR_TAGS = [
   'EXIF:SerialNumber',
   'EXIF:FocalLengthIn35mmFormat',
   'EXIF:Flash',
-  'EXIF:ExposureProgram',
   'EXIF:MeteringMode',
   // Extra APEX/lens fields the X-A3 writes that would contradict the film data.
   'EXIF:LensInfo',
@@ -24,8 +24,18 @@ const exifDate = (s) => {
   if (!s) return null;
   const m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/);
   if (!m) return null;
-  return `${m[1]}:${m[2]}:${m[3]} ${m[4] || '12'}:${m[5] || '00'}:${m[6] || '00'}`;
+  return { day: `${m[1]}:${m[2]}:${m[3]}`, time: m[4] ? `${m[4]}:${m[5]}:${m[6] || '00'}` : null };
 };
+
+/** Rating and flag tags. Only for frames rated in Glassine, so a rating made elsewhere survives. */
+export function ratingTags(frame) {
+  const t = [];
+  if (frame?.rating != null) t.push({ tag: 'XMP-xmp:Rating', value: String(frame.rating) });
+  if (frame?.flag != null) t.push({ tag: 'XMP-xmpDM:pick', value: String(frame.flag) });
+  return t;
+}
+/** What ratingTags() would leave in the file, for comparing with scan_file.rating_written. */
+export const ratingKey = (frame) => (frame?.rating == null && frame?.flag == null ? null : `${frame.rating ?? ''},${frame.flag ?? ''}`);
 
 const typeKeyword = { bw: 'bw', colour_neg: 'colour', slide: 'colour' };
 
@@ -34,11 +44,16 @@ const typeKeyword = { bw: 'bw', colour_neg: 'colour', slide: 'colour' };
  * [{ tag, value }] where value === '' means "clear this tag".
  * `ctx` = { roll, stock, camera, frame, lens }.
  */
-export function buildTags({ roll, stock, camera, frame, lens }) {
+export function buildTags({ roll, stock, camera, frame, lens, lensById }) {
   const t = [];
   const set = (tag, value) => t.push({ tag, value: value == null ? '' : String(value) });
 
   for (const tag of CLEAR_TAGS) set(tag, '');
+
+  // Aperture and shutter that Quick Shot only carried over are guesses until confirmed.
+  const assumed = new Set((frame?.assumed || '').split(','));
+  const aperture = assumed.has('aperture') ? null : frame?.aperture;
+  const shutter = assumed.has('shutter') ? null : frame?.shutter;
 
   // Without an explicit Make/Model, split the display name: "Leica M4" → Leica / M4.
   const parts = (camera?.name || '').trim().split(/\s+/).filter(Boolean);
@@ -49,25 +64,33 @@ export function buildTags({ roll, stock, camera, frame, lens }) {
   set('XMP-aux:Lens', lens?.name);
   set('EXIF:FocalLength', lens?.focal_mm);
 
-  set('EXIF:FNumber', frame?.aperture);
-  set('EXIF:ApertureValue', frame?.aperture);
+  set('EXIF:FNumber', aperture);
+  set('EXIF:ApertureValue', aperture);
 
-  const secs = shutterSeconds(frame?.shutter);
-  set('EXIF:ExposureTime', secs == null ? null : frame.shutter.trim().replace(/[″"s]$/i, ''));
+  const secs = shutterSeconds(shutter);
+  set('EXIF:ExposureTime', secs == null ? null : shutter.trim().replace(/[″"s]$/i, ''));
   set('EXIF:ExposureCompensation', frame?.exposure_comp);
+
+  set('EXIF:ExposureProgram', EXPOSURE_MODES[frame?.exposure_mode]);
+  set('EXIF:SubjectDistance', frame?.focus);
 
   set('EXIF:ISO', roll.shot_iso ?? stock?.box_iso);
 
-  const date = exifDate(frame?.taken_at) || exifDate(roll.loaded_on);
-  set('EXIF:DateTimeOriginal', date);
-  set('EXIF:CreateDate', date);
-  set('XMP:DateCreated', date);
+  // EXIF dates need a time, so they're only set when the frame's time is known. Otherwise the
+  // day alone (the frame's, else the day the roll was loaded) goes in XMP, which allows that.
+  const taken = exifDate(frame?.taken_at);
+  const stamp = taken?.time ? `${taken.day} ${taken.time}` : null;
+  set('EXIF:DateTimeOriginal', stamp);
+  set('EXIF:CreateDate', stamp);
+  set('XMP:DateCreated', stamp || taken?.day || exifDate(roll.loaded_on)?.day);
 
-  if (frame?.lat != null && frame?.lng != null) {
-    set('EXIF:GPSLatitude', Math.abs(frame.lat));
-    set('EXIF:GPSLatitudeRef', frame.lat >= 0 ? 'N' : 'S');
-    set('EXIF:GPSLongitude', Math.abs(frame.lng));
-    set('EXIF:GPSLongitudeRef', frame.lng >= 0 ? 'E' : 'W');
+  // The frame's own point, else the roll's when the frame is at the roll's place.
+  const at = frame?.lat != null || frame?.location ? frame : roll;
+  if (at.lat != null && at.lng != null) {
+    set('EXIF:GPSLatitude', Math.abs(at.lat));
+    set('EXIF:GPSLatitudeRef', at.lat >= 0 ? 'N' : 'S');
+    set('EXIF:GPSLongitude', Math.abs(at.lng));
+    set('EXIF:GPSLongitudeRef', at.lng >= 0 ? 'E' : 'W');
   } else {
     for (const g of ['EXIF:GPSLatitude', 'EXIF:GPSLatitudeRef', 'EXIF:GPSLongitude', 'EXIF:GPSLongitudeRef']) set(g, '');
   }
@@ -88,6 +111,7 @@ export function buildTags({ roll, stock, camera, frame, lens }) {
     stock?.type && `type:${typeKeyword[stock.type]}`,
     roll.lab && `lab:${roll.lab}`,
     roll.scanned_by && `scanned:${roll.scanned_by}`,
+    ...(frame?.filter || '').split(',').map((f) => f.trim()).filter(Boolean).map((f) => `filter:${f}`),
   ].filter(Boolean);
   // Repeating a list tag within one command builds the list (first one replaces).
   if (keywords.length) {
@@ -112,9 +136,13 @@ export function buildTags({ roll, stock, camera, frame, lens }) {
   set('XMP-film:ScanSetup', roll.scan_setup);
   set('XMP-film:ScannedBy', roll.scanned_by);
   set('XMP-film:Location', location);
+  set('XMP-film:Filter', frame?.filter);
+  // EXIF holds one exposure, so a multiple exposure lists them all here.
+  const more = frame?.exposures || [];
+  set('XMP-film:Exposures', more.length ? [{ ...frame, notes: null, aperture, shutter }, ...more].map((e, i) => `${i + 1}: ${exposureText(e, (i ? lensById?.get(e.lens_id) : lens)?.name) || 'not recorded'}`).join(' | ') : null);
   set('XMP-film:Expired', roll.expires_on ? (exp ? `yes (${exp.years_past}y at load)` : 'no') : null);
 
-  return t;
+  return [...t, ...ratingTags(frame)];
 }
 
 // ExifTool's -E option decodes HTML entities on write, which lets values
