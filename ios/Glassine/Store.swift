@@ -5,7 +5,7 @@ import UIKit
 /// The app's state: the notebook, saved after every change, and the connection to the computer.
 @MainActor @Observable
 final class Store {
-    enum SyncState: Equatable { case idle, syncing, offline, failed(String) }
+    enum SyncState: Equatable { case idle, syncing, offline, left, failed(String) }
 
     private(set) var notebook = Notebook() { didSet { if notebook != oldValue { library = notebook.library; save() } } }
     private(set) var library = Library()
@@ -16,6 +16,7 @@ final class Store {
     let location = LocationFinder()
 
     @ObservationIgnored private var token: String?
+    @ObservationIgnored private var cloud: CloudClient?
     @ObservationIgnored private var again = false
     @ObservationIgnored private var timer: Task<Void, Never>?
     /// Quick shots taken before the first GPS fix.
@@ -65,6 +66,7 @@ final class Store {
             try JSONEncoder().encode(c).write(to: Self.computerFile, options: .atomic)
             Keychain.token = made.token
             token = made.token
+            cloud = nil
             computer = c
             syncSoon()
             return true
@@ -76,6 +78,7 @@ final class Store {
         Keychain.token = nil
         token = nil
         computer = nil
+        cloud = nil
         try? FileManager.default.removeItem(at: Self.computerFile)
         sync = .idle
     }
@@ -95,6 +98,7 @@ final class Store {
         guard let computer, let token else { sync = .idle; return }
         let client = SyncClient(computer: computer, token: token)
         do {
+            if notebook.synced.relay != nil { try await client.find() }
             repeat {
                 again = false
                 while case let out = notebook.outgoing(), !out.isEmpty {
@@ -114,7 +118,7 @@ final class Store {
             } while again || !notebook.outgoing().isEmpty
             sync = .idle
         } catch let e as URLError where Self.unreachable.contains(e.code) {
-            sync = .offline
+            await syncByCloud(token)
         } catch { sync = .failed(Self.explain(error)) }
         if notebook.unsent > 0 {
             timer = Task { [weak self] in
@@ -122,6 +126,25 @@ final class Store {
                 if !Task.isCancelled { self?.syncSoon() }
             }
         }
+    }
+
+    /// The computer isn't here. If the user turned cloud sync on, leave changes on their website and collect what's there.
+    private func syncByCloud(_ token: String) async {
+        guard let relay = notebook.synced.relay else { cloud = nil; sync = .offline; return }
+        if cloud?.relay != relay { cloud = CloudClient(relay: relay, token: token) }
+        guard let cloud else { return }
+        do {
+            if let answer = try await cloud.collect() { removeFiles(notebook.read(answer)) }
+            guard notebook.synced.relay != nil else { sync = .offline; return } // it was turned off
+            for id in notebook.waitingPhotos where !FileManager.default.fileExists(atPath: Self.photoURL(notebook.photos[id]!.file).path) { notebook.refusedPhoto(id, "The photo is missing from this iPhone") }
+            repeat {
+                again = false
+                try await cloud.leave(notebook.letter()) { try? Data(contentsOf: Self.photoURL($0)) }
+            } while again
+            sync = notebook.unsent > 0 ? .left : .idle
+        } catch let e as URLError where Self.unreachable.contains(e.code) {
+            sync = .offline
+        } catch { sync = .failed(Self.explain(error)) }
     }
 
     private static let unreachable: Set<URLError.Code> = [.timedOut, .cannotFindHost, .cannotConnectToHost, .notConnectedToInternet, .networkConnectionLost, .dnsLookupFailed]
@@ -166,6 +189,8 @@ final class Store {
         if let file = notebook.delete(f, in: roll) { removeFiles([file]) }
         syncSoon()
     }
+    func save(_ e: ExtraExposure, of f: Frame, in roll: Roll, at date: Date? = nil) { notebook.save(e, of: f, in: roll, at: date); syncSoon() }
+    func delete(_ e: ExtraExposure, of f: Frame, in roll: Roll) { notebook.delete(e, of: f, in: roll); syncSoon() }
     func load(_ roll: Roll, into camera: Camera, iso: Int) { notebook.load(roll, into: camera, iso: iso, at: .now); syncSoon() }
     func finish(_ roll: Roll) { notebook.finish(roll, at: .now); syncSoon() }
 

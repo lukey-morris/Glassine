@@ -17,6 +17,9 @@ struct SyncView: View {
                     LabeledContent("Waiting to sync", value: n.unsent == 0 ? "Nothing" : [n.waiting.isEmpty ? nil : counted(n.waiting.count, "change"), n.waitingPhotos.isEmpty ? nil : counted(n.waitingPhotos.count, "photo")].compactMap { $0 }.joined(separator: ", "))
                     Button("Sync now") { store.syncSoon() }.disabled(store.sync == .syncing)
                 } footer: { Text(status) }
+                Section {
+                    LabeledContent("Cloud sync", value: n.synced.relay.map(\.host) ?? "Off")
+                } footer: { Text(n.synced.relay == nil ? "Optional. This iPhone and your computer sync on the same Wi-Fi. To sync from anywhere, turn on Cloud sync in Glassine on your computer." : "Away from your Wi-Fi, encrypted messages go through your own website. You can turn this off in Glassine on your computer.") }
                 if !n.refused.isEmpty || !n.refusedPhotos.isEmpty {
                     Section {
                         ForEach(n.refused) { c in VStack(alignment: .leading, spacing: 4) { Text(name(c)); Text(c.error ?? "").font(.footnote).foregroundStyle(.secondary) } }
@@ -39,6 +42,7 @@ struct SyncView: View {
         switch store.sync {
         case .syncing: "Syncing…"
         case .offline: "Your computer isn't reachable. Shots are saved here and sync when Glassine is open there and both are on the same Wi-Fi."
+        case .left: "Your changes are on your website. Your computer collects them when Glassine is open there."
         case .failed(let why): why
         case .idle: ""
         }
@@ -49,6 +53,8 @@ struct SyncView: View {
         case .finish: "Finishing a roll"
         case .frame: "Frame \(c.fields["number"]?.int ?? 0)"
         case .deleteFrame: "Deleting a frame"
+        case .exposure: "Another exposure on frame \(c.fields["number"]?.int ?? 0)"
+        case .deleteExposure: "Deleting an exposure from frame \(c.fields["number"]?.int ?? 0)"
         case .unload: "Taking a roll out of a camera"
         case .reload: "Loading a part-shot roll"
         case .gear: "Changing a camera or lens"

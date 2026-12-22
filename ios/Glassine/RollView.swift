@@ -10,6 +10,7 @@ struct RollView: View {
     @State private var undo: Frame?
     @State private var editing: Frame?
     @State private var photoFor: Frame?
+    @State private var doubling: Frame?
     @State private var finishing = false
     @State private var takingOut = false
     @State private var taps = 0
@@ -52,6 +53,7 @@ struct RollView: View {
             Button("Finish roll") { store.finish(roll); dismiss() }
         } message: { Text("\(counted(roll.shots.count, "frame")) logged. The roll moves to the Lab tab, ready to develop.") }
         .sheet(item: $editing) { FrameEditor(frame: $0, roll: roll) }
+        .sheet(item: $doubling) { f in ExposureEditor(ExtraExposure(lensId: f.lensId, aperture: f.aperture, shutter: f.shutter), frame: f, roll: roll, isNew: true) }
         .fullScreenCover(item: $photoFor) { f in CameraPicker { store.setPhoto($0, for: f) }.ignoresSafeArea() }
         .sensoryFeedback(.impact, trigger: taps)
         .onAppear { store.location.start() }
@@ -70,7 +72,7 @@ struct RollView: View {
                     ForEach(lib.lensesInUse()) { l in Button(lib.title(l)) { next["lens_id"] = .int(l.id) } }
                 }
                 Chip(title: apertureText(aperture) ?? "Aperture", chosen: next["aperture"] != nil) {
-                    ForEach(Scales.apertures(widest: lens?.maxAperture, including: aperture), id: \.self) { a in Button(apertureText(a)!) { next["aperture"] = .double(a) } }
+                    ForEach(Scales.apertures(for: lens, including: aperture), id: \.self) { a in Button(apertureText(a)!) { next["aperture"] = .double(a) } }
                 }
                 Chip(title: shutter ?? "Shutter", chosen: next["shutter"] != nil) {
                     ForEach(Scales.shutters, id: \.self) { s in Button(s) { next["shutter"] = .string(s) } }
@@ -90,6 +92,10 @@ struct RollView: View {
                 }
                 .disabled(undo == nil)
                 Spacer()
+                if lib.canLogDetails, let last = roll.shots.last {
+                    Button("Double \(last.number)", systemImage: "square.on.square") { doubling = last }.accessibilityLabel("Another exposure on frame \(last.number)")
+                    Spacer()
+                }
                 if CameraPicker.available, let last = roll.shots.last {
                     Button("Photo for \(last.number)", systemImage: "camera") { photoFor = last }
                 }
@@ -159,6 +165,7 @@ private struct FrameRow: View {
                 HStack(spacing: 8) {
                     if let t = LocalTime.date(frame.takenAt) { Text(t, format: .dateTime.day().month().hour().minute()) }
                     if frame.lat != nil { Image(systemName: "location.fill").accessibilityLabel("Has a location") }
+                    if let e = frame.exposures { Text("\(e.count + 1) exposures") }
                     if let n = frame.notes { Text(n).lineLimit(1) }
                 }
                 .font(.footnote).foregroundStyle(.secondary)

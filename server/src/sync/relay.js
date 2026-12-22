@@ -127,7 +127,7 @@ export class Relay {
     const { db } = this;
     const hash = device.token_hash, id = boxId(hash);
     let box = this.boxes.get(device.id);
-    if (!box) this.boxes.set(device.id, box = { tag: '', answers: { results: [], photos: [] }, sent: null });
+    if (!box) this.boxes.set(device.id, box = { tag: '', answers: { re: null, results: [], photos: [] }, sent: null });
 
     const res = await this.ask(relay, 'get', { box: id, file: 'phone', seen: box.tag });
     if (res.status === 200) {
@@ -141,12 +141,14 @@ export class Relay {
           const got = await this.photo(relay, hash, p, results);
           if (got) photos.push(got);
         }
-        box.answers = { results, photos };
+        box.answers = { re: msg.id ?? null, results, photos };
         db.prepare('UPDATE sync_device SET last_seen = CURRENT_TIMESTAMP WHERE id = ?').run(device.id);
         // A photo that hasn't arrived yet: read the message again next time.
         box.tag = photos.length === (msg.photos || []).length ? res.headers.get('x-glassine-tag') : '';
       } else box.tag = res.headers.get('x-glassine-tag');
     }
+
+    if (res.status === 404 && box.tag) Object.assign(box, { tag: '', sent: null, changes: null }); // the website lost its files
 
     const changes = db.prepare('SELECT total_changes()').pluck().get();
     if (res.status !== 200 && box.changes === changes) return; // nothing new on either side

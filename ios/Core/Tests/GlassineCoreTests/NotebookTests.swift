@@ -140,7 +140,7 @@ final class NotebookTests: XCTestCase {
         old.quickShot(rollId: 5, at: now)
         XCTAssertFalse(old.library.canManageStock)
         let saved = try XCTUnwrap(String(data: JSONEncoder().encode(old), encoding: .utf8))
-        for key in ["developing", "parked", "stats", "labs", "low", "storage", "sentOn", "serial", "archived"] { XCTAssertFalse(saved.contains("\"\(key)\""), key) }
+        for key in ["developing", "parked", "stats", "labs", "low", "storage", "sentOn", "serial", "archived", "focus", "exposureMode", "apertures", "formats", "relay", "at"] { XCTAssertFalse(saved.contains("\"\(key)\""), key) }
         XCTAssertEqual(try JSONDecoder().decode(Notebook.self, from: Data(saved.utf8)).unsent, 1)
         old.finish(old.library.loaded[0], at: now)
         XCTAssertNil(old.library.developing)
@@ -266,4 +266,84 @@ final class NotebookTests: XCTestCase {
         XCTAssertEqual(LocalTime.string(Date(timeIntervalSince1970: 0), zone: utc), "1970-01-01T00:00:00")
         XCTAssertEqual(LocalTime.date("1970-01-01T00:01:00", zone: utc), Date(timeIntervalSince1970: 60))
     }
+
+    // MARK: Details added after 0.5.0
+
+    func detailed() throws -> Notebook {
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Self.state) as? [String: Any])
+        json["formats"] = [["name": "Minox", "exposures": 50]]
+        json["lenses"] = [["id": 7, "name": "50mm f/2", "max_aperture": 2, "apertures": "2,2.9,4.5"]]
+        json["relay"] = ["url": "https://example.com/film/glassine-relay.php", "key": "k"]
+        json["at"] = 1000
+        var n = Notebook()
+        _ = n.refresh(try Wire.decoder.decode(Library.self, from: JSONSerialization.data(withJSONObject: json)), at: now)
+        return n
+    }
+
+    func testDoubleExposuresFocusAndOwnStops() throws {
+        XCTAssertFalse(try notebook().library.canLogDetails)
+        var n = try detailed()
+        XCTAssertTrue(n.library.canLogDetails)
+        XCTAssertEqual(Scales.apertures(for: n.library.lenses[0], including: 8, halfStops: true), [2, 2.9, 4.5, 8])
+        let roll = n.library.loaded[0], frame = roll.shots[0]
+        n.edit(frame, in: roll, ["focus": .string("1.5"), "exposure_mode": .string("manual")])
+        var e = ExtraExposure(lensId: 7, aperture: 4.5, shutter: "1/30")
+        n.save(e, of: frame, in: roll, at: now)
+        e.focus = "inf"
+        n.save(e, of: frame, in: roll)
+        n.save(ExtraExposure(aperture: 8), of: frame, in: roll)
+        var shown = n.library.loaded[0].shots[0]
+        XCTAssertEqual([shown.focus, shown.exposureMode], ["1.5", "manual"])
+        XCTAssertEqual(shown.exposures?.map(\.aperture), [4.5, 8])
+        XCTAssertEqual(shown.exposures?[0].focus, "inf")
+        XCTAssertEqual(n.library.loaded[0].nextNumber, 2, "still one frame")
+        XCTAssertEqual(try JSONDecoder().decode(Notebook.self, from: JSONEncoder().encode(n)), n)
+        n.delete(e, of: frame, in: roll)
+        shown = n.library.loaded[0].shots[0]
+        XCTAssertEqual(shown.exposures?.count, 1)
+        for ok in ["", "1.5", "0,7", ".5", "∞"] { XCTAssertTrue(Focus.isValid(ok), ok) }
+        for bad in ["far", "0", "1.5 m", "-1", "99999"] { XCTAssertFalse(Focus.isValid(bad), bad) }
+        XCTAssertEqual([Focus.stored("∞"), Focus.stored("0,7"), Focus.stored(" ")], ["inf", "0.7", nil])
+    }
+
+    func testCloudMessages() throws {
+        var n = try detailed()
+        XCTAssertEqual(n.library.relay?.host, "example.com")
+        XCTAssertTrue(n.letter().isEmpty)
+        let a = try XCTUnwrap(n.quickShot(rollId: 5, at: now)), b = try XCTUnwrap(n.quickShot(rollId: 5, at: now))
+        _ = n.setPhoto("one.jpg", for: a.clientId)
+        let letter = n.letter()
+        let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: letter.encoded(id: "m1")) as? [String: Any])
+        XCTAssertEqual(sent["id"] as? String, "m1")
+        XCTAssertEqual((sent["ops"] as? [[String: Any]])?.map { $0["client_id"] as? String }, [a.clientId, b.clientId])
+        XCTAssertEqual((sent["photos"] as? [[String: String]]), [["client_id": a.clientId, "file": "one.jpg"]])
+
+        // An older copy than the last sync on Wi-Fi is ignored, but its answers count.
+        let ids = n.changes.map(\.id)
+        func answer(_ at: Int, _ extra: String) throws -> Answer { try Wire.decoder.decode(Answer.self, from: Data(#"{"at":\#(at),\#(extra)}"#.utf8)) }
+        let empty = #""state":{"cameras":[],"lenses":[],"stocks":[],"barcodes":[],"loaded":[],"in_stock":[]}"#
+        _ = n.read(try answer(900, #""results":[{"id":"\#(ids[0])","ok":true},{"id":"\#(ids[1])","ok":false,"error":"No"}],"photos":[{"file":"one.jpg","ok":true}],\#(empty)"#))
+        XCTAssertEqual([n.waiting.count, n.refused.count, n.waitingPhotos.count], [0, 1, 0])
+        XCTAssertEqual(n.library.cameras.count, 2)
+        XCTAssertEqual(n.read(try answer(2000, empty)), ["one.jpg"], "a sent photo whose roll is gone")
+        XCTAssertEqual(n.library.cameras.count, 0)
+        XCTAssertEqual(n.syncedAt, Date(timeIntervalSince1970: 2))
+
+        n = try detailed()
+        _ = n.read(try answer(3000, #""off":true"#))
+        XCTAssertNil(n.library.relay)
+        XCTAssertEqual(n.library.cameras.count, 2, "only the relay goes")
+    }
+
+    #if canImport(CryptoKit)
+    func testReadsWhatTheComputerEncrypts() throws {
+        // Made by server/src/sync/box.js with the token "phone-token".
+        let box = CloudBox(token: "phone-token")
+        XCTAssertEqual(box.id, "93e9af0855af56bcf88db6462c21b982")
+        let sealed = try XCTUnwrap(Data(base64Encoded: "pxMbTHC7GWWpIPFPotpGa5xqDy/2RSx4I3u+PwwahNUBRpcANLrLR0Krsp+5aUir22ek"))
+        XCTAssertEqual(String(data: try box.open(sealed, name: "computer"), encoding: .utf8), "hello from the computer")
+        XCTAssertThrowsError(try box.open(sealed, name: "phone"))
+        XCTAssertEqual(try box.open(box.seal(Data("hi".utf8), name: "phone"), name: "phone"), Data("hi".utf8))
+    }
+    #endif
 }

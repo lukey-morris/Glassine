@@ -31,18 +31,21 @@ final class SyncClient {
     func pair(code: String, name: String) async throws -> Paired {
         try Wire.decoder.decode(Paired.self, from: await send("POST", "/sync/pair", JSONEncoder().encode(["code": code, "name": name])))
     }
+    /// Finds the computer without waiting long, for when there's another way to sync.
+    func find() async throws { _ = try await send("GET", "/sync/state", timeout: 3) }
     func state() async throws -> Library { try Wire.decoder.decode(Library.self, from: await send("GET", "/sync/state")) }
     func push(_ changes: [Change]) async throws -> [PushResult] { try Wire.results(await send("POST", "/sync/push", Wire.push(changes))) }
     func upload(_ jpeg: Data, for clientId: String) async throws { _ = try await send("PUT", "/sync/photos/\(clientId)", jpeg, type: "image/jpeg") }
 
     /// Tries each of the computer's addresses until one answers, then stays with it.
-    private func send(_ method: String, _ path: String, _ body: Data? = nil, type: String = "application/json") async throws -> Data {
+    private func send(_ method: String, _ path: String, _ body: Data? = nil, type: String = "application/json", timeout: TimeInterval? = nil) async throws -> Data {
         var last: Error = URLError(.cannotFindHost)
         for h in host.map({ [$0] }) ?? computer.hosts {
             guard let url = computer.url(h, path) else { continue }
             var r = URLRequest(url: url)
             r.httpMethod = method
             r.httpBody = body
+            if let timeout { r.timeoutInterval = timeout }
             if body != nil { r.setValue(type, forHTTPHeaderField: "Content-Type") }
             if let token { r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
             let data: Data, response: URLResponse

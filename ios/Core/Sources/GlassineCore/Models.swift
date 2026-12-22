@@ -15,9 +15,17 @@ public struct Lens: Codable, Identifiable, Equatable, Sendable {
     public var id: Int
     public var name: String
     public var maxAperture: Double?
+    /// The lens's own stops, like "2,2.9,4.5", when it doesn't have the usual ones.
+    public var apertures: String?
     public var serial: String?
     public var archived: Int?
     public var isArchived: Bool { archived == 1 }
+}
+
+/// A film format the user added on the computer, like Minox.
+public struct FilmFormat: Codable, Equatable, Sendable {
+    public var name: String
+    public var exposures: Int?
 }
 
 public struct Stock: Codable, Identifiable, Equatable, Sendable {
@@ -38,6 +46,37 @@ public struct Barcode: Codable, Equatable, Sendable {
     }
 }
 
+/// A second or later exposure on the same frame.
+public struct ExtraExposure: Codable, Identifiable, Equatable, Sendable {
+    public var clientId: String
+    public var lensId: Int?
+    public var aperture: Double?
+    public var shutter: String?
+    public var focus: String?
+    public var exposureMode: String?
+    public var filter: String?
+    public var notes: String?
+    public var id: String { clientId }
+
+    public init(clientId: String = Ids.make(), lensId: Int? = nil, aperture: Double? = nil, shutter: String? = nil) {
+        self.clientId = clientId; self.lensId = lensId; self.aperture = aperture; self.shutter = shutter
+    }
+
+    var fields: [String: Value] {
+        ["client_id": .string(clientId), "lens_id": Value(lensId), "aperture": Value(aperture), "shutter": Value(shutter), "focus": Value(focus),
+         "exposure_mode": Value(exposureMode), "filter": Value(filter), "notes": Value(notes)]
+    }
+    mutating func apply(_ f: [String: Value]) {
+        if let v = f["lens_id"] { lensId = v.int }
+        if let v = f["aperture"] { aperture = v.double }
+        if let v = f["shutter"] { shutter = v.string }
+        if let v = f["focus"] { focus = v.string }
+        if let v = f["exposure_mode"] { exposureMode = v.string }
+        if let v = f["filter"] { filter = v.string }
+        if let v = f["notes"] { notes = v.string }
+    }
+}
+
 public struct Frame: Codable, Identifiable, Equatable, Sendable {
     /// The row on the computer, once it has one.
     public var serverId: Int?
@@ -55,12 +94,16 @@ public struct Frame: Codable, Identifiable, Equatable, Sendable {
     /// Carried-over fields nobody has confirmed, e.g. "aperture,shutter".
     public var assumed: String?
     public var hasPhoto = false
+    /// Metres as text, or "inf".
+    public var focus: String?
+    public var exposureMode: String?
+    public var exposures: [ExtraExposure]?
 
     public var id: String { clientId }
     public func isAssumed(_ field: String) -> Bool { assumed?.split(separator: ",").contains { $0 == field } ?? false }
 
     enum CodingKeys: String, CodingKey {
-        case serverId = "id", clientId, number, lensId, aperture, shutter, exposureComp, takenAt, lat, lng, filter, notes, assumed, hasPhoto
+        case serverId = "id", clientId, number, lensId, aperture, shutter, exposureComp, takenAt, lat, lng, filter, notes, assumed, hasPhoto, focus, exposureMode, exposures
     }
 
     public init(clientId: String, number: Int) { self.clientId = clientId; self.number = number }
@@ -81,6 +124,9 @@ public struct Frame: Codable, Identifiable, Equatable, Sendable {
         filter = try c.decodeIfPresent(String.self, forKey: .filter)
         notes = try c.decodeIfPresent(String.self, forKey: .notes)
         assumed = try c.decodeIfPresent(String.self, forKey: .assumed)
+        focus = try c.decodeIfPresent(String.self, forKey: .focus)
+        exposureMode = try c.decodeIfPresent(String.self, forKey: .exposureMode)
+        exposures = try c.decodeIfPresent([ExtraExposure].self, forKey: .exposures)
         // SQLite sends 0 or 1; our own saved copy has true or false.
         hasPhoto = (try? c.decode(Bool.self, forKey: .hasPhoto)) ?? ((try? c.decode(Int.self, forKey: .hasPhoto)) == 1)
     }
@@ -97,6 +143,8 @@ public struct Frame: Codable, Identifiable, Equatable, Sendable {
         if let v = f["lng"] { lng = v.double }
         if let v = f["filter"] { filter = v.string }
         if let v = f["notes"] { notes = v.string }
+        if let v = f["focus"] { focus = v.string }
+        if let v = f["exposure_mode"] { exposureMode = v.string }
         if let v = f["assumed"] { assumed = v.string }
     }
 }
@@ -144,7 +192,17 @@ public struct Library: Codable, Equatable, Sendable {
     public var low: [LowStock]?
     public var stats: [Stats]?
 
+    /// The formats added on the computer.
+    public var formats: [FilmFormat]?
+    /// Set while cloud sync is on.
+    public var relay: Relay?
+    /// The computer's clock when it made this copy, in milliseconds.
+    public var at: Double?
+
     public init() {}
+
+    /// Whether the computer keeps focus distance, exposure mode and extra exposures. An older one would drop them without saying so.
+    public var canLogDetails: Bool { formats != nil }
 
     /// Whether the computer understands moving stock, following rolls to the lab, and prices.
     public var canManageStock: Bool { developing != nil }
