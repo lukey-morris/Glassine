@@ -4,10 +4,10 @@
   "version": "0.5.0",
   "description": "Film inventory, shot log and scan catalogue for your desktop",
   "author": {
-    "name": "Morris Industries",
-    "email": "343900134+morris-industries@users.noreply.github.com"
+    "name": "Luke Morris",
+    "email": "343900134+lukey-morris@users.noreply.github.com"
   },
-  "homepage": "https://github.com/morris-industries/glassine",
+  "homepage": "https://github.com/lukey-morris/Glassine",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -132,8 +132,8 @@
     ],
     "publish": {
       "provider": "github",
-      "owner": "morris-industries",
-      "repo": "glassine"
+      "owner": "lukey-morris",
+      "repo": "Glassine"
     }
   },
   "desktopName": "glassine.desktop"
