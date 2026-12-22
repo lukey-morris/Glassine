@@ -1,0 +1,215 @@
+import Foundation
+
+/// One change made on the phone, kept until the computer confirms it. The computer accepts repeats safely.
+public struct Change: Codable, Identifiable, Equatable, Sendable {
+    public enum Kind: String, Codable, Sendable { case load, finish, frame, deleteFrame = "delete_frame", purchase }
+    public var id: String
+    public var kind: Kind
+    public var fields: [String: Value]
+    /// Why the computer refused it. Refused changes stay here until the user retries or discards them.
+    public var error: String?
+
+    public init(_ kind: Kind, _ fields: [String: Value], id: String = Ids.make()) {
+        self.id = id; self.kind = kind; self.fields = fields
+    }
+
+    var message: [String: Value] { fields.merging(["id": .string(id), "type": .string(kind.rawValue)]) { $1 } }
+}
+
+public enum Ids {
+    public static func make() -> String { UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: "") }
+}
+
+/// A reference photo. The file stays while the roll is loaded, so it can be looked at in the field.
+public struct Photo: Codable, Equatable, Sendable {
+    public var file: String
+    public var uploaded = false
+    public var error: String?
+    public init(file: String) { self.file = file }
+}
+
+public struct Exposure: Equatable, Sendable {
+    public var lensId: Int?
+    public var aperture: Double?
+    public var shutter: String?
+    public init(lensId: Int? = nil, aperture: Double? = nil, shutter: String? = nil) { self.lensId = lensId; self.aperture = aperture; self.shutter = shutter }
+}
+
+/// The phone's copy of everything: the last sync, plus the changes still to be sent.
+public struct Notebook: Codable, Equatable, Sendable {
+    public private(set) var synced = Library()
+    public private(set) var changes: [Change] = []
+    public private(set) var photos: [String: Photo] = [:] // by frame client id
+    public private(set) var syncedAt: Date?
+
+    public init() {}
+
+    // MARK: Reading
+
+    /// The library with this phone's changes on top.
+    public var library: Library {
+        var lib = synced
+        for c in changes { Self.apply(c, to: &lib) }
+        return lib
+    }
+    public var waiting: [Change] { changes.filter { $0.error == nil } }
+    public var refused: [Change] { changes.filter { $0.error != nil } }
+    public var waitingPhotos: [String] { photos.filter { !$0.value.uploaded && $0.value.error == nil }.keys.sorted() }
+    public var refusedPhotos: [String] { photos.filter { $0.value.error != nil }.keys.sorted() }
+    public var unsent: Int { waiting.count + waitingPhotos.count }
+
+    static func apply(_ c: Change, to lib: inout Library) {
+        let f = c.fields
+        switch c.kind {
+        case .load:
+            guard let i = lib.inStock.firstIndex(where: { $0.id == f["roll_id"]?.int }) else { return }
+            var r = lib.inStock.remove(at: i)
+            r.status = "loaded"
+            r.cameraId = f["camera_id"]?.int
+            r.shotIso = f["shot_iso"]?.int ?? r.boxIso
+            r.loadedOn = f["date"]?.string
+            r.logMode = lib.camera(r.cameraId)?.logMode ?? r.logMode
+            r.frames = []
+            lib.loaded.insert(r, at: 0)
+        case .finish:
+            lib.loaded.removeAll { $0.id == f["roll_id"]?.int }
+        case .frame:
+            guard let i = lib.loaded.firstIndex(where: { $0.id == f["roll_id"]?.int }), let cid = f["client_id"]?.string else { return }
+            var shots = lib.loaded[i].shots
+            if let j = shots.firstIndex(where: { $0.clientId == cid }) {
+                shots[j].apply(f)
+            } else if let n = f["number"]?.int {
+                if let j = shots.firstIndex(where: { $0.number == n }) { shots[j].apply(f) } // also logged on the computer
+                else { var new = Frame(clientId: cid, number: n); new.apply(f); shots.append(new) }
+            }
+            lib.loaded[i].frames = shots.sorted { $0.number < $1.number }
+        case .deleteFrame:
+            for i in lib.loaded.indices { lib.loaded[i].frames?.removeAll { $0.clientId == f["client_id"]?.string } }
+        case .purchase:
+            guard let code = f["barcode"]?.string, let stock = f["stock_id"]?.int, let format = f["format"]?.string else { return }
+            lib.barcodes.removeAll { $0.code == code }
+            lib.barcodes.append(Barcode(code: code, stockId: stock, format: format, exposures: f["exposures"]?.int, pack: f["pack"]?.int ?? 1))
+        }
+    }
+
+    // MARK: Changing
+
+    private func ref(_ roll: Roll) -> [String: Value] {
+        var f: [String: Value] = ["roll_id": .int(roll.id), "stock_id": .int(roll.stockId)]
+        if let code = roll.code { f["roll_code"] = .string(code) }
+        return f
+    }
+    private mutating func add(_ kind: Change.Kind, _ fields: [String: Value]) { changes.append(Change(kind, fields)) }
+
+    public mutating func load(_ roll: Roll, into camera: Camera, iso: Int, at date: Date) {
+        add(.load, ref(roll).merging(["camera_id": .int(camera.id), "shot_iso": .int(iso), "date": .string(LocalTime.string(date))]) { $1 })
+    }
+    public mutating func finish(_ roll: Roll, at date: Date) { add(.finish, ref(roll).merging(["date": .string(LocalTime.string(date))]) { $1 }) }
+
+    /// What the next frame starts from: the frame before it, or the camera's usual lens.
+    public static func carried(_ roll: Roll, in lib: Library) -> Exposure {
+        if let last = roll.shots.last { return Exposure(lensId: last.lensId, aperture: last.aperture, shutter: last.shutter) }
+        return Exposure(lensId: lib.camera(roll.cameraId)?.defaultLensId)
+    }
+
+    /// One tap, one frame. `set` holds what the user chose for this shot; the rest is carried over and marked as assumed.
+    @discardableResult
+    public mutating func quickShot(rollId: Int, set: [String: Value] = [:], at date: Date, lat: Double? = nil, lng: Double? = nil) -> Frame? {
+        let lib = library
+        guard let roll = lib.loaded.first(where: { $0.id == rollId }) else { return nil }
+        let c = Self.carried(roll, in: lib)
+        var f: [String: Value] = ["lens_id": Value(c.lensId), "aperture": Value(c.aperture), "shutter": Value(c.shutter)]
+        let assumed = ["lens_id", "aperture", "shutter"].filter { set[$0] == nil && f[$0] != .null }
+        f.merge(set) { $1 }
+        f["assumed"] = Value(assumed.joined(separator: ","))
+        f["number"] = .int(roll.nextNumber)
+        f["taken_at"] = .string(LocalTime.string(date))
+        if let lat, let lng { f["lat"] = .double(lat); f["lng"] = .double(lng) }
+        let id = Ids.make()
+        f["client_id"] = .string(id)
+        add(.frame, ref(roll).merging(f) { $1 })
+        var frame = Frame(clientId: id, number: roll.nextNumber)
+        frame.apply(f)
+        return frame
+    }
+
+    /// Changes only `fields`. Setting a carried-over value confirms it.
+    public mutating func edit(_ frame: Frame, in roll: Roll, _ fields: [String: Value]) {
+        guard !fields.isEmpty else { return }
+        var f = fields
+        if f["assumed"] == nil, let a = frame.assumed {
+            let left = a.split(separator: ",").map(String.init).filter { f[$0] == nil }.joined(separator: ",")
+            if left != a { f["assumed"] = Value(left) }
+        }
+        f["client_id"] = .string(frame.clientId)
+        f["number"] = f["number"] ?? .int(frame.number)
+        add(.frame, ref(roll).merging(f) { $1 })
+    }
+
+    /// Returns the photo file to delete, if there was one.
+    public mutating func delete(_ frame: Frame, in roll: Roll) -> String? {
+        add(.deleteFrame, ref(roll).merging(["client_id": .string(frame.clientId), "frame_id": Value(frame.serverId)]) { $1 })
+        return photos.removeValue(forKey: frame.clientId)?.file
+    }
+
+    public mutating func purchase(_ box: Barcode?, stockId: Int, format: String, exposures: Int?, boxes: Int, pack: Int, expires: String?, at date: Date) {
+        var f: [String: Value] = ["stock_id": .int(stockId), "format": .string(format), "exposures": Value(exposures), "qty": .int(boxes * pack),
+                                  "purchased_on": .string(String(LocalTime.string(date).prefix(10))), "expires_on": Value(expires)]
+        if let box { f["barcode"] = .string(box.code); f["pack"] = .int(pack) }
+        add(.purchase, f)
+    }
+
+    /// Returns the replaced photo file, if there was one.
+    public mutating func setPhoto(_ file: String, for clientId: String) -> String? {
+        let old = photos[clientId]?.file
+        photos[clientId] = Photo(file: file)
+        return old
+    }
+
+    // MARK: Syncing
+
+    /// The next changes to send, oldest first. Several rounds may be needed.
+    public func outgoing(limit: Int = 200) -> [Change] { Array(waiting.prefix(limit)) }
+
+    public mutating func received(_ results: [PushResult]) {
+        for r in results {
+            guard let i = changes.firstIndex(where: { $0.id == r.id }) else { continue }
+            guard r.ok else { changes[i].error = r.error ?? "Your computer didn't accept this"; continue }
+            let sent = changes.remove(at: i)
+            Self.apply(sent, to: &synced) // so nothing disappears before the fresh copy arrives
+            // The computer already knew this frame under another id: follow it in what's left to send.
+            if let old = sent.fields["client_id"]?.string, let new = r.clientId, new != old {
+                for j in changes.indices where changes[j].fields["client_id"] == .string(old) { changes[j].fields["client_id"] = .string(new) }
+                for k in synced.loaded.indices { for m in synced.loaded[k].shots.indices where synced.loaded[k].frames![m].clientId == old { synced.loaded[k].frames![m].clientId = new } }
+                if let p = photos.removeValue(forKey: old) { photos[new] = p }
+            }
+        }
+    }
+    public mutating func uploaded(_ clientId: String, file: String) {
+        guard photos[clientId]?.file == file else { return } // replaced while it was being sent
+        photos[clientId]?.uploaded = true
+    }
+    public mutating func refusedPhoto(_ clientId: String, _ error: String) { photos[clientId]?.error = error }
+
+    /// A fresh copy from the computer. Returns the files of sent photos whose rolls are finished.
+    public mutating func refresh(_ lib: Library, at date: Date) -> [String] {
+        synced = lib
+        syncedAt = date
+        let shown = Set(library.loaded.flatMap { $0.shots.map(\.clientId) })
+        let old = photos.filter { $0.value.uploaded && !shown.contains($0.key) }
+        for k in old.keys { photos[k] = nil }
+        return old.values.map(\.file).sorted()
+    }
+
+    public mutating func retry() {
+        for i in changes.indices { changes[i].error = nil }
+        for k in photos.keys { photos[k]?.error = nil }
+    }
+    /// Drops refused changes for good. Returns the photo files to delete.
+    public mutating func discardRefused() -> [String] {
+        changes.removeAll { $0.error != nil }
+        let bad = photos.filter { $0.value.error != nil }
+        for k in bad.keys { photos[k] = nil }
+        return bad.values.map(\.file).sorted()
+    }
+}

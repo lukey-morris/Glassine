@@ -18,6 +18,8 @@ import insightRoutes from './routes/insights.js';
 import backupRoutes from './routes/backups.js';
 import placeRoutes from './routes/places.js';
 import barcodeRoutes from './routes/barcodes.js';
+import phoneRoutes from './routes/phone.js';
+import { PhoneSync } from './sync/phone.js';
 import renameRoutes from './routes/rename.js';
 import { Backups } from './backup.js';
 import settingsRoutes, { applySettings } from './routes/settings.js';
@@ -41,9 +43,11 @@ export async function buildApp(config, { db, exiftool, logger = true } = {}) {
 
   const backups = new Backups(db, config, app.log);
   app.decorate('backups', backups);
-  const deps = { db, config, exiftool, backups };
+  const phone = new PhoneSync(app, { db, config });
+  app.decorate('phone', phone);
+  const deps = { db, config, exiftool, backups, phone };
   app.get('/api/health', async () => ({ ok: true, exiftool: await exiftool.version().catch(() => null) }));
-  for (const r of [gearRoutes, rollRoutes, frameRoutes, fsRoutes, scanRoutes, exifRoutes, fileRoutes, libraryRoutes, searchRoutes, settingsRoutes, insightRoutes, backupRoutes, renameRoutes, placeRoutes, barcodeRoutes]) {
+  for (const r of [gearRoutes, rollRoutes, frameRoutes, fsRoutes, scanRoutes, exifRoutes, fileRoutes, libraryRoutes, searchRoutes, settingsRoutes, insightRoutes, backupRoutes, renameRoutes, placeRoutes, barcodeRoutes, phoneRoutes]) {
     await app.register(r, deps);
   }
 
@@ -56,6 +60,7 @@ export async function buildApp(config, { db, exiftool, logger = true } = {}) {
   }
 
   backups.start();
-  app.addHook('onClose', async () => { backups.stop(); await exiftool.close(); db.close(); });
+  app.addHook('onReady', async () => { if (phone.enabled) await phone.start(); });
+  app.addHook('onClose', async () => { backups.stop(); await phone.stop(); await exiftool.close(); db.close(); });
   return app;
 }

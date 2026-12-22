@@ -1,0 +1,196 @@
+import GlassineCore
+import SwiftUI
+import UIKit
+
+/// The app's state: the notebook, saved after every change, and the connection to the computer.
+@MainActor @Observable
+final class Store {
+    enum SyncState: Equatable { case idle, syncing, offline, failed(String) }
+
+    private(set) var notebook = Notebook() { didSet { if notebook != oldValue { library = notebook.library; save() } } }
+    private(set) var library = Library()
+    private(set) var computer: Computer?
+    private(set) var sync = SyncState.idle
+    private(set) var saveError: String?
+    var pairingError: String?
+    let location = LocationFinder()
+
+    @ObservationIgnored private var token: String?
+    @ObservationIgnored private var again = false
+    @ObservationIgnored private var timer: Task<Void, Never>?
+    /// Quick shots taken before the first GPS fix.
+    @ObservationIgnored private var needPlace: [(clientId: String, rollId: Int, at: Date)] = []
+
+    private static let folder: URL = {
+        let u = URL.applicationSupportDirectory.appending(path: "Glassine", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: u.appending(path: "photos"), withIntermediateDirectories: true)
+        return u
+    }()
+    private static let notebookFile = folder.appending(path: "notebook.json")
+    private static let computerFile = folder.appending(path: "computer.json")
+    static func photoURL(_ file: String) -> URL { folder.appending(path: "photos").appending(path: file) }
+
+    init() {
+        if let data = try? Data(contentsOf: Self.notebookFile) {
+            if let n = try? JSONDecoder().decode(Notebook.self, from: data) { notebook = n } else {
+                // Never overwrite shots we can't read: set the file aside.
+                try? FileManager.default.moveItem(at: Self.notebookFile, to: Self.folder.appending(path: "notebook-unreadable-\(Int(Date.now.timeIntervalSince1970)).json"))
+            }
+        }
+        library = notebook.library
+        token = Keychain.token
+        if token != nil, let data = try? Data(contentsOf: Self.computerFile) { computer = try? JSONDecoder().decode(Computer.self, from: data) }
+        location.onFix = { [weak self] in self?.placeFound() }
+    }
+
+    private func save() {
+        do {
+            try JSONEncoder().encode(notebook).write(to: Self.notebookFile, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            saveError = nil
+        } catch { saveError = "Your iPhone couldn't save the last change. Free up some storage. (\(error.localizedDescription))" }
+    }
+    private func removeFiles(_ files: [String]) { for f in files { try? FileManager.default.removeItem(at: Self.photoURL(f)) } }
+
+    // MARK: Pairing
+
+    func open(_ url: URL) { Task { await pair(url.absoluteString) } }
+
+    @discardableResult
+    func pair(_ text: String) async -> Bool {
+        guard let link = PairingLink(text) else { pairingError = "That isn't a Glassine pairing code. On your computer, open Settings and choose Pair an iPhone."; return false }
+        do {
+            let made = try await SyncClient(computer: link.computer, token: nil).pair(code: link.code, name: UIDevice.current.name)
+            var c = link.computer
+            c.name = made.computer
+            try JSONEncoder().encode(c).write(to: Self.computerFile, options: .atomic)
+            Keychain.token = made.token
+            token = made.token
+            computer = c
+            syncSoon()
+            return true
+        } catch { pairingError = Self.explain(error); return false }
+    }
+
+    /// Forget the computer. Shots that haven't been sent stay on the phone.
+    func unpair() {
+        Keychain.token = nil
+        token = nil
+        computer = nil
+        try? FileManager.default.removeItem(at: Self.computerFile)
+        sync = .idle
+    }
+
+    // MARK: Syncing
+
+    /// Sync now, or once more after the sync that's running.
+    func syncSoon() {
+        guard computer != nil else { return }
+        if sync == .syncing { again = true; return }
+        timer?.cancel()
+        sync = .syncing
+        Task { await runSync() }
+    }
+
+    private func runSync() async {
+        guard let computer, let token else { sync = .idle; return }
+        let client = SyncClient(computer: computer, token: token)
+        do {
+            repeat {
+                again = false
+                while case let out = notebook.outgoing(), !out.isEmpty {
+                    let results = try await client.push(out)
+                    // Without an answer for each change, this loop would never end.
+                    guard Set(results.compactMap(\.id)).isSuperset(of: out.map(\.id)) else { throw SyncError.message("Your computer sent an answer Glassine doesn't understand. Update both apps.") }
+                    notebook.received(results)
+                }
+                for id in notebook.waitingPhotos {
+                    guard let file = notebook.photos[id]?.file else { continue }
+                    guard let data = try? Data(contentsOf: Self.photoURL(file)) else { notebook.refusedPhoto(id, "The photo is missing from this iPhone"); continue }
+                    do { try await client.upload(data, for: id); notebook.uploaded(id, file: file) }
+                    catch SyncError.refused(let why) { notebook.refusedPhoto(id, why) }
+                }
+                let fresh = try await client.state()
+                removeFiles(notebook.refresh(fresh, at: .now))
+            } while again || !notebook.outgoing().isEmpty
+            sync = .idle
+        } catch let e as URLError where Self.unreachable.contains(e.code) {
+            sync = .offline
+        } catch { sync = .failed(Self.explain(error)) }
+        if notebook.unsent > 0 {
+            timer = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(30))
+                if !Task.isCancelled { self?.syncSoon() }
+            }
+        }
+    }
+
+    private static let unreachable: Set<URLError.Code> = [.timedOut, .cannotFindHost, .cannotConnectToHost, .notConnectedToInternet, .networkConnectionLost, .dnsLookupFailed]
+    private static func explain(_ error: Error) -> String {
+        if let e = error as? URLError, unreachable.contains(e.code) {
+            return "Your computer didn't answer. Check that Glassine is open there and both are on the same Wi-Fi. If iPhone asked about finding devices on your local network, it needs to be allowed in Settings, Privacy & Security, Local Network."
+        }
+        return (error as? SyncError)?.errorDescription ?? error.localizedDescription
+    }
+
+    func retryRefused() { notebook.retry(); syncSoon() }
+    func discardRefused() { removeFiles(notebook.discardRefused()) }
+
+    // MARK: Logging
+
+    func roll(_ id: Int) -> Roll? { library.loaded.first { $0.id == id } }
+
+    @discardableResult
+    func quickShot(_ rollId: Int, set: [String: Value]) -> Frame? {
+        let fix = location.recent
+        let f = notebook.quickShot(rollId: rollId, set: set, at: .now, lat: fix?.lat, lng: fix?.lng)
+        if let f, fix == nil { needPlace.append((f.clientId, rollId, .now)) }
+        syncSoon()
+        return f
+    }
+
+    private func placeFound() {
+        guard let fix = location.recent else { return }
+        let waiting = needPlace
+        needPlace = []
+        for w in waiting where Date.now.timeIntervalSince(w.at) < 120 {
+            if let roll = roll(w.rollId), let f = roll.shots.first(where: { $0.clientId == w.clientId }), f.lat == nil {
+                notebook.edit(f, in: roll, ["lat": .double(fix.lat), "lng": .double(fix.lng)])
+            }
+        }
+        if !waiting.isEmpty { syncSoon() }
+    }
+
+    func edit(_ f: Frame, in roll: Roll, _ fields: [String: Value]) { notebook.edit(f, in: roll, fields); syncSoon() }
+    func delete(_ f: Frame, in roll: Roll) {
+        needPlace.removeAll { $0.clientId == f.clientId }
+        if let file = notebook.delete(f, in: roll) { removeFiles([file]) }
+        syncSoon()
+    }
+    func load(_ roll: Roll, into camera: Camera, iso: Int) { notebook.load(roll, into: camera, iso: iso, at: .now); syncSoon() }
+    func finish(_ roll: Roll) { notebook.finish(roll, at: .now); syncSoon() }
+
+    func purchase(_ box: Barcode?, stockId: Int, format: String, exposures: Int?, boxes: Int, pack: Int, expires: Date?) {
+        notebook.purchase(box, stockId: stockId, format: format, exposures: exposures, boxes: boxes, pack: pack,
+                          expires: expires.map { String(LocalTime.string($0).prefix(10)) }, at: .now)
+        syncSoon()
+    }
+
+    func setPhoto(_ image: UIImage, for f: Frame) {
+        let file = Ids.make() + ".jpg"
+        guard let data = image.reduced(to: 1600).jpegData(compressionQuality: 0.8) else { return }
+        do { try data.write(to: Self.photoURL(file), options: .atomic) } catch { saveError = "The photo couldn't be saved. (\(error.localizedDescription))"; return }
+        if let old = notebook.setPhoto(file, for: f.clientId) { removeFiles([old]) }
+        syncSoon()
+    }
+    func photo(_ f: Frame) -> UIImage? { notebook.photos[f.clientId].flatMap { UIImage(contentsOfFile: Self.photoURL($0.file).path) } }
+}
+
+private extension UIImage {
+    func reduced(to edge: CGFloat) -> UIImage {
+        let k = min(1, edge / max(size.width, size.height))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let to = CGSize(width: (size.width * k).rounded(), height: (size.height * k).rounded())
+        return UIGraphicsImageRenderer(size: to, format: format).image { _ in draw(in: CGRect(origin: .zero, size: to)) }
+    }
+}

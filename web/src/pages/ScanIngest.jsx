@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { get, post } from '../api.js';
 import { ErrorBox, Modal, Skeleton } from '../ui.jsx';
 import Icon from '../icons.jsx';
+import ReferencePhoto from '../ReferencePhoto.jsx';
 
 function FolderBrowser({ start, onPick }) {
   const [path, setPath] = useState(start || '');
@@ -130,6 +131,7 @@ export default function ScanIngest({ roll, onDone, onRenamed }) {
 
   const setOverride = (file, val) => setOverrides((o) => ({ ...o, [file]: val === '' ? null : Number(val) }));
   const clearOverride = (file) => setOverrides((o) => { const n = { ...o }; delete n[file]; return n; });
+  const photos = roll.frames.some((f) => f.photo); // shown beside the scans, to catch a wrong offset
   const mapped = preview?.mapping.filter((m) => !m.skipped).length ?? 0;
 
   return (
@@ -170,7 +172,7 @@ export default function ScanIngest({ roll, onDone, onRenamed }) {
           </div>
           <div className="card table-wrap">
             <table>
-              <thead><tr><th></th><th>File</th><th>Frame</th><th></th></tr></thead>
+              <thead><tr><th></th><th>File</th><th>Frame</th>{photos && <th>Reference</th>}<th></th></tr></thead>
               <tbody>
                 {preview.mapping.map((m) => (
                   <tr key={m.path} style={m.skipped ? { opacity: 0.5 } : undefined}>
@@ -180,6 +182,7 @@ export default function ScanIngest({ roll, onDone, onRenamed }) {
                       <input type="number" inputMode="numeric" value={m.frame_number ?? ''} placeholder="skip"
                         onChange={(e) => setOverride(m.file, e.target.value)} />
                     </td>
+                    {photos && <td><ReferencePhoto frame={roll.frames.find((f) => f.number === m.frame_number)} /></td>}
                     <td className="small">
                       {m.skipped ? <span className="badge">skipped</span> : m.new_frame ? <span className="badge amber">new frame</span> : <span className="badge green">matched</span>}
                       {m.duplicate && <span className="badge amber">duplicate</span>}

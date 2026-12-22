@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { START_PAGES, startPage, setStartPage } from '../router.js';
 import { get, post, put } from '../api.js';
 import { ErrorBox, Modal, useLoad, Loading } from '../ui.jsx';
+import PhoneCard from '../PhoneCard.jsx';
 import { UpdateCard } from '../updates.jsx';
 import { currency, when } from '../format.js';
 import { themePref, setThemePref, ACCENTS, accentPref, setAccent } from '../theme.js';
@@ -67,6 +68,7 @@ function SettingsForm({ s, reload, onSaved }) {
       </div>
 
       {!onSaved && <Backups />}
+      {!onSaved && <PhoneCard />}
       {!onSaved && <RemindersCard s={s} />}
       {!onSaved && <UpdateCard auto={!!s.auto_update} onAuto={async (on) => { await put('/api/settings', { auto_update: on ? 1 : 0 }); reload(); }} />}
 
