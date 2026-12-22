@@ -87,6 +87,7 @@ function SettingsForm({ s, reload, onSaved }) {
         <div>ExifTool: {s.exiftool ? <span className="badge green">{s.exiftool}</span> : <span className="badge red">not found</span>}</div>
         {!s.exiftool && <p className="muted" style={{ margin: 0 }}>Metadata write-back needs ExifTool. The Mac app bundles it; in development install it with <span className="mono">brew install exiftool</span>.</p>}
         <div className="muted">Library database: <span className="mono">{s.data_dir}</span></div>
+        {!onSaved && <div className="muted">Glassine is free. If it's saved you some time, you can <a href="https://ko-fi.com/lukeymorris" target="_blank" rel="noreferrer">support it on Ko-fi</a>.</div>}
       </div>
     </>
   );

@@ -257,6 +257,10 @@ To rebuild an existing tag, run the Release workflow from the Actions tab and en
 
 Mac builds are signed and notarized automatically once the Apple secrets are added to the repository. [docs/mac-signing.md](docs/mac-signing.md) walks through the one-time setup.
 
+## Support Glassine
+
+Everything in Glassine is free, whether you tip or not. If it has saved you some time, you can [leave a tip on Ko-fi](https://ko-fi.com/lukeymorris) to help with its upkeep.
+
 ## License
 
 [MIT](LICENSE) © 2026 Luke Morris
