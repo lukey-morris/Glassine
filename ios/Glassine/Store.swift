@@ -5,7 +5,7 @@ import UIKit
 /// The app's state: the notebook, saved after every change, and the connection to the computer.
 @MainActor @Observable
 final class Store {
-    enum SyncState: Equatable { case idle, syncing, offline, left, failed(String) }
+    enum SyncState: Equatable { case idle, syncing, offline, left, busy, failed(String) }
 
     private(set) var notebook = Notebook() { didSet { if notebook != oldValue { library = notebook.library; save() } } }
     private(set) var library = Library()
@@ -142,7 +142,7 @@ final class Store {
                 try await cloud.leave(notebook.letter()) { try? Data(contentsOf: Self.photoURL($0)) }
             } while again
             sync = notebook.unsent > 0 ? .left : .idle
-        } catch let e as URLError where Self.unreachable.contains(e.code) {
+        } catch SyncError.busy { sync = .busy } catch let e as URLError where Self.unreachable.contains(e.code) {
             sync = .offline
         } catch { sync = .failed(Self.explain(error)) }
     }

@@ -11,6 +11,8 @@ final class CloudClient {
     private var seen = ""        // the computer's message that was read last
     private var left: Letter?    // what's waiting there from this phone
     private var files: Set<String> = []
+    private var resumeAt = Date.distantPast // web hosts turn away anyone who asks too often
+    private var strikes = 0
 
     init(relay: Relay, token: String) {
         self.relay = relay
@@ -37,19 +39,31 @@ final class CloudClient {
         return a
     }
 
-    /// Leaves everything the computer hasn't answered. Photos go first, so the message never mentions one that isn't there.
+    /// Leaves everything the computer hasn't answered. The message only lists photos that are already there, so it goes
+    /// first without the new ones, and again once they've followed.
     func leave(_ letter: Letter, photo: (String) -> Data?) async throws {
         guard letter != left, !(letter.isEmpty && left == nil) else { return }
-        for p in letter.photos where !files.contains(p.file) {
+        let new = letter.photos.filter { !files.contains($0.file) }
+        if !new.isEmpty {
+            var first = letter
+            first.photos.removeAll { new.contains($0) }
+            if first != left, !first.isEmpty { try await put(first) }
+        }
+        for (i, p) in new.enumerated() {
             guard let data = photo(p.file) else { continue }
+            if i > 0 { try await Task.sleep(for: .seconds(1)) }
             _ = try await send("put", file: "photo-\(p.file)", body: box.seal(data, name: "photo-\(p.file)"))
             files.insert(p.file)
         }
+        try await put(letter)
+    }
+    private func put(_ letter: Letter) async throws {
         _ = try await send("put", file: "phone", body: box.seal(letter.encoded(), name: "phone"))
         left = letter
     }
 
     private func send(_ what: String, file: String, extra: [String: String] = [:], body: Data? = nil) async throws -> (Int, String, Data) {
+        guard Date.now >= resumeAt else { throw SyncError.busy }
         guard var c = URLComponents(string: relay.url), c.scheme == "https" else { throw SyncError.message("The cloud sync address isn't secure. Set it up again on your computer.") }
         c.queryItems = ["do": what, "box": box.id, "file": file].merging(extra) { $1 }.map { URLQueryItem(name: $0, value: $1) }
         var r = URLRequest(url: c.url!)
@@ -59,8 +73,16 @@ final class CloudClient {
         r.setValue("Glassine", forHTTPHeaderField: "User-Agent")
         if body != nil { r.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type") }
         let (data, response) = try await session.data(for: r)
+        // The web host's own limit, so it comes without our header. Wait longer each time, up to 15 minutes.
+        if let h = response as? HTTPURLResponse, h.statusCode == 429 || h.statusCode == 503 {
+            let asked = h.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init) ?? 0
+            resumeAt = .now + min(max(asked, 60 * pow(2, Double(strikes))), 900)
+            strikes = min(strikes + 1, 4)
+            throw SyncError.busy
+        }
         guard let h = response as? HTTPURLResponse, h.value(forHTTPHeaderField: "X-Glassine") == "relay" else { throw SyncError.message("The Glassine file is missing from \(relay.host). Check cloud sync in Glassine on your computer.") }
         guard h.statusCode < 400 || h.statusCode == 404 else { throw SyncError.message(Wire.error(data) ?? "\(relay.host) answered with an error (\(h.statusCode)).") }
+        strikes = 0
         return (h.statusCode, h.value(forHTTPHeaderField: "X-Glassine-Tag") ?? "", data)
     }
 }

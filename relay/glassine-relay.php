@@ -51,6 +51,14 @@ if ($do === 'empty' && $write) {
     answer(204);
 }
 
+// Several at once, as web hosts limit how many requests they take.
+if ($do === 'delete' && $write) {
+    foreach (is_string($name) ? explode(',', $name) : [] as $one) {
+        if (preg_match('/\A(phone|photo-[0-9a-f]{32}\.jpg)\z/', $one)) @unlink("$dir/$one");
+    }
+    answer(204);
+}
+
 if (!is_string($name) || !preg_match('/\A(phone|computer|photo-[0-9a-f]{32}\.jpg)\z/', $name)) answer(400, ['error' => 'Unknown file']);
 $file = "$dir/$name";
 
@@ -64,11 +72,6 @@ if ($do === 'get' && !$write) {
     header('Content-Length: ' . strlen($body));
     echo $body;
     exit;
-}
-
-if ($do === 'delete' && $write) {
-    @unlink($file);
-    answer(204);
 }
 
 if ($do === 'put' && $write) {

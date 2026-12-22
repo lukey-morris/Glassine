@@ -19,4 +19,5 @@ You need a website with `https://` that runs PHP 8 or later, which most web host
 - To check the file is in the right place, open its address in a browser.
 - There's nothing to back up. If the website's copy is lost, the phone and computer send it again.
 - Turning cloud sync off, or removing a phone, takes the messages off the website. To remove it completely, delete `glassine-relay.php` and the hidden folder beside it that starts with `.glassine-`.
+- Web hosts limit how often they can be asked. If yours says it's busy, Glassine waits and tries again by itself, so a day with many photos can take a while.
 - If photos don't arrive, raise `post_max_size` in your host's PHP settings to 16 MB.

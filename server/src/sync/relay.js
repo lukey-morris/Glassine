@@ -8,7 +8,9 @@ import { applyOps, phoneState } from './ops.js';
 import { savePhoto } from './photos.js';
 import { boxId, open, seal } from './box.js';
 
-const EVERY = 20000;
+const EVERY = 30000;
+const PHOTOS = 4; // collected in one round: web hosts turn away anyone who asks too often
+const BUSY = 'The website is busy, so Glassine is waiting a little before it tries again.';
 const NOT_RELAY = 'There\'s no Glassine file at that address. Check that glassine-relay.php is uploaded there.';
 const FILE = 'glassine-relay.php';
 const TEMPLATE = new URL('../../../relay/glassine-relay.php', import.meta.url);
@@ -27,7 +29,7 @@ export function relayUrl(text) {
 
 export class Relay {
   constructor(app, { db, config }) {
-    Object.assign(this, { app, db, config, boxes: new Map(), timer: null, running: null, error: null, checked: null });
+    Object.assign(this, { app, db, config, boxes: new Map(), timer: null, running: null, error: null, checked: null, strikes: 0, busyUntil: 0 });
   }
 
   get enabled() { return getSetting(this.db, 'relay_on') === '1'; }
@@ -94,6 +96,7 @@ export class Relay {
   }
 
   async ask({ url, key }, what, query = {}, body) {
+    if (Date.now() < this.busyUntil) throw new Error(BUSY);
     const post = ['put', 'delete', 'empty'].includes(what); // only GET and POST, as some websites block the rest
     let res;
     try {
@@ -102,10 +105,18 @@ export class Relay {
         headers: { 'x-glassine-key': key, 'user-agent': 'Glassine', ...(post && { 'content-type': 'application/octet-stream' }) },
       });
     } catch { throw new Error('The website didn\'t answer. Check the address and that you\'re online.'); }
+    // The web host's own limit, so it comes without our header. Wait longer each time: 1, 2, 4… up to 15 minutes.
+    if (res.status === 429 || res.status === 503) {
+      const asked = Number(res.headers.get('retry-after')) || 0; // seconds; a date counts as not given
+      this.busyUntil = Date.now() + Math.min(Math.max(asked, 60 * 2 ** this.strikes), 900) * 1000;
+      this.strikes = Math.min(this.strikes + 1, 4);
+      throw new Error(BUSY);
+    }
     // Without this it's another page, such as the website's own "not found".
     if (res.headers.get('x-glassine') !== 'relay') throw new Error(NOT_RELAY);
     if (res.status === 401) throw new Error(`The ${FILE} on the website has a different key. Save the file from here and upload it again.`);
     if (res.status >= 400 && res.status !== 404) throw new Error((await res.json().catch(() => null))?.error || `The website answered with an error (${res.status}).`);
+    this.strikes = 0;
     return res;
   }
 
@@ -127,7 +138,7 @@ export class Relay {
     const { db } = this;
     const hash = device.token_hash, id = boxId(hash);
     let box = this.boxes.get(device.id);
-    if (!box) this.boxes.set(device.id, box = { tag: '', answers: { re: null, results: [], photos: [] }, sent: null });
+    if (!box) this.boxes.set(device.id, box = { tag: '', cleared: new Set(), answers: { re: null, results: [], photos: [] }, sent: null });
 
     const res = await this.ask(relay, 'get', { box: id, file: 'phone', seen: box.tag });
     if (res.status === 200) {
@@ -137,13 +148,17 @@ export class Relay {
       if (msg) {
         const results = await applyOps(this.app, db, msg.ops || []);
         const photos = [];
+        const left = { n: PHOTOS };
         for (const p of msg.photos || []) {
-          const got = await this.photo(relay, hash, p, results);
+          const got = await this.photo(relay, hash, p, results, left);
           if (got) photos.push(got);
         }
+        const done = photos.map((p) => `photo-${p.file}`).filter((f) => !box.cleared.has(f));
+        if (done.length) await this.ask(relay, 'delete', { box: id, file: done.join(',') });
+        for (const f of done) box.cleared.add(f);
         box.answers = { re: msg.id ?? null, results, photos };
         db.prepare('UPDATE sync_device SET last_seen = CURRENT_TIMESTAMP WHERE id = ?').run(device.id);
-        // A photo that hasn't arrived yet: read the message again next time.
+        // Photos still to collect: read the message again next time.
         box.tag = photos.length === (msg.photos || []).length ? res.headers.get('x-glassine-tag') : '';
       } else box.tag = res.headers.get('x-glassine-tag');
     }
@@ -162,23 +177,22 @@ export class Relay {
     box.changes = changes;
   }
 
-  /** Collects one reference photo. Nothing is returned while it's still on its way. */
-  async photo(relay, hash, { client_id, file }, results) {
+  /** Collects one reference photo. Nothing is returned while it's still on its way, or for a later round. */
+  async photo(relay, hash, { client_id, file }, results, left) {
     const { db } = this;
     if (!/^[0-9a-f]{32}\.jpg$/.test(file || '')) return { file, ok: false, error: 'Unknown photo' };
     const name = `photo-${file}`, where = { box: boxId(hash), file: name };
     if (!db.prepare('SELECT 1 FROM sync_op WHERE id = ?').get(name)) {
+      if (left.n-- <= 0) return null;
       const res = await this.ask(relay, 'get', where);
       if (res.status === 404) return null;
       // The frame may have been known here under another id.
       const cid = results.findLast((r) => r.sent_as === client_id)?.client_id ?? client_id;
       try { await savePhoto(db, this.config, cid, open(hash, name, Buffer.from(await res.arrayBuffer()))); } catch (e) {
-        await this.ask(relay, 'delete', where);
         return { file, ok: false, error: e.statusCode ? e.message : 'That photo can\'t be read' };
       }
       db.prepare('INSERT INTO sync_op (id) VALUES (?)').run(name);
     }
-    await this.ask(relay, 'delete', where);
     return { file, ok: true };
   }
 

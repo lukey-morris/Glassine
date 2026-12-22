@@ -126,6 +126,39 @@ test('nothing on the website is readable, and swapped files are ignored', { skip
   assert.equal(ctx.app.phone.relay.error, null);
 });
 
+test('photos are collected a few at a time, and a busy website is left alone for a while', { skip }, async () => {
+  const relay = ctx.app.phone.relay;
+  const jpeg = await sharp({ create: { width: 40, height: 30, channels: 3, background: '#888' } }).jpeg().toBuffer();
+  const files = [...'bcdef0'].map((c) => `${c.repeat(32)}.jpg`);
+  for (const f of files) await ask('put', `photo-${f}`, { body: seal(hash, `photo-${f}`, jpeg) });
+  await leave({ id: 'm2', ops: [], photos: files.map((file) => ({ client_id: 'c1', file })) });
+  assert.equal((await collect()).photos.length, 4);
+  const got = await collect();
+  assert.deepEqual([got.re, got.photos.filter((p) => p.ok).length], ['m2', 6]);
+  assert.ok(!fs.readdirSync(path.join(stored(), boxId(hash))).some((f) => f.startsWith('photo-')));
+
+  const real = globalThis.fetch;
+  let calls = 0;
+  const wait = () => Math.round((relay.busyUntil - Date.now()) / 1000);
+  globalThis.fetch = async () => { calls++; return new Response('', { status: 429 }); };
+  try {
+    await relay.sync();
+    assert.match(relay.error, /busy/);
+    assert.equal(wait(), 60);
+    await relay.sync();
+    assert.equal(calls, 1, 'nothing is asked while waiting');
+    relay.busyUntil = 0;
+    await relay.sync();
+    assert.equal(wait(), 120, 'longer after each one');
+    globalThis.fetch = async () => new Response('', { status: 503, headers: { 'retry-after': '300' } });
+    relay.busyUntil = 0;
+    await relay.sync();
+    assert.equal(wait(), 300);
+  } finally { globalThis.fetch = real; relay.busyUntil = 0; }
+  await relay.sync();
+  assert.deepEqual([relay.error, relay.strikes], [null, 0]);
+});
+
 test('turning it off takes everything off the website and tells the phone', { skip }, async () => {
   let s = await ok('PUT', '/api/phone/relay', { enabled: false });
   assert.deepEqual([s.relay.enabled, s.relay.url], [false, url], 'the address is kept for next time');

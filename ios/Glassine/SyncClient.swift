@@ -4,9 +4,12 @@ import GlassineCore
 import Security
 
 enum SyncError: LocalizedError {
-    case unpaired(String), refused(String), message(String)
+    case unpaired(String), refused(String), message(String), busy
     var errorDescription: String? {
-        switch self { case .unpaired(let s), .refused(let s), .message(let s): s }
+        switch self {
+        case .unpaired(let s), .refused(let s), .message(let s): s
+        case .busy: "Your website is busy. Glassine will try again in a few minutes."
+        }
     }
 }
 
