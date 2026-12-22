@@ -50,18 +50,24 @@ export default async function renameRoutes(app, { db, config, backups }) {
     }));
   }
 
-  /** Lightroom sidecars (DSCF1.xmp next to DSCF1.dng) have to keep matching their image. */
+  /** Sidecars have to keep matching their image: DSCF1.xmp from Lightroom, DSCF1.jpg.xmp from darktable. */
   function sidecars(items, abs) {
     const out = [];
     const byStem = new Map();
+    const names = new Map(); // folder → its files. existsSync ignores case on macOS and would match twice.
+    const has = (rel) => {
+      const dir = path.dirname(abs(rel));
+      if (!names.has(dir)) names.set(dir, new Set(fs.readdirSync(dir)));
+      return names.get(dir).has(baseOf(rel));
+    };
     for (const i of items) {
+      for (const ext of ['.xmp', '.XMP']) if (has(i.from + ext)) out.push({ from: i.from + ext, to: i.to + ext });
       const k = stem(i.from);
       if (!byStem.has(k) || isRaw(i.from)) byStem.set(k, i); // a shared sidecar belongs to the raw file
     }
     for (const [k, i] of byStem) {
       for (const ext of ['.xmp', '.XMP']) {
-        // Compare with the folder listing: existsSync ignores case on macOS and would match twice.
-        if (fs.readdirSync(path.dirname(abs(i.from))).includes(baseOf(k) + ext)) out.push({ from: k + ext, to: stem(i.to) + ext });
+        if (has(k + ext)) out.push({ from: k + ext, to: stem(i.to) + ext });
       }
     }
     return out;

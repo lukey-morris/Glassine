@@ -105,6 +105,7 @@ test('renaming never overwrites, moves sidecars, survives re-matching and can be
   const { code } = await load(r, camB);
   const dir = path.join(ctx.photos, 'ren');
   for (const n of [1, 2, 3]) { await fujiScan(path.join(dir, `D${n}.jpg`)); fs.writeFileSync(path.join(dir, `D${n}.xmp`), `side ${n}`); }
+  fs.writeFileSync(path.join(dir, 'D3.jpg.xmp'), 'darktable 3');
   await ctx.call('POST', `/api/rolls/${r.id}/scans/commit`, { folder: 'ren' });
   fs.writeFileSync(path.join(dir, `${code}_02.jpg`), 'someone else\'s file');
   const p = (await ctx.call('GET', `/api/rolls/${r.id}/rename`)).body.items;
@@ -114,6 +115,7 @@ test('renaming never overwrites, moves sidecars, survives re-matching and can be
   fs.rmSync(path.join(dir, `${code}_02.jpg`));
   assert.equal((await ctx.call('POST', `/api/rolls/${r.id}/rename`)).body.renamed, 3);
   assert.equal(fs.readFileSync(path.join(dir, `${code}_03.xmp`), 'utf8'), 'side 3');
+  assert.equal(fs.readFileSync(path.join(dir, `${code}_03.jpg.xmp`), 'utf8'), 'darktable 3');
 
   // Shift every frame by one: _01 → _02 while _02 is itself moving.
   const files = (await ctx.call('POST', `/api/rolls/${r.id}/scans/commit`, { folder: 'ren', offset: 1 })).body;
@@ -121,7 +123,7 @@ test('renaming never overwrites, moves sidecars, survives re-matching and can be
   assert.equal((await ctx.call('POST', `/api/rolls/${r.id}/rename`)).body.renamed, 3);
   assert.equal(fs.readFileSync(path.join(dir, `${code}_04.xmp`), 'utf8'), 'side 3');
   assert.equal((await ctx.call('POST', `/api/rolls/${r.id}/rename/undo`)).body.renamed, 3);
-  assert.deepEqual(fs.readdirSync(dir).sort(), ['D1.jpg', 'D1.xmp', 'D2.jpg', 'D2.xmp', 'D3.jpg', 'D3.xmp']);
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['D1.jpg', 'D1.xmp', 'D2.jpg', 'D2.xmp', 'D3.jpg', 'D3.jpg.xmp', 'D3.xmp']);
   assert.equal(fs.readFileSync(path.join(dir, 'D3.xmp'), 'utf8'), 'side 3');
   await step(r.id, 'exposed');
 });

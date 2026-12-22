@@ -94,3 +94,26 @@ test('only two previews are made at once: newest first, prepared ones last, and 
   assert.deepEqual(order, ['later', 'a', 'c', 'b']);
   assert.deepEqual(all, [true, true, true, false, true]);
 });
+
+test('scans still in the cloud are downloaded before their previews, without holding up the others', async () => {
+  const c = await makeApp();
+  await c.call('PUT', '/api/settings', { photos_dir: c.photos });
+  const dir = path.join(c.photos, 'cloud');
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, 'a.jpg'), '');
+  fs.truncateSync(path.join(dir, 'a.jpg'), 5e6); // a size but no space on disk, like a file that isn't downloaded
+  await fujiScan(path.join(dir, 'b.jpg'));
+  const film = (await c.call('GET', '/api/stocks')).body[0];
+  const r = await c.call('POST', '/api/library/import', { in_place: 'cloud', new_roll: { stock_id: film.id, format: '35mm' } });
+  assert.equal(r.status, 201, r.body.error);
+  let job;
+  const details = new Set();
+  for (let i = 0; i < 400 && job?.state !== 'done'; i++) {
+    job = (await c.call('GET', '/api/activity')).body.find((j) => j.label === 'Making previews');
+    details.add(job?.detail);
+    await new Promise((f) => setTimeout(f, 5));
+  }
+  assert.deepEqual([job.done, job.detail], [2, "Previews ready. 1 file couldn't be read."]);
+  assert.ok(details.has('Waiting for 1 to download from the cloud'), [...details].join());
+  await c.app.close();
+});
