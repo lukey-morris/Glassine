@@ -133,6 +133,7 @@ final class GlassineUITests: XCTestCase {
         app.tabBars.buttons["Cameras"].tap()
         tap(labelled("Leica M4", in: app), toOpen: app.navigationBars.buttons["Finish roll"], in: app)
         tap(app.navigationBars.buttons["Finish roll"], toOpen: app.staticTexts["Finish this roll?"], in: app)
+        shot("12b-finish")
         let bar = app.navigationBars.firstMatch.frame // the dialog's button has the same name as the one in the bar
         let finish = app.buttons.matching(identifier: "Finish roll").allElementsBoundByIndex.first { !bar.intersects($0.frame) }
         try XCTUnwrap(finish, app.debugDescription).tap()

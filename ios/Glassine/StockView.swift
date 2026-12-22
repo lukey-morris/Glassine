@@ -109,11 +109,15 @@ private struct ExpiryText: View {
         if let expires {
             let when = dayText(expires, .dateTime.month(.abbreviated).year())
             switch Expiry(expires, today: today()) {
-            case .expired: Label("Expired \(when)", systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(.red)
-            case .soon: Label("Expires \(when)", systemImage: "clock").font(.subheadline)
+            case .expired: line("Expired \(when)", icon: "exclamationmark.circle").foregroundStyle(.red)
+            case .soon: line("Expires \(when)", icon: "clock")
             case .fine: Text("Expires \(when)").font(.subheadline).foregroundStyle(.secondary)
             }
         }
+    }
+    /// Lined up with the text above it. A Label in a list indents its icon.
+    private func line(_ text: String, icon: String) -> some View {
+        HStack(spacing: 4) { Image(systemName: icon).accessibilityHidden(true); Text(text) }.font(.subheadline)
     }
 }
 
@@ -231,7 +235,7 @@ private struct LotEditor: View {
                 }
                 Section {
                     PlacePicker(place: $storage)
-                    Toggle("Has an expiry date", isOn: $hasExpiry)
+                    Toggle("Has an expiry date", isOn: $hasExpiry).tint(.accentColor)
                     if hasExpiry { DatePicker("Expires", selection: $expires, displayedComponents: .date) }
                 }
                 Section { Button("Remove \(counted(count, "roll"))", role: .destructive) { removing = true }.frame(minHeight: 44) }

@@ -5,12 +5,16 @@ struct GlassineApp: App {
     @State private var store = Store()
     @Environment(\.scenePhase) private var phase
 
+    // Alerts don't follow the tint below.
+    init() { UIView.appearance(whenContainedInInstancesOf: [UIAlertController.self]).tintColor = .label }
+
     var body: some Scene {
         WindowGroup {
             Group {
                 if store.computer == nil { WelcomeView() } else { MainView() }
             }
             .environment(store)
+            .tint(Color.primary) // amber is too pale to read as text, so it's only a fill: .accentColor
             .onOpenURL { store.open($0) } // the pairing code, scanned with the Camera app
             .alert("Couldn't pair", isPresented: Binding(get: { store.pairingError != nil }, set: { if !$0 { store.pairingError = nil } })) {
             } message: { Text(store.pairingError ?? "") }

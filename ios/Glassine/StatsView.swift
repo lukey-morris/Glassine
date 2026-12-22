@@ -37,6 +37,7 @@ struct StatsView: View {
             }
             .accessibilityElement(children: .combine)
             Stems(points: points(s, all, frames: frames), unit: frames ? "frame" : "roll")
+                .alignmentGuide(.listRowSeparatorLeading) { _ in 0 } // or the line starts at the first month's letter
             if frames { LabeledContent("Rolls", value: s.totals.rolls, format: .number) }
             if s.totals.costCents > 0 { LabeledContent("Film and development", value: money(s.totals.costCents)) }
             if let c = s.totals.costPerFrameCents { LabeledContent("Cost per frame, finished rolls", value: money(c)) }
