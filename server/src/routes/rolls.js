@@ -1,7 +1,10 @@
 import { findPoint } from '../places.js';
 import { pick, updateRow, notFound, badRequest, HttpError } from '../util.js';
 import { STATUSES, STATUS_DATE_FIELD, nextStatuses, expiredSuggestion, expiryState, nextRollCode, nowLocal, today } from '../film.js';
+import { attachExposures } from './frames.js';
 import { cameraSegments } from '../cameras.js';
+import { withRecipe } from './recipes.js';
+import { checkFormat } from './formats.js';
 import { normaliseBarcode, rememberBarcode } from './barcodes.js';
 
 export const ROLL_SELECT = `
@@ -21,7 +24,7 @@ export const ROLL_SELECT = `
 
 const ROLL_FIELDS = ['code', 'stock_id', 'format', 'exposures', 'purchased_on', 'supplier', 'price_cents',
   'expires_on', 'storage', 'status', 'camera_id', 'loaded_on', 'shot_iso', 'finished_on', 'lab', 'dev_notes',
-  'dev_cost_cents', 'sent_on', 'returned_on', 'scanned_on', 'scan_setup', 'folder', 'notes',
+  'dev_cost_cents', 'sent_on', 'returned_on', 'scanned_on', 'scan_setup', 'scan_recipe_id', 'folder', 'notes',
   'lens_id', 'location', 'lat', 'lng', 'scanned_by', 'log_mode', 'binder', 'binder_page', 'binder_note'];
 
 export function decorate(roll) {
@@ -70,6 +73,7 @@ export default async function rollRoutes(app, { db }) {
     const qty = Number(b.qty ?? b.quantity ?? 1);
     if (!b.stock_id) throw badRequest('stock_id is required');
     if (!b.format) throw badRequest('format is required');
+    checkFormat(db, b.format);
     if (!Number.isInteger(qty) || qty < 1 || qty > 500) throw badRequest('qty must be 1..500');
     if (!db.prepare('SELECT 1 FROM film_stock WHERE id = ?').get(b.stock_id)) throw badRequest('unknown stock');
     // From a scanned box: its barcode and how many rolls one box holds.
@@ -121,6 +125,7 @@ export default async function rollRoutes(app, { db }) {
     if (!roll) throw notFound('Roll not found');
     const frames = db.prepare(`SELECT f.*, l.name AS lens_name FROM frame f LEFT JOIN lens l ON l.id = f.lens_id
       WHERE f.roll_id = ? ORDER BY f.number`).all(roll.id);
+    attachExposures(db, roll.id, frames);
     const scans = db.prepare(`SELECT id, frame_id, path, kind, exif_written_at, original_name, original_exif IS NOT NULL AS has_original_exif
       FROM scan_file WHERE roll_id = ? ORDER BY path`).all(roll.id);
     const events = db.prepare('SELECT * FROM roll_event WHERE roll_id = ? ORDER BY at, id').all(roll.id);
@@ -133,7 +138,8 @@ export default async function rollRoutes(app, { db }) {
   app.patch('/api/rolls/:id', async (req) => {
     const before = db.prepare('SELECT * FROM film_roll WHERE id = ?').get(req.params.id);
     if (!before) throw notFound('Roll not found');
-    const fields = pick(req.body, ROLL_FIELDS);
+    const fields = withRecipe(db, before, pick(req.body, ROLL_FIELDS));
+    if (fields.format && fields.format !== before.format) checkFormat(db, fields.format);
     // The point belongs to the place, so a new place typed without one is looked up, or clears it.
     if ('location' in fields && fields.lat == null && fields.location !== before.location) {
       const at = findPoint(db, fields.location);
@@ -278,7 +284,7 @@ export default async function rollRoutes(app, { db }) {
     if (!roll) throw notFound('Roll not found');
     if (!STATUSES.includes(b.to)) throw badRequest('invalid status');
     if (b.to === 'loaded' && !roll.camera_id && roll.status !== 'loaded') throw badRequest('use /load to load a roll into a camera');
-    const fields = pick(b, ['lab', 'dev_notes', 'dev_cost_cents', 'scan_setup', 'scanned_by', 'folder']);
+    const fields = withRecipe(db, roll, pick(b, ['lab', 'dev_notes', 'dev_cost_cents', 'scan_setup', 'scan_recipe_id', 'scanned_by', 'folder']));
     const df = STATUS_DATE_FIELD[b.to];
     if (df) fields[df] = b.date || (df.endsWith('_on') && ['loaded_on', 'finished_on'].includes(df) ? nowLocal() : today());
     if (b.to === 'developed' && roll.status === 'exposed' && !roll.lab && !fields.lab) fields.lab = 'home';

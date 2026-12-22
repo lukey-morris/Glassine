@@ -200,4 +200,54 @@ ALTER TABLE lens ADD COLUMN serial TEXT;
 ALTER TABLE lens ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
 `,
   },
+  {
+    // Scan recipes, a second exposure on the same frame, focus distance and exposure mode,
+    // lenses with their own aperture stops, film formats of your own, and iCloud syncing.
+    version: 9,
+    sql: `
+CREATE TABLE scan_recipe (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  stock_id INTEGER REFERENCES film_stock(id) ON DELETE SET NULL, -- NULL = any film
+  red REAL, green REAL, blue REAL, white REAL,
+  camera TEXT, lens TEXT, aperture REAL, shutter TEXT, iso INTEGER,
+  notes TEXT
+);
+-- film_roll.scan_setup keeps the recipe as it was when the roll was scanned; this says which one it was.
+ALTER TABLE film_roll ADD COLUMN scan_recipe_id INTEGER REFERENCES scan_recipe(id) ON DELETE SET NULL;
+
+ALTER TABLE frame ADD COLUMN focus TEXT;          -- metres, or 'inf'
+ALTER TABLE frame ADD COLUMN exposure_mode TEXT;  -- see exposure.js
+
+-- The second and later exposures of a multiple exposure. The first one is the frame itself.
+CREATE TABLE exposure (
+  id INTEGER PRIMARY KEY,
+  frame_id INTEGER NOT NULL REFERENCES frame(id) ON DELETE CASCADE,
+  client_id TEXT NOT NULL UNIQUE,
+  lens_id INTEGER REFERENCES lens(id) ON DELETE SET NULL,
+  aperture REAL, shutter TEXT, exposure_comp REAL,
+  focus TEXT, exposure_mode TEXT, filter TEXT,
+  taken_at DATETIME, lat REAL, lng REAL,
+  notes TEXT
+);
+CREATE INDEX exposure_frame ON exposure(frame_id);
+
+ALTER TABLE lens ADD COLUMN apertures TEXT; -- its own stops, '2,2.9,4.5'. NULL = the standard ones
+
+CREATE TABLE film_format (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE, -- what film_roll.format and camera.format hold
+  width_mm REAL, height_mm REAL,
+  exposures INTEGER
+);
+-- camera.format only allowed the built-in formats. Rebuilding the table would unlink its rolls, so swap the column.
+ALTER TABLE camera RENAME COLUMN format TO old_format;
+ALTER TABLE camera ADD COLUMN format TEXT NOT NULL DEFAULT '35mm';
+UPDATE camera SET format = old_format;
+ALTER TABLE camera DROP COLUMN old_format;
+
+-- Changes that came through iCloud can arrive again much later, so frames are remembered too.
+ALTER TABLE sync_op ADD COLUMN client_id TEXT;
+`,
+  },
 ];

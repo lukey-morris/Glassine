@@ -1,4 +1,5 @@
 import { shutterSeconds, expiredSuggestion } from './film.js';
+import { EXPOSURE_MODES, exposureText } from './exposure.js';
 
 // Fuji (or any digitising camera) leftovers that would mislead once the file
 // describes the film shot. Cleared on every write.
@@ -9,7 +10,6 @@ export const CLEAR_TAGS = [
   'EXIF:SerialNumber',
   'EXIF:FocalLengthIn35mmFormat',
   'EXIF:Flash',
-  'EXIF:ExposureProgram',
   'EXIF:MeteringMode',
   // Extra APEX/lens fields the X-A3 writes that would contradict the film data.
   'EXIF:LensInfo',
@@ -44,7 +44,7 @@ const typeKeyword = { bw: 'bw', colour_neg: 'colour', slide: 'colour' };
  * [{ tag, value }] where value === '' means "clear this tag".
  * `ctx` = { roll, stock, camera, frame, lens }.
  */
-export function buildTags({ roll, stock, camera, frame, lens }) {
+export function buildTags({ roll, stock, camera, frame, lens, lensById }) {
   const t = [];
   const set = (tag, value) => t.push({ tag, value: value == null ? '' : String(value) });
 
@@ -70,6 +70,9 @@ export function buildTags({ roll, stock, camera, frame, lens }) {
   const secs = shutterSeconds(shutter);
   set('EXIF:ExposureTime', secs == null ? null : shutter.trim().replace(/[″"s]$/i, ''));
   set('EXIF:ExposureCompensation', frame?.exposure_comp);
+
+  set('EXIF:ExposureProgram', EXPOSURE_MODES[frame?.exposure_mode]);
+  set('EXIF:SubjectDistance', frame?.focus);
 
   set('EXIF:ISO', roll.shot_iso ?? stock?.box_iso);
 
@@ -134,6 +137,9 @@ export function buildTags({ roll, stock, camera, frame, lens }) {
   set('XMP-film:ScannedBy', roll.scanned_by);
   set('XMP-film:Location', location);
   set('XMP-film:Filter', frame?.filter);
+  // EXIF holds one exposure, so a multiple exposure lists them all here.
+  const more = frame?.exposures || [];
+  set('XMP-film:Exposures', more.length ? [{ ...frame, notes: null, aperture, shutter }, ...more].map((e, i) => `${i + 1}: ${exposureText(e, (i ? lensById?.get(e.lens_id) : lens)?.name) || 'not recorded'}`).join(' | ') : null);
   set('XMP-film:Expired', roll.expires_on ? (exp ? `yes (${exp.years_past}y at load)` : 'no') : null);
 
   return [...t, ...ratingTags(frame)];
