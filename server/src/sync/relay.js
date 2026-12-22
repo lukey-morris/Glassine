@@ -8,7 +8,11 @@ import { applyOps, phoneState } from './ops.js';
 import { savePhoto } from './photos.js';
 import { boxId, open, seal } from './box.js';
 
-const EVERY = 30000;
+// Web hosts can block an address that asks about ten times in three minutes, so ask no more than needed.
+const TICK = 20000;
+const FIRST = 60000, IDLE = 300000; // after the phone was heard from, slowing down to once in five minutes
+const CHANGED = 120000; // at most this often for changes made here
+const WINDOW = 180000, ROOM = 2; // a round can take 7 requests, so it waits until at most this many are recent
 const PHOTOS = 4; // collected in one round: web hosts turn away anyone who asks too often
 const BUSY = 'The website is busy, so Glassine is waiting a little before it tries again.';
 const NOT_RELAY = 'There\'s no Glassine file at that address. Check that glassine-relay.php is uploaded there.';
@@ -29,7 +33,7 @@ export function relayUrl(text) {
 
 export class Relay {
   constructor(app, { db, config }) {
-    Object.assign(this, { app, db, config, boxes: new Map(), timer: null, running: null, error: null, checked: null, strikes: 0, busyUntil: 0 });
+    Object.assign(this, { app, db, config, boxes: new Map(), timer: null, running: null, error: null, checked: null, strikes: 0, busyUntil: 0, last: 0, quiet: 0, changes: null, asked: [] });
   }
 
   get enabled() { return getSetting(this.db, 'relay_on') === '1'; }
@@ -83,12 +87,18 @@ export class Relay {
     this.timer = turn;
     const go = async () => {
       if (this.timer !== turn) return;
-      await this.sync();
-      if (this.timer === turn) { turn.id = setTimeout(go, EVERY); turn.id.unref?.(); }
+      if (this.due()) await this.sync();
+      if (this.timer === turn) { turn.id = setTimeout(go, TICK); turn.id.unref?.(); }
     };
     turn.id = setTimeout(go, 500);
     turn.id.unref?.();
   }
+  due(now = Date.now()) {
+    if (this.asked.filter((t) => now - t < WINDOW).length > ROOM) return false;
+    const since = now - this.last;
+    return since >= Math.min(FIRST * 2 ** this.quiet, IDLE) || (since >= CHANGED && this.changes !== this.count());
+  }
+  count() { return this.db.prepare('SELECT total_changes()').pluck().get(); }
   async stop() {
     clearTimeout(this.timer?.id);
     this.timer = null;
@@ -97,6 +107,7 @@ export class Relay {
 
   async ask({ url, key }, what, query = {}, body) {
     if (Date.now() < this.busyUntil) throw new Error(BUSY);
+    this.asked = [...this.asked.slice(-20), Date.now()];
     const post = ['put', 'delete', 'empty'].includes(what); // only GET and POST, as some websites block the rest
     let res;
     try {
@@ -105,11 +116,11 @@ export class Relay {
         headers: { 'x-glassine-key': key, 'user-agent': 'Glassine', ...(post && { 'content-type': 'application/octet-stream' }) },
       });
     } catch { throw new Error('The website didn\'t answer. Check the address and that you\'re online.'); }
-    // The web host's own limit, so it comes without our header. Wait longer each time: 1, 2, 4… up to 15 minutes.
+    // The web host's own limit, so it comes without our header. Wait longer each time: 5, 10, then 15 minutes.
     if (res.status === 429 || res.status === 503) {
       const asked = Number(res.headers.get('retry-after')) || 0; // seconds; a date counts as not given
-      this.busyUntil = Date.now() + Math.min(Math.max(asked, 60 * 2 ** this.strikes), 900) * 1000;
-      this.strikes = Math.min(this.strikes + 1, 4);
+      this.busyUntil = Date.now() + Math.min(Math.max(asked, 300 * 2 ** this.strikes), 900) * 1000;
+      this.strikes = Math.min(this.strikes + 1, 2);
       throw new Error(BUSY);
     }
     // Without this it's another page, such as the website's own "not found".
@@ -125,11 +136,14 @@ export class Relay {
     this.running ??= (async () => {
       const relay = this.settings;
       if (!relay) return;
+      this.last = Date.now();
+      this.quiet++;
       try {
         for (const d of this.db.prepare('SELECT * FROM sync_device').all()) await this.syncPhone(relay, d);
         this.error = null;
         this.checked = new Date().toISOString();
       } catch (e) { this.error = e.message; }
+      this.changes = this.count();
     })().finally(() => { this.running = null; });
     return this.running;
   }
@@ -142,6 +156,7 @@ export class Relay {
 
     const res = await this.ask(relay, 'get', { box: id, file: 'phone', seen: box.tag });
     if (res.status === 200) {
+      this.quiet = 0;
       const sealed = Buffer.from(await res.arrayBuffer());
       let msg = null;
       try { msg = JSON.parse(open(hash, 'phone', sealed)); } catch { this.app.log.warn('Unreadable message on the relay'); }
@@ -165,7 +180,7 @@ export class Relay {
 
     if (res.status === 404 && box.tag) Object.assign(box, { tag: '', sent: null, changes: null }); // the website lost its files
 
-    const changes = db.prepare('SELECT total_changes()').pluck().get();
+    const changes = this.count();
     if (res.status !== 200 && box.changes === changes) return; // nothing new on either side
     const { at: now, ...state } = phoneState(db);
     const body = JSON.stringify({ ...box.answers, state: { ...state, relay } });

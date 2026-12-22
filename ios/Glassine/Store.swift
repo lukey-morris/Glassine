@@ -17,6 +17,7 @@ final class Store {
 
     @ObservationIgnored private var token: String?
     @ObservationIgnored private var cloud: CloudClient?
+    @ObservationIgnored private var waits = 0
     @ObservationIgnored private var again = false
     @ObservationIgnored private var timer: Task<Void, Never>?
     /// Quick shots taken before the first GPS fix.
@@ -121,8 +122,11 @@ final class Store {
             await syncByCloud(token)
         } catch { sync = .failed(Self.explain(error)) }
         if notebook.unsent > 0 {
+            // Web hosts block whoever asks too often, so slow down while waiting for the computer to collect.
+            waits = sync == .left || sync == .busy ? min(waits + 1, 4) : 0
+            let pause = waits == 0 ? 30 : min(30 * pow(2, Double(waits)), 300)
             timer = Task { [weak self] in
-                try? await Task.sleep(for: .seconds(30))
+                try? await Task.sleep(for: .seconds(pause))
                 if !Task.isCancelled { self?.syncSoon() }
             }
         }

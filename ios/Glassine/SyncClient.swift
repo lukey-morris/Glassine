@@ -8,7 +8,7 @@ enum SyncError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .unpaired(let s), .refused(let s), .message(let s): s
-        case .busy: "Your website is busy. Glassine will try again in a few minutes."
+        case .busy: "Your website only takes so many requests at a time. Glassine will try again in a few minutes."
         }
     }
 }
