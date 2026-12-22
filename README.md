@@ -99,7 +99,11 @@ A Lightroom-style view of your photos folder: the folder tree on the left (with 
 Follows your computer's setting by default. Choose Light or Dark in **Settings → Appearance**, or switch with the button at the bottom of the sidebar. The accent colour marks what's selected or needs you, and can be Yellow, Green, Red or Purple. The same settings choose the **start page**: where Glassine opens, and where clicking its logo takes you.
 
 ### Import from a lab
-Got your scans back by email? Download them, then **Import…** (or drag the folder or `.zip` onto the Library). Glassine copies the images into your photos folder as `YYYY/CODE_Stock/`, files them under the roll you logged (or a new one, for rolls you never logged) and marks it scanned. If the download has `JPEG/` and `TIFF/` subfolders, you choose which to import. The download itself is left as it is, and existing files are never overwritten.
+Got your scans back by email? Download them, then **Import…** (or drag the folder or `.zip` onto the Library). Glassine copies the images into a year folder inside your photos folder, keeping the name the lab or you gave the download, files them under the roll you logged (or a new one, for rolls you never logged) and marks it scanned. If the download has `JPEG/` and `TIFF/` subfolders, you choose which to import. The download itself is left as it is, and existing files are never overwritten.
+
+**Many rolls at once:** when several folders in your photos folder aren't in a roll yet, **Library → Add all to rolls** files them together, one roll each. For folders elsewhere, use **Import → Choose a folder of rolls**. Glassine reads each folder's name, so `25 - Sunny16 Lab PH - Leica M4 - Agfa 200` fills in the lab, camera and film for you to check. It runs in the background, and the bar at the bottom of the window shows how far it is.
+
+Folders always show their own names in the Library. Use the pencil next to a folder's name to rename it on disk; its rolls and scans stay linked.
 
 <p align="center"><img src="docs/screenshots/import.png" alt="Import dialog" width="520"></p>
 
@@ -258,4 +262,4 @@ Mac builds are signed and notarized automatically once the Apple secrets are add
 
 [MIT](LICENSE) © 2026 Morris Industries
 
-Place names: [GeoNames](https://www.geonames.org), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Map and map search: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
+Place names: [GeoNames](https://www.geonames.org), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Map: [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://openmaptiles.org). Map data and map search: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.

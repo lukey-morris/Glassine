@@ -1,4 +1,5 @@
 import { pick, updateRow, notFound, badRequest, HttpError } from '../util.js';
+import { findPoint } from '../places.js';
 
 const FRAME_FIELDS = ['number', 'lens_id', 'aperture', 'shutter', 'exposure_comp', 'taken_at', 'lat', 'lng', 'place_point', 'location', 'filter', 'notes', 'rating', 'flag', 'assumed'];
 
@@ -11,13 +12,14 @@ function confirm(existing, fields) {
 
 /**
  * Keeps a frame's point in step with its place name. `place` is the point of a place picked from
- * the search: it never replaces a point from GPS or one set by hand.
+ * the search; without one, the name itself is looked up. It never replaces a point from GPS or one set by hand.
  */
-function withPoint(existing, fields, place) {
+function withPoint(db, existing, fields, place) {
   if ('lat' in fields || 'lng' in fields) return { place_point: null, ...fields };
   if (!('location' in fields)) return fields;
   const own = existing?.lat != null && !existing.place_point;
   if (own || (!place && existing?.location === fields.location)) return fields;
+  place ??= findPoint(db, fields.location);
   return { ...fields, lat: place?.lat ?? null, lng: place?.lng ?? null, place_point: place ? 1 : null };
 }
 const pointOf = (b) => (Number.isFinite(b?.place?.lat) && Number.isFinite(b?.place?.lng) ? b.place : null);
@@ -71,7 +73,7 @@ export default async function frameRoutes(app, { db }) {
     const fields = pick(req.body, FRAME_FIELDS);
     const existing = db.prepare('SELECT * FROM frame WHERE id = ?').get(req.params.id);
     if (!existing) throw notFound('Frame not found');
-    try { updateRow(db, 'frame', existing.id, confirm(existing, withPoint(existing, fields, pointOf(req.body)))); }
+    try { updateRow(db, 'frame', existing.id, confirm(existing, withPoint(db, existing, fields, pointOf(req.body)))); }
     catch (e) {
       if (e.code === 'SQLITE_CONSTRAINT_UNIQUE') throw new HttpError(409, 'That frame number is already used on this roll');
       throw e;
@@ -114,7 +116,7 @@ export default async function frameRoutes(app, { db }) {
       for (const id of ids) {
         const f = get.get(id);
         if (!f) throw notFound('Frame not found');
-        const fields = confirm(f, withPoint(f, set, pointOf(req.body)));
+        const fields = confirm(f, withPoint(db, f, set, pointOf(req.body)));
         updateRow(db, 'frame', id, extra ? { ...fields, notes: [f.notes, extra].filter(Boolean).join('\n') } : fields);
       }
     })();

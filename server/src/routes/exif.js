@@ -27,7 +27,7 @@ function loadContext(db, rollId, scanIds) {
   });
 }
 
-export default async function exifRoutes(app, { db, config, exiftool, backups }) {
+export default async function exifRoutes(app, { db, config, exiftool, backups, activity }) {
   /** Write tags into one scan, saving the file's original EXIF first. Never throws. */
   async function writeScan(scan, tags, frame, { full }) {
     const r = { scan_id: scan.id, path: scan.path, ok: false };
@@ -59,11 +59,14 @@ export default async function exifRoutes(app, { db, config, exiftool, backups })
   }
 
   async function writeAll(jobs, opts) {
-    const results = [];
     backups.busy++;
-    try { for (const j of jobs) results.push(await writeScan(j.scan, j.tags, j.frame, opts)); }
-    finally { backups.busy--; }
-    return { ok: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length, results };
+    try {
+      return await activity.run(opts.full ? 'Writing metadata' : 'Writing ratings', jobs.length, async (job) => {
+        const results = [];
+        for (const j of jobs) { results.push(await writeScan(j.scan, j.tags, j.frame, opts)); job.step(); }
+        return { ok: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length, results };
+      }, (r) => `Wrote ${r.ok} file${r.ok === 1 ? '' : 's'}${r.failed ? `, ${r.failed} failed` : ''}`);
+    } finally { backups.busy--; }
   }
 
   app.post('/api/rolls/:id/exif/preview', async (req) => {

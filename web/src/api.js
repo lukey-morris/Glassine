@@ -34,7 +34,10 @@ export async function get(url, { cache = true } = {}) {
   }
 }
 
-export const post = (url, body = {}) => raw('POST', url, body);
+export const post = (url, body = {}) => {
+  window.dispatchEvent(new Event('activity')); // for the status bar
+  return raw('POST', url, body);
+};
 export const patch = (url, body) => raw('PATCH', url, body);
 export const put = (url, body = {}) => raw('PUT', url, body);
 export const del = (url) => raw('DELETE', url);

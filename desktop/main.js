@@ -145,8 +145,8 @@ function setupSession() {
   // The UI only ever needs the camera (labels), location (shot logger) and the clipboard.
   const allowed = new Set(['media', 'geolocation', 'clipboard-sanitized-write', 'fullscreen']);
   session.defaultSession.setPermissionRequestHandler((wc, permission, done) => done(allowed.has(permission) && wc.getURL().startsWith(baseUrl)));
-  // OpenStreetMap asks apps to name themselves and not to send a Referer.
-  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://tile.openstreetmap.org/*'] }, (d, done) => {
+  // Say who's asking for map data, without a Referer.
+  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://tiles.openfreemap.org/*'] }, (d, done) => {
     const headers = { ...d.requestHeaders, 'User-Agent': `Glassine/${app.getVersion()} (+https://github.com/morris-industries/glassine)` };
     delete headers.Referer;
     done({ requestHeaders: headers });

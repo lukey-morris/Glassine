@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { get, post } from '../api.js';
 import { useLoad, Modal, ErrorBox } from '../ui.jsx';
 import PlaceInput from '../PlaceInput.jsx';
@@ -14,13 +14,15 @@ const mb = (b) => (b > 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.
  *  - inPlace: a folder already inside the photos folder (linked where it is).
  * rollId: the roll to suggest.
  */
-export default function ImportDialog({ source: initialSource, inPlace, rollId, onClose, onDone }) {
+export default function ImportDialog({ source: initialSource, inPlace, rollId, onClose, onDone, onLater, onBulk }) {
   const [source, setSource] = useState(initialSource || '');
   const [typed, setTyped] = useState('');
   const [preview, setPreview] = useState(null);
   const [folder, setFolder] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const here = useRef(true); // false once the dialog is closed; an import that's running carries on
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
 
   useEffect(() => {
     if (!source) return;
@@ -42,6 +44,7 @@ export default function ImportDialog({ source: initialSource, inPlace, rollId, o
               <div className="row">
                 <button onClick={() => choose('folder')}>Choose folder</button>
                 <button onClick={() => choose('zip')}>Choose .zip</button>
+                {onBulk && <button onClick={async () => { const p = await window.glassine.pickImport('folder'); if (p) onBulk(p); }}>Choose a folder of rolls</button>}
               </div>
             ) : (
               <div className="row" style={{ flexWrap: 'nowrap' }}>
@@ -63,17 +66,19 @@ export default function ImportDialog({ source: initialSource, inPlace, rollId, o
                       <span><span className="mono">{f.folder || '(top level)'}</span> · {f.count} {f.types.join('/')} · {mb(f.bytes)}</span>
                     </label>
                   ))}
+                  {onBulk && <div><button type="button" className="small" onClick={() => onBulk(source)}>Import each folder as its own roll</button></div>}
                 </div>
               )
             )}
           </div>
         )}
         {(inPlace != null || preview) && (
-          <RollChoice busy={busy} preselect={rollId} onSubmit={async (choice) => {
+          <RollChoice key={`${source}/${folder}`} busy={busy} preselect={rollId} name={inPlace ?? `${source}/${folder || ''}`} onSubmit={async (choice) => {
             setBusy(true); setError(null);
             try {
               const body = inPlace != null ? { in_place: inPlace, ...choice } : { source, folder, ...choice };
-              onDone(await post('/api/library/import', body));
+              const r = await post('/api/library/import', body);
+              if (here.current) onDone(r); else onLater?.(r);
             } catch (e) { setError(e); }
             setBusy(false);
           }} step={inPlace == null ? '2. ' : ''} />
@@ -84,9 +89,10 @@ export default function ImportDialog({ source: initialSource, inPlace, rollId, o
   );
 }
 
-function RollChoice({ onSubmit, busy, step, preselect }) {
+function RollChoice({ onSubmit, busy, step, preselect, name }) {
   const data = useLoad(() => Promise.all([
     get('/api/rolls?status=loaded,exposed,at_lab,developed', { cache: false }), get('/api/stocks'), get('/api/cameras'), get('/api/lenses'),
+    get(`/api/library/read-name?path=${encodeURIComponent(name)}`, { cache: false }).catch(() => ({})),
   ]));
   const [mode, setMode] = useState(null);
   const [rollId, setRollId] = useState('');
@@ -94,16 +100,22 @@ function RollChoice({ onSubmit, busy, step, preselect }) {
   const [extra, setExtra] = useState({ lab: '', scanned_by: '', location: '' });
   useEffect(() => {
     if (!data.data || mode) return;
-    const [rolls] = data.data;
+    const [rolls, , , , said] = data.data;
     // Rolls at the lab are the likely match: pick the oldest one.
     const atLab = rolls.filter((r) => r.status === 'at_lab').sort((a, b) => String(a.sent_on).localeCompare(String(b.sent_on)));
-    const guess = rolls.find((r) => r.id === preselect) || atLab[0] || rolls[0];
+    const named = rolls.find((r) => r.id === (preselect ?? said.roll_id));
+    // A name that gives the film is about a roll of its own, unless one just like it is waiting.
+    const guess = named || (said.stock_id
+      ? rolls.find((r) => r.stock_id === said.stock_id && (!said.camera_id || r.camera_id === said.camera_id) && r.status !== 'loaded')
+      : atLab[0] || rolls[0]);
     setMode(guess ? 'existing' : 'new');
-    if (guess) { setRollId(String(guess.id)); setExtra((x) => ({ ...x, lab: guess.lab || '', scanned_by: guess.lab && guess.lab !== 'home' ? guess.lab : '' })); }
+    setN((x) => ({ ...x, stock_id: said.stock_id ?? '', camera_id: said.camera_id ?? '', format: said.format ?? x.format, loaded_on: said.loaded_on ?? '', year: said.year }));
+    if (said.lab) setExtra((x) => ({ ...x, lab: said.lab, scanned_by: said.lab }));
+    if (guess) { setRollId(String(guess.id)); if (guess.lab) setExtra((x) => ({ ...x, lab: guess.lab, scanned_by: guess.lab !== 'home' ? guess.lab : '' })); }
   }, [data.data, mode]);
   if (data.error) return <ErrorBox error={data.error} />;
   if (!data.data || !mode) return <p className="muted small">Loading…</p>;
-  const [rolls, stocks, cameras, lenses] = data.data;
+  const [rolls, stocks, cameras, lenses, said] = data.data;
   const pickRoll = (id) => {
     setRollId(id);
     const r = rolls.find((x) => String(x.id) === id);
@@ -133,7 +145,10 @@ function RollChoice({ onSubmit, busy, step, preselect }) {
         </label>
       ) : (
         <div className="form-grid">
-          <GearPicker label="Film stock" kind="stocks" required list={stocks} value={n.stock_id} onChange={(v) => setN((x) => ({ ...x, stock_id: v }))} />
+          <div>
+            <GearPicker label="Film stock" kind="stocks" required list={stocks} value={n.stock_id} onChange={(v) => setN((x) => ({ ...x, stock_id: v }))} />
+            {said.stock_text && !said.stock_sure && n.stock_id === (said.stock_id ?? '') && <div className="small check-this">{said.stock_id ? `Check this: “${said.stock_text}” could be another film` : `“${said.stock_text}” isn't in your films`}</div>}
+          </div>
           <label>Format
             <select value={n.format} onChange={(e) => setN({ ...n, format: e.target.value })}>
               {FORMATS.map((f) => <option key={f} value={f}>{FORMAT_LABEL[f]}</option>)}
@@ -148,10 +163,11 @@ function RollChoice({ onSubmit, busy, step, preselect }) {
       <div className="form-grid">
         <label>Developed by<input value={extra.lab} placeholder="Lab name, or 'home'" onChange={(e) => setExtra({ ...extra, lab: e.target.value })} /></label>
         <label>Scanned by<input value={extra.scanned_by} placeholder="Lab name, or you" onChange={(e) => setExtra({ ...extra, scanned_by: e.target.value })} /></label>
-        <PlaceInput label="Location" value={extra.location} placeholder="Where the roll was shot" onChange={(location, p) => setExtra((x) => ({ ...x, location, lat: p?.lat, lng: p?.lng }))} />
+        <PlaceInput label="Location" guess={extra.lat != null ? 'chosen' : 'typed'} value={extra.location} placeholder="Where the roll was shot" onChange={(location, p) => setExtra((x) => ({ ...x, location, lat: p?.lat, lng: p?.lng }))} />
       </div>
       <p className="muted small" style={{ margin: 0 }}>Files are matched to frames in name order and the roll is marked scanned. You can fix the matching later in the roll's Scans tab.</p>
       <button className="primary big" type="submit" disabled={!ok || busy}>{busy ? 'Importing…' : 'Import'}</button>
+      {busy && <p className="muted small" style={{ margin: 0 }}>You can close this and carry on. The import keeps going, and the bar at the bottom shows how far it is.</p>}
     </form>
   );
 }
