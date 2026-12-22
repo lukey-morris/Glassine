@@ -118,6 +118,8 @@ final class GlassineUITests: XCTestCase {
         shot("2-cameras")
         app.tabBars.buttons["Lab"].tap()
         tap(app.descendants(matching: .any)["finished-Kodak Gold 200"].firstMatch, toOpen: app.buttons["frame-2"].firstMatch, in: app) // still has its frames
+        app.navigationBars["Kodak Gold 200"].buttons.firstMatch.tap() // back, as the tab stays on the roll
+        XCTAssertTrue(app.navigationBars["Lab"].waitForExistence(timeout: 5), app.debugDescription)
         app.tabBars.buttons["Cameras"].tap()
 
         // An empty camera: load film, then log.
