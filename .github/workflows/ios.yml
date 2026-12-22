@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   test:
-    runs-on: xcode-27
+    runs-on: macos-latest # the xcode-27 machines are often all in use
     timeout-minutes: 40
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
@@ -22,6 +22,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: xcodebuild -version
       - run: swift test --package-path ios/Core
       - name: Build the app and its tests
         run: |
