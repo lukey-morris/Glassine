@@ -235,7 +235,7 @@ private struct LotEditor: View {
                 }
                 Section {
                     PlacePicker(place: $storage)
-                    Toggle("Has an expiry date", isOn: $hasExpiry).tint(.accentColor)
+                    Toggle("Has an expiry date", isOn: $hasExpiry).tint(Color.amber)
                     if hasExpiry { DatePicker("Expires", selection: $expires, displayedComponents: .date) }
                 }
                 Section { Button("Remove \(counted(count, "roll"))", role: .destructive) { removing = true }.frame(minHeight: 44) }

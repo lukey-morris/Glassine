@@ -70,7 +70,7 @@ struct AddFilmView: View {
                 PlacePicker(place: Binding(get: { storage.isEmpty ? nil : storage }, set: { storage = $0 ?? "" }))
                 // An older computer would drop the price without saying so.
                 if store.library.canManageStock { LabeledContent("Price per roll") { TextField("None", text: $price).keyboardType(.decimalPad).multilineTextAlignment(.trailing) } }
-                Toggle("Has an expiry date", isOn: $hasExpiry).tint(.accentColor)
+                Toggle("Has an expiry date", isOn: $hasExpiry).tint(Color.amber)
                 if hasExpiry { DatePicker("Expires", selection: $expires, displayedComponents: .date) }
             }
             Section {

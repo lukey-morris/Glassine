@@ -14,7 +14,7 @@ struct GlassineApp: App {
                 if store.computer == nil { WelcomeView() } else { MainView() }
             }
             .environment(store)
-            .tint(Color.primary) // amber is too pale to read as text, so it's only a fill: .accentColor
+            .tint(Color.primary) // amber is too pale to read as text, so it's only a fill: Color.amber
             .onOpenURL { store.open($0) } // the pairing code, scanned with the Camera app
             .alert("Couldn't pair", isPresented: Binding(get: { store.pairingError != nil }, set: { if !$0 { store.pairingError = nil } })) {
             } message: { Text(store.pairingError ?? "") }

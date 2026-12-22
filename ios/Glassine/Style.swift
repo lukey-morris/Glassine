@@ -2,6 +2,11 @@ import AVFoundation
 import GlassineCore
 import SwiftUI
 
+extension Color {
+    /// For fills. Color.accentColor would follow the app's tint, which is black or white.
+    static let amber = Color("AccentColor")
+}
+
 /// The main action: near-black on light, near-white on dark.
 struct InkButton: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
