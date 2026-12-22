@@ -211,6 +211,7 @@ Glassine backs this file up every day it's open and keeps the last 30 days. **Se
 ## Roadmap
 
 - Signed Windows builds; an Intel Mac build.
+- Hosted cloud sync, if there's interest: switch on sync without a website of your own. See the [plan](docs/ideas/hosted-sync.md) and say so in [Discussions](https://github.com/lukey-morris/Glassine/discussions).
 
 ## Development
 
