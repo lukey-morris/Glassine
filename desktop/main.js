@@ -7,6 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { setupUpdates } from './updates.js';
 import { exportPage } from './export.js';
 
+// Reading files and making previews share these threads. The usual 4 can all be busy with previews.
+process.env.UV_THREADPOOL_SIZE ||= '12';
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..'); // app root (inside app.asar when packaged)
 const unpacked = (p) => p.replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);

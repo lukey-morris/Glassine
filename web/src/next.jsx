@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { get, enqueue, patch } from './api.js';
+import { get, post, enqueue, patch } from './api.js';
 import { useLoad, ErrorBox } from './ui.jsx';
 import { stockName, nowLocal, day, plural, formatLabel } from './format.js';
 import { go } from './router.js';
@@ -20,6 +20,19 @@ export async function finishRoll(roll) {
     } catch (e) { notify(`Couldn't undo: ${e.message}`); }
   });
 }
+
+/** Put a reminder away until it's about something new, with Undo. */
+async function hideReminder(r) {
+  const changed = () => window.dispatchEvent(new Event('rolls-changed'));
+  try {
+    const { about } = await post('/api/reminders/hide', { key: r.key });
+    changed();
+    notify(`${r.stock} marked as not needed`, async () => {
+      try { await post('/api/reminders/hide', { key: about, hidden: false }); changed(); } catch (e) { notify(`Couldn't undo: ${e.message}`); }
+    });
+  } catch (e) { notify(e.message); }
+}
+const NotNeeded = ({ r }) => <button className="pill" onClick={() => hideReminder(r)}>Not needed</button>;
 
 const STEP = { in_stock: 'Load', exposed: 'Send to lab', at_lab: 'Mark developed', developed: 'Import scans', scanned: 'Open' };
 
@@ -76,10 +89,10 @@ export function NeedsYou({ onChange }) {
     ...reminders.filter((r) => r.kind !== 'low').map((r) => {
       const roll = stock.find((x) => x.stock_id === r.stock_id && x.format === r.format && x.expires_on === r.expires_on);
       return { key: r.key, bad: r.kind === 'expired', title: `${plural(r.count, 'roll')} of ${r.stock} ${r.kind === 'expired' ? 'just expired' : `expire${r.count === 1 ? 's' : ''} soon`}`, sub: day(r.expires_on),
-        action: roll && <NextStep roll={roll} reload={reload} /> };
+        action: <span className="row">{roll && <NextStep roll={roll} reload={reload} />}<NotNeeded r={r} /></span> };
     }),
     ...reminders.filter((r) => r.kind === 'low').map((r) => ({ key: r.key, title: `${r.left ? `${plural(r.left, 'roll')} of` : 'No'} ${r.stock} left`, sub: formatLabel(r.format),
-      action: <button className="primary pill" onClick={() => setBuying(r)}>Add purchase</button> })),
+      action: <span className="row"><button className="primary pill" onClick={() => setBuying(r)}>Add purchase</button><NotNeeded r={r} /></span> })),
   ];
   if (!items.length) return null;
   const shown = all ? items : items.slice(0, 5);

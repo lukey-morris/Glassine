@@ -181,6 +181,34 @@ test('reminders: film you use that runs low, and film about to expire', async ()
   assert.equal((await ctx.call('PUT', '/api/settings', { low_stock_at: 'x' })).status, 400);
 });
 
+test('a reminder marked as not needed stays away until the film runs out again', async () => {
+  const c = await makeApp();
+  const call = async (...a) => (await c.call(...a)).body;
+  const film = (await call('GET', '/api/stocks'))[0];
+  const camera = await call('POST', '/api/cameras', { name: 'A', format: '35mm' });
+  const purchase = (qty) => call('POST', '/api/rolls/purchase', { stock_id: film.id, format: '35mm', exposures: 36, qty });
+  const shoot = async (rolls) => { for (const r of rolls) { await call('POST', `/api/rolls/${r.id}/load`, { camera_id: camera.id }); await call('POST', `/api/rolls/${r.id}/status`, { to: 'exposed' }); } };
+  const left = async () => (await call('GET', '/api/reminders')).map((r) => r.left);
+  const rolls = await purchase(3);
+  await shoot(rolls.slice(0, 2));
+  const [r] = await call('GET', '/api/reminders');
+  assert.equal(r.left, 1);
+  const { about } = await call('POST', '/api/reminders/hide', { key: r.key });
+  assert.deepEqual(await left(), []);
+  await shoot(rolls.slice(2));
+  assert.deepEqual(await left(), [], 'the last roll being used is not news');
+  assert.equal((await call('GET', '/api/reminders/hidden')).count, 1);
+  await call('POST', '/api/reminders/hide', { key: about, hidden: false });
+  assert.deepEqual(await left(), [0]);
+  await call('POST', '/api/reminders/hide', { key: (await call('GET', '/api/reminders'))[0].key });
+  const more = await purchase(5);
+  assert.deepEqual(await left(), []);
+  await shoot(more);
+  assert.deepEqual(await left(), [0], 'bought again and used up');
+  assert.equal((await c.call('POST', '/api/reminders/hide', { key: 'nope' })).status, 404);
+  await c.app.close();
+});
+
 test('stats and film comparison follow the camera each frame was shot with', async () => {
   const c2 = await makeApp();
   const film = (await c2.call('GET', '/api/stocks')).body[0];

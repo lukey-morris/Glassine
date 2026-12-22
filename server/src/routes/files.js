@@ -1,5 +1,6 @@
 import fsp from 'node:fs/promises';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import sharp from 'sharp';
@@ -9,12 +10,13 @@ import { notFound, badRequest } from '../util.js';
 const SIZES = { thumb: 400, print: 800, large: 1600 };
 
 /**
- * Previews are made two at a time. Reading a big scan holds up every other file the app wants to read,
+ * Previews are made a few at a time. Reading a big scan holds up every other file the app wants to read,
  * so a page full of them would otherwise freeze the rest of the app. The newest request goes first,
- * because that's what is on screen; previews made ahead of time after an import wait for a quiet moment.
+ * because that's what is on screen; previews made ahead of time after an import wait for a quiet moment,
+ * and leave room for one that's needed now.
  */
 export class PreviewQueue {
-  constructor(limit = 2) { this.limit = limit; this.running = 0; this.now = []; this.later = []; }
+  constructor(limit = Math.min(4, Math.max(2, os.availableParallelism() - 2))) { this.limit = limit; this.running = 0; this.now = []; this.later = []; }
   add(work, { later = false, gone = () => false } = {}) {
     return new Promise((resolve, reject) => {
       (later ? this.later : this.now).push({ work, gone, resolve, reject });
@@ -23,7 +25,7 @@ export class PreviewQueue {
   }
   next() {
     while (this.running < this.limit) {
-      const job = this.now.pop() ?? (this.running ? null : this.later.shift());
+      const job = this.now.pop() ?? (this.running < this.limit / 2 ? this.later.shift() : null);
       if (!job) return;
       if (job.gone()) { job.resolve(false); continue; } // nobody is waiting for it any more
       this.running++;
@@ -42,7 +44,7 @@ export default async function fileRoutes(app, { db, config, exiftool, activity, 
   async function render(abs, width, out) {
     try {
       await sharp(abs, { failOn: 'none' }).rotate().resize({ width, height: width, fit: 'inside', withoutEnlargement: true })
-        .jpeg({ quality: 82, mozjpeg: true }).toFile(out + '.tmp');
+        .jpeg({ quality: 82 }).toFile(out + '.tmp');
     } catch (e) {
       // DNG and some TIFFs: fall back to the embedded preview via ExifTool.
       const tmp = out + '.embedded';

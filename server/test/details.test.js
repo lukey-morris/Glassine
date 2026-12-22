@@ -118,3 +118,30 @@ test('film formats of your own work like the built-in ones', async () => {
   await ok('DELETE', `/api/rolls/${roll.id}`); await ok('DELETE', `/api/cameras/${minox.id}`);
   assert.equal((await ctx.call('DELETE', `/api/formats/${f.id}`)).status, 204);
 });
+
+test('deleting several shots, and undoing it', async () => {
+  const r = await newRoll();
+  for (const n of [1, 2, 3]) await ok('POST', `/api/rolls/${r.id}/frames`, { number: n, aperture: 4, client_id: `gone-${n}` });
+  await ok('POST', `/api/rolls/${r.id}/exposures`, { number: 2, aperture: 8, client_id: 'gone-second' });
+  const before = (await detail(r.id)).frames;
+  const db = ctx.app.db;
+  const scan = db.prepare("INSERT INTO scan_file (roll_id, frame_id, path) VALUES (?, ?, 'undo/1.jpg')").run(r.id, before[0].id).lastInsertRowid;
+  const frameOf = () => db.prepare('SELECT frame_id FROM scan_file WHERE id = ?').pluck().get(scan);
+
+  const ids = [before[0].id, before[1].id];
+  const out = await ok('POST', '/api/frames/delete', { frame_ids: ids });
+  assert.deepEqual([out.deleted, out.scans], [2, 1]);
+  assert.deepEqual((await detail(r.id)).frames.map((f) => f.number), [3]);
+  assert.equal(frameOf(), null, 'the scan itself stays');
+  assert.equal((await ctx.call('POST', '/api/frames/delete', { frame_ids: ids })).status, 404);
+
+  await ok('POST', '/api/frames/undelete', { undo: out.undo });
+  assert.deepEqual((await detail(r.id)).frames, before, 'back as they were, with the second exposure');
+  assert.equal(frameOf(), before[0].id);
+  assert.equal((await ctx.call('POST', '/api/frames/undelete', { undo: out.undo })).status, 409, 'only once');
+
+  const again = await ok('POST', '/api/frames/delete', { frame_ids: ids });
+  await ok('POST', `/api/rolls/${r.id}/frames`, { number: 2 });
+  assert.equal((await ctx.call('POST', '/api/frames/undelete', { undo: again.undo })).status, 409);
+  assert.deepEqual((await detail(r.id)).frames.map((f) => f.number), [2, 3], 'nothing is half restored');
+});
