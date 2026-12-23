@@ -111,18 +111,29 @@ export default async function frameRoutes(app, { db }) {
     reply.code(204); // idempotent: already gone is fine
   });
 
-  /** Delete several frames. The answer's `undo` brings them back, with their exposures, photos and scans. */
+  /**
+   * Delete several frames, or with `details_only` just what was logged about them: the frame keeps its number,
+   * scan and rating. The answer's `undo` brings everything back, with exposures, photos and scans.
+   */
+  const DETAILS = [...FRAME_FIELDS.filter((k) => !['number', 'rating', 'flag'].includes(k)), 'photo'];
   const deleted = new Map();
   app.post('/api/frames/delete', async (req) => {
     const ids = JSON.stringify([...new Set((req.body?.frame_ids || []).map(Number))]);
     const among = 'IN (SELECT value FROM json_each(?))';
+    const details = !!req.body?.details_only;
     const kept = {
+      details,
       frames: db.prepare(`SELECT * FROM frame WHERE id ${among}`).all(ids),
       exposures: db.prepare(`SELECT * FROM exposure WHERE frame_id ${among} ORDER BY id`).all(ids),
       scans: db.prepare(`SELECT id, frame_id FROM scan_file WHERE frame_id ${among}`).all(ids),
     };
     if (!kept.frames.length) throw notFound('Those frames are already gone');
-    db.prepare(`DELETE FROM frame WHERE id ${among}`).run(ids);
+    if (details) {
+      db.transaction(() => {
+        db.prepare(`UPDATE frame SET ${DETAILS.map((k) => `${k} = NULL`).join(', ')} WHERE id ${among}`).run(ids);
+        db.prepare(`DELETE FROM exposure WHERE frame_id ${among}`).run(ids);
+      })();
+    } else db.prepare(`DELETE FROM frame WHERE id ${among}`).run(ids);
     const undo = crypto.randomUUID();
     deleted.set(undo, kept);
     if (deleted.size > 20) deleted.delete(deleted.keys().next().value);
@@ -130,15 +141,15 @@ export default async function frameRoutes(app, { db }) {
   });
   app.post('/api/frames/undelete', async (req) => {
     const kept = deleted.get(req.body?.undo);
-    if (!kept) throw new HttpError(409, "Those frames can't be brought back any more");
+    if (!kept) throw new HttpError(409, "That can't be brought back any more");
     try {
       db.transaction(() => {
-        for (const f of kept.frames) insertRow(db, 'frame', f);
+        for (const f of kept.frames) if (kept.details) updateRow(db, 'frame', f.id, pick(f, DETAILS)); else insertRow(db, 'frame', f);
         for (const e of kept.exposures) insertRow(db, 'exposure', e);
         for (const s of kept.scans) db.prepare('UPDATE scan_file SET frame_id = ? WHERE id = ? AND frame_id IS NULL').run(s.frame_id, s.id);
       })();
     } catch (e) {
-      if (String(e.code).startsWith('SQLITE_CONSTRAINT')) throw new HttpError(409, "Those frames can't be brought back, because the roll has changed since");
+      if (String(e.code).startsWith('SQLITE_CONSTRAINT')) throw new HttpError(409, "That can't be brought back, because the roll has changed since");
       throw e;
     }
     deleted.delete(req.body.undo);

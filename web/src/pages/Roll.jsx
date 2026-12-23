@@ -194,6 +194,8 @@ export function LoadDialog({ roll, onClose, onDone }) {
   );
 }
 
+const DETAILS = ['lens_id', 'aperture', 'shutter', 'exposure_comp', 'taken_at', 'lat', 'lng', 'location', 'filter', 'notes', 'focus', 'exposure_mode', 'photo'];
+
 function Frames({ roll, reload }) {
   const lenses = useLoad(() => get('/api/lenses'));
   const [edit, setEdit] = useState(null);
@@ -231,12 +233,21 @@ function Frames({ roll, reload }) {
       setEdit(null); reload();
     } catch (err) { setError(err); }
   };
+  const scanned = new Set(roll.scans.map((s) => s.frame_id));
+  /** Deleting clears what was logged and keeps the frame. Only empty frames without a scan can be taken off the roll. */
+  const isEmpty = (f) => !f.exposures && !DETAILS.some((k) => f[k] != null && f[k] !== '');
+  const deleting = (ids) => {
+    const frames = roll.frames.filter((f) => ids.includes(f.id));
+    if (!frames.every(isEmpty)) return { label: 'Delete details', details_only: true };
+    return frames.some((f) => scanned.has(f.id)) ? null : { label: frames.length === 1 ? 'Remove frame' : 'Remove frames', details_only: false };
+  };
   const removeFrames = async (ids) => {
+    const { details_only } = deleting(ids);
     setError(null);
     try {
-      const r = await post('/api/frames/delete', { frame_ids: ids });
+      const r = await post('/api/frames/delete', { frame_ids: ids, details_only });
       setEdit(null); setSel((s) => s.filter((id) => !ids.includes(id))); reload();
-      notify(`Deleted ${plural(r.deleted, 'frame')}${r.scans ? '. The scans stay in the Library' : ''}`, async () => {
+      notify(details_only ? `Deleted the details of ${plural(r.deleted, 'frame')}` : `Removed ${plural(r.deleted, 'empty frame')}`, async () => {
         try { await post('/api/frames/undelete', { undo: r.undo }); } catch (err) { notify(err.message); }
         window.dispatchEvent(new Event('rolls-changed'));
       });
@@ -249,7 +260,7 @@ function Frames({ roll, reload }) {
         <button onClick={() => { setError(null); setEdit({ number: (roll.frames.at(-1)?.number ?? 0) + 1, lens_id: roll.frames.at(-1)?.lens_id ?? roll.camera?.default_lens_id ?? '' }); }}><Icon name="plus" size={18} />Add frame</button>
         <button onClick={() => { setError(null); setRange({ from: 1, to: roll.exposures || 36 }); }}>Add several</button>
         <span className="grow" />
-        {sel.length > 0 && <><span className="muted small">{sel.length} selected</span><button className="primary" onClick={() => setBulk(true)}>Edit together</button><button className="danger" onClick={() => removeFrames(sel)}>Delete</button><button className="ghost" onClick={() => setSel([])}>Clear</button></>}
+        {sel.length > 0 && <><span className="muted small">{sel.length} selected</span><button className="primary" onClick={() => setBulk(true)}>Edit together</button>{deleting(sel) && <button className="danger" onClick={() => removeFrames(sel)}>{deleting(sel).label}</button>}<button className="ghost" onClick={() => setSel([])}>Deselect</button></>}
       </div>
       {!edit && !range && <ErrorBox error={error} />}
       {guesses.length > 0 && (
@@ -312,7 +323,7 @@ function Frames({ roll, reload }) {
             {edit.id && <ExposureList rollId={roll.id} frame={roll.frames.find((f) => f.id === edit.id) || edit} lenses={lenses.data || []} onChanged={reload} />}
             <ErrorBox error={error} />
             <div className="row">
-              {edit.id && <button type="button" className="danger" onClick={() => removeFrames([edit.id])}>Delete</button>}
+              {edit.id && deleting([edit.id]) && <button type="button" className="danger" onClick={() => removeFrames([edit.id])}>{deleting([edit.id]).label}</button>}
               <button type="submit" className="primary grow">Save</button>
             </div>
           </form>
