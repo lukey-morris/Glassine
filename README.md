@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  macOS · Windows · Linux &nbsp;|&nbsp; runs locally, no account
+  macOS · Windows · Linux · iPhone &nbsp;|&nbsp; runs locally, no account
 </p>
 
 ![Contact sheet of a scanned roll, with the logged settings and note under each frame](docs/screenshots/contact-sheet.png)
@@ -36,8 +36,6 @@ One card per camera: the roll inside it, the shot ISO (with push/pull noted), ho
 ### Inventory
 - **Batch purchases**: add 10 rolls of Portra 400 in one go, with price, supplier, storage and expiry.
 - **Scan a box**: hold a film box's barcode up to your computer's camera, or use a USB scanner. The first time, you choose the film. After that Glassine remembers the box, including how many rolls are in it.
-- **iPhone app** (new, in [`ios/`](ios/README.md)): log shots with their location, take a reference photo for each frame, and sync over your own Wi-Fi. Turn it on under **Settings → iPhone**. Reference photos show beside your scans when you match them to frames.
-- **Cloud sync** (optional, off by default): keep the iPhone and computer in step from anywhere, through one small file on a website of your own. Messages are encrypted, there's no Glassine account, and scans never leave your computer. See [`relay/`](relay/README.md).
 - **Stock on hand** grouped by film and format, plus every in-stock roll sorted by expiry.
 - **Expiry badges**: red when expired, amber within six months.
 - **Costs**: stock plus development, per roll and per frame.
@@ -45,6 +43,18 @@ One card per camera: the roll inside it, the shot ISO (with push/pull noted), ho
 - **300 films are included**, from Portra and HP5 to discontinued ones still in people's freezers. Start typing to find one. If yours isn't there, type its name and add it on the spot. Cameras and lenses work the same way wherever you pick one.
 
 ![Inventory](docs/screenshots/inventory.png)
+
+### iPhone app
+Log shots in the field with the Glassine iPhone app (iOS 17 or later), then sync them to your computer.
+
+- **Quick Shot** saves the frame number, time, location and the settings carried over from the frame before in one tap. It works with no signal and never waits for GPS.
+- Load and finish rolls, edit any frame, take a **reference photo** for each frame, and scan film boxes into stock. Reference photos show beside your scans when you match them to frames.
+- **Stock**, **Lab**, **Gear** and **Stats** tabs, and a map of where each frame was taken.
+- Everything is saved on the phone first and kept until the computer confirms it.
+
+**Syncing:** turn on **Settings → iPhone** on the computer, choose **Pair an iPhone** and scan the code with the phone. They sync over your own Wi-Fi, and **Sync iPhone** in the sidebar shows how many changes are waiting. For syncing from anywhere, **cloud sync** is optional and off by default. It works through one small file on a website of your own, and messages are encrypted with a key only your phone and computer have. There's no Glassine account, and scans never leave your computer. See [`relay/`](relay/README.md).
+
+The app isn't on the App Store yet. For now you install it from Xcode on a Mac: see [`ios/`](ios/README.md).
 
 ### Expired film helper
 When you load an expired roll, Glassine works out how many years past expiry it is and suggests a shot ISO using the usual rule of thumb (about one stop over per decade). The suggestion is pre-filled and you can change it.
@@ -169,7 +179,7 @@ ExifTool comes bundled, so there's nothing else to install. **Settings → About
 ### Updating
 Glassine checks GitHub for new versions, downloads them and asks before restarting to install. You can check by hand or turn this off in **Settings → Updates**. If an update changes your library's format, Glassine backs the library up first.
 
-Version 0.1.0 doesn't have this yet, so install the next version by hand, over the old one. Your rolls carry over. Updates need the signed Mac build; the Linux `.deb` may ask for your password.
+Your rolls carry over between versions. On Linux, updating the `.deb` may ask for your password.
 
 ## Getting started
 
@@ -210,8 +220,20 @@ Glassine backs this file up every day it's open and keeps the last 30 days. **Se
 
 ## Roadmap
 
-- Signed Windows builds; an Intel Mac build.
-- Hosted cloud sync, if there's interest: switch on sync without a website of your own. See the [plan](docs/ideas/hosted-sync.md) and say so in [Discussions](https://github.com/lukey-morris/Glassine/discussions).
+**Coming next**
+- **iPhone app on its own**: use the app without a computer, and pair it later if you want to. Being tested now.
+- **iPhone app on the App Store**, so you don't need Xcode to install it. In progress, no date yet.
+- **Android app**: the same shot logger and sync for Android phones. In development.
+
+**Later**
+- Signed Windows builds, so SmartScreen stops warning.
+- An Intel Mac build.
+
+**If there's interest**
+- **Hosted cloud sync**: turn on sync without a website of your own. See the [plan](docs/ideas/hosted-sync.md).
+- **Development log** for home developers: developer, dilution, time, temperature and agitation per roll, and the age of each chemistry batch.
+
+Ideas and requests are welcome in [Discussions](https://github.com/lukey-morris/Glassine/discussions).
 
 ## Development
 
@@ -235,8 +257,11 @@ desktop/   Electron shell: starts the API on 127.0.0.1, opens the window, native
 server/    Fastify API, SQLite (built-in node:sqlite), migrations + film stock seed,
            ExifTool wrapper (one long-lived -stay_open process, argfile per file)
 web/       React + Vite UI
-scripts/   fetch-exiftool.js: bundles ExifTool for each platform at build time
-docs/      Screenshots
+ios/       iPhone app (SwiftUI); see ios/README.md
+relay/     The optional cloud sync file for your own website
+scripts/   Build helpers, e.g. fetch-exiftool.js bundles ExifTool for each platform
+assets/    Icon and social preview sources
+docs/      Screenshots, Mac signing setup, ideas
 ```
 
 Because it uses Node's built-in SQLite, there are no native modules to rebuild per platform. (`sharp`, used for thumbnails, ships prebuilt binaries for all three.) Schema changes go in `server/src/migrations.js` as a new numbered migration. CI runs the tests and builds all three platforms on every push.
