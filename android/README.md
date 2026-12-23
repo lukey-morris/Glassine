@@ -15,7 +15,7 @@ What differs from the iPhone app: a frame's location opens in your maps app, ins
 In Glassine on your computer, open **Settings**, turn on iPhone sync and choose **Pair an iPhone**. That code works for Android too. Scan it from the app.
 
 - Stock, Lab, Stats and Gear need desktop version 0.5.0 or later.
-- Taking a phone's own rolls across to the computer needs a desktop version that can accept them. With an older one the app says so and keeps them.
+- Taking a phone's own rolls across to the computer needs desktop version 0.6.4 or later. With an older one the app says so and keeps them.
 
 ## Build it
 
@@ -25,7 +25,7 @@ You need JDK 17 or later and the Android SDK (Android Studio brings both). Then,
 ./gradlew :app:assembleTrial     # app/build/outputs/apk/trial/app-trial.apk
 ```
 
-Copy the file to the phone and open it, or run `adb install` with it. This test build is called `…glassine.phone.test`, so it stays apart from a released app. Set `GLASSINE_TEST_KEYSTORE` to a debug keystore to sign every test build with the same key; otherwise a build from another computer won't install over it.
+Copy the file to the phone and open it, or run `adb install` with it. This test build is called `com.lukeymorris.glassine.test`, so it stays apart from a released app. Set `GLASSINE_TEST_KEYSTORE` to a debug keystore to sign every test build with the same key; otherwise a build from another computer won't install over it.
 
 ## Tests
 

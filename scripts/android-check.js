@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 
 const [apk, out] = process.argv.slice(2);
-const app = 'com.morrisindustries.glassine.phone.test';
+const app = 'com.lukeymorris.glassine.test';
 const adb = (...args) => execFileSync('adb', args, { maxBuffer: 64 * 1024 * 1024 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const unescape = (s) => s.replace(/&(quot|apos|lt|gt|amp|#(\d+));/g, (_, n, c) => c ? String.fromCodePoint(c) : { quot: '"', apos: "'", lt: '<', gt: '>', amp: '&' }[n]);

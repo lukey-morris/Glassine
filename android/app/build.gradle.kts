@@ -5,10 +5,10 @@ plugins {
 }
 
 android {
-    namespace = "com.morrisindustries.glassine"
+    namespace = "com.lukeymorris.glassine"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig {
-        applicationId = "com.morrisindustries.glassine.phone"
+        applicationId = "com.lukeymorris.glassine"
         minSdk = 28
         targetSdk = 36
         versionCode = 1

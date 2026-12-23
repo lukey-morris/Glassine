@@ -1,0 +1,164 @@
+package com.lukeymorris.glassine.ui
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import com.lukeymorris.glassine.core.ExtraExposure
+import com.lukeymorris.glassine.core.Fields
+import com.lukeymorris.glassine.core.Focus
+import com.lukeymorris.glassine.core.Frame
+import com.lukeymorris.glassine.core.Ids
+import com.lukeymorris.glassine.core.Lens
+import com.lukeymorris.glassine.core.Library
+import com.lukeymorris.glassine.core.Scales
+import com.lukeymorris.glassine.core.value
+import kotlinx.serialization.json.JsonNull
+
+private fun lensChoices(lib: Library, including: Int?) = listOf<Pair<Int?, String>>(null to "None") + lib.lensesInUse(including).map { it.id to lib.title(it) }
+private fun apertureChoices(lens: Lens?, including: Double?) = listOf<Pair<Double?, String>>(null to "Not recorded") + Scales.apertures(lens, including, true).map { it to apertureText(it)!! }
+private fun shutterChoices(including: String?) = listOf<Pair<String?, String>>(null to "Not recorded") + (Scales.shutters + listOfNotNull(including)).distinct().map { it to it }
+private val modeChoices = listOf<Pair<String?, String>>(null to "Not recorded") + modeNames.toList()
+
+/** Focus distance and exposure mode, for a frame or one of its extra exposures. */
+@Composable
+private fun FocusAndMode(focus: String, onFocus: (String) -> Unit, mode: String?, onMode: (String?) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { Field("Focus distance", focus, "Metres, like 1.5", KeyboardType.Decimal, error = if (Focus.isValid(focus)) null else "Enter metres, like 1.5") { onFocus(it) } }
+        Box(Modifier.padding(end = 16.dp)) { Pill("∞", "Focus at infinity") { onFocus("∞") } }
+    }
+    Choice("Exposure mode", mode, modeChoices, onChange = onMode)
+}
+
+@Composable
+fun FrameScreen(rollId: Int, clientId: String, back: () -> Unit) {
+    val store = LocalStore.current
+    val nav = LocalNav.current
+    val lib = store.library
+    val roll = store.roll(rollId)
+    val now = roll?.shots?.firstOrNull { it.clientId == clientId }
+    if (roll == null || now == null) { LaunchedEffect(Unit) { back() }; return }
+    // Only what's changed from this is saved, so an edit made on the computer meanwhile isn't undone.
+    val before by rememberSaveable(stateSaver = kept<Frame>()) { mutableStateOf(now) }
+    var draft by rememberSaveable(stateSaver = kept<Frame>()) { mutableStateOf(now) }
+    var focus by rememberSaveable { mutableStateOf(Focus.shown(now.focus)) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    val photo = rememberPhotoTaker()
+
+    fun changes(): Fields = buildMap {
+        // An id can change while this is open, when the computer takes a lens added here.
+        val lens = draft.lensId?.let(store.notebook::current)
+        if (lens != before.lensId?.let(store.notebook::current)) put("lens_id", value(lens))
+        if (draft.aperture != before.aperture) put("aperture", value(draft.aperture))
+        if (draft.shutter != before.shutter) put("shutter", value(draft.shutter))
+        if (draft.exposureComp != before.exposureComp) put("exposure_comp", value(draft.exposureComp))
+        if (draft.filter != before.filter) put("filter", value(draft.filter))
+        if (draft.notes != before.notes) put("notes", value(draft.notes))
+        if (focus != Focus.shown(before.focus)) put("focus", value(Focus.stored(focus)))
+        if (draft.exposureMode != before.exposureMode) put("exposure_mode", value(draft.exposureMode))
+    }
+    fun label(name: String, field: String) = if (now.isAssumed(field)) "$name?" else name
+    val steps = (listOf(-3.0, -2.0, -1.5, -1.0, -0.5, 0.5, 1.0, 1.5, 2.0, 3.0) + listOfNotNull(before.exposureComp)).distinct().sorted()
+
+    Page("Frame ${now.number}", back, close = true, actions = { BarAction("Save", Focus.isValid(focus)) { store.edit(now, roll, changes()); back() } }) { inside ->
+        Body(inside) {
+            if (now.assumed != null) item {
+                Group(note = "Settings marked with a question mark were carried over from the frame before.") {
+                    RowButton("Yes, they're right", Icons.Check, enabled = Focus.isValid(focus)) { store.edit(now, roll, changes() + ("assumed" to JsonNull)); back() }
+                }
+            }
+            item {
+                Group {
+                    val lens = draft.lensId?.let(store.notebook::current)
+                    Choice(label("Lens", "lens_id"), lens, lensChoices(lib, lens)) { draft = draft.copy(lensId = it) }
+                    Choice(label("Aperture", "aperture"), draft.aperture, apertureChoices(lib.lens(lens), before.aperture)) { draft = draft.copy(aperture = it) }
+                    Choice(label("Shutter", "shutter"), draft.shutter, shutterChoices(before.shutter)) { draft = draft.copy(shutter = it) }
+                    Choice("Exposure compensation", draft.exposureComp, listOf<Pair<Double?, String>>(null to "None") + steps.map { it to compensationText(it) }) { draft = draft.copy(exposureComp = it) }
+                    if (lib.canLogDetails) FocusAndMode(focus, { focus = it }, draft.exposureMode) { draft = draft.copy(exposureMode = it) }
+                    Field("Filter", draft.filter ?: "") { draft = draft.copy(filter = it.ifEmpty { null }) }
+                    Field("Notes", draft.notes ?: "", capitals = KeyboardCapitalization.Sentences, lines = 3) { draft = draft.copy(notes = it.ifEmpty { null }) }
+                }
+            }
+            val lat = now.lat
+            val lng = now.lng
+            if (lat != null && lng != null) item { Location(now, lat, lng) }
+            if (lib.canLogDetails) item {
+                Group("Double exposure") {
+                    now.exposures?.forEachIndexed { i, e ->
+                        Item("Exposure ${i + 2}", listOf(apertureText(e.aperture), e.shutter).dotted(), onClick = { nav.open(Screen.EditExposure(rollId, clientId, e.clientId)) }) { Icon(Icons.Right, null) }
+                    }
+                    RowButton("Add another exposure", Icons.Plus) { nav.open(Screen.EditExposure(rollId, clientId)) }
+                }
+            }
+            item {
+                val file = store.photo(now)
+                Group("Reference photo", if (file == null && now.hasPhoto == 1) "It's on your computer." else if (photo == null && file == null) "This phone has no camera app." else null) {
+                    if (file != null) Box(Modifier.fillMaxWidth().padding(12.dp), Alignment.Center) { Picture(file, 260.dp, crop = false) }
+                    if (photo != null) RowButton(if (file == null && now.hasPhoto != 1) "Take a photo" else "Replace the photo", Icons.Camera) { photo(clientId) }
+                }
+            }
+            if (roll.status == "loaded") item { Group { RowButton("Delete frame ${now.number}", danger = true) { deleting = true } } }
+        }
+    }
+    if (deleting) Confirm("Delete frame ${now.number}?", "Its settings, notes and reference photo are deleted.", "Delete", onClose = { deleting = false }) { back(); store.delete(now, roll) }
+}
+
+@Composable
+private fun Location(f: Frame, lat: Double, lng: Double) {
+    val context = LocalContext.current
+    var none by remember { mutableStateOf(false) }
+    Group("Location", if (none) "There's no maps app on this phone." else if (f.placePoint == 1 && !f.location.isNullOrEmpty()) "Somewhere in ${f.location}. The point is the middle of it." else null) {
+        Fact(if (f.location.isNullOrEmpty()) "Point" else f.location!!, "%.5f, %.5f".format(java.util.Locale.ROOT, lat, lng))
+        RowButton("Open in Maps", Icons.Pin) {
+            try { context.startActivity(Intent(Intent.ACTION_VIEW, "geo:$lat,$lng?q=$lat,$lng(Frame ${f.number})".toUri())) } catch (_: ActivityNotFoundException) { none = true }
+        }
+    }
+}
+
+/** A second or later exposure on the same frame. */
+@Composable
+fun ExposureScreen(rollId: Int, frameId: String, exposureId: String?, back: () -> Unit) {
+    val store = LocalStore.current
+    val lib = store.library
+    val roll = store.roll(rollId)
+    val frame = roll?.shots?.firstOrNull { it.clientId == frameId }
+    val old = frame?.exposures?.firstOrNull { it.clientId == exposureId }
+    if (roll == null || frame == null || (exposureId != null && old == null)) { LaunchedEffect(Unit) { back() }; return }
+    val before by rememberSaveable(stateSaver = kept<ExtraExposure>()) { mutableStateOf(old ?: ExtraExposure(Ids.make(), frame.lensId, frame.aperture, frame.shutter)) }
+    var draft by rememberSaveable(stateSaver = kept<ExtraExposure>()) { mutableStateOf(before) }
+    var focus by rememberSaveable { mutableStateOf(Focus.shown(before.focus)) }
+    val lens = draft.lensId?.let(store.notebook::current)
+
+    Page(
+        if (old == null) "Another exposure" else "Edit exposure", back, close = true,
+        actions = {
+            BarAction(if (old == null) "Add" else "Save", Focus.isValid(focus)) {
+                store.save(draft.copy(lensId = lens, focus = if (focus == Focus.shown(before.focus)) before.focus else Focus.stored(focus)), frame, roll)
+                back()
+            }
+        },
+    ) { inside ->
+        Body(inside) {
+            item {
+                Group("On frame ${frame.number}") {
+                    Choice("Lens", lens, lensChoices(lib, lens)) { draft = draft.copy(lensId = it) }
+                    Choice("Aperture", draft.aperture, apertureChoices(lib.lens(lens), before.aperture)) { draft = draft.copy(aperture = it) }
+                    Choice("Shutter", draft.shutter, shutterChoices(before.shutter)) { draft = draft.copy(shutter = it) }
+                    FocusAndMode(focus, { focus = it }, draft.exposureMode) { draft = draft.copy(exposureMode = it) }
+                    Field("Filter", draft.filter ?: "") { draft = draft.copy(filter = it.ifEmpty { null }) }
+                    Field("Notes", draft.notes ?: "", capitals = KeyboardCapitalization.Sentences, lines = 3) { draft = draft.copy(notes = it.ifEmpty { null }) }
+                }
+            }
+            if (old != null) item { Group { RowButton("Delete this exposure", danger = true) { store.delete(old, frame, roll); back() } } }
+        }
+    }
+}

@@ -1,0 +1,175 @@
+package com.lukeymorris.glassine.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.google.zxing.BarcodeFormat
+import com.lukeymorris.glassine.Appearance
+import com.lukeymorris.glassine.R
+import com.lukeymorris.glassine.SyncState
+import com.lukeymorris.glassine.Tab
+import com.lukeymorris.glassine.core.Change
+import com.lukeymorris.glassine.core.Change.Kind
+import com.lukeymorris.glassine.core.asInt
+import com.lukeymorris.glassine.core.asText
+
+/** First launch: start on this phone alone, or pair with the computer. */
+@Composable
+fun WelcomeScreen() {
+    val store = LocalStore.current
+    val nav = LocalNav.current
+    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        Image(painterResource(R.drawable.logo), null, Modifier.size(136.dp))
+        Text("Glassine", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+        Text("Keep track of your film, and log every frame as you shoot it.", textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.height(24.dp))
+        Text("Use it on its own, or as a companion to Glassine on your computer. You can start on your phone and pair later.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            InkButton("Use on this phone", !store.pairing) { store.startAlone() }
+            TextButton({ nav.open(Screen.Sync) }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(if (store.pairing) "Pairing…" else "Pair with my computer", style = MaterialTheme.typography.titleMedium) }
+        }
+    }
+}
+
+@Composable
+fun SettingsScreen(back: () -> Unit) {
+    val store = LocalStore.current
+    val nav = LocalNav.current
+    val context = LocalContext.current
+    val s = store.settings
+    var allowed by remember { mutableStateOf(store.location.allowed) }
+    LifecycleResumeEffect(Unit) { allowed = store.location.allowed; onPauseOrDispose {} }
+    val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "" }
+    Page("Settings", back) { inside ->
+        Body(inside) {
+            item {
+                Group("Logging", "The screen stays on only while a roll is open. That uses more battery.") {
+                    Toggle("Save location with shots", s.saveLocation) { s.saveLocation = it }
+                    if (s.saveLocation && !allowed) RowButton("Allow precise location", Icons.Pin) { openAppSettings(context) }
+                    Toggle("Vibrate when you log a shot", s.vibrate) { s.vibrate = it }
+                    Toggle("Keep the screen on", s.keepAwake) { s.keepAwake = it }
+                }
+            }
+            item {
+                Group("App") {
+                    Choice("Appearance", s.appearance, Appearance.entries.map { it to it.label }) { s.appearance = it }
+                    Choice("Open on", s.startPage, Tab.entries.map { it to it.label }) { s.startPage = it }
+                }
+            }
+            item { Group("Sync") { Item("Computer", store.computer?.name ?: "Not paired", onClick = { nav.open(Screen.Sync) }) { Icon(Icons.Right, null) } } }
+            item { Group(note = if (store.computer == null) null else "These settings are for this phone. Your library's settings are in Glassine on your computer.") { Fact("Version", version) } }
+        }
+    }
+}
+
+/** Pairing, and once that's done, how syncing is going. */
+@Composable
+fun SyncScreen(back: () -> Unit) {
+    val store = LocalStore.current
+    if (store.computer == null) { PairScreen(back); return }
+    val n = store.notebook
+    var discarding by rememberSaveable { mutableStateOf(false) }
+    var forgetting by rememberSaveable { mutableStateOf(false) }
+    Page("Sync", back) { inside ->
+        Body(inside) {
+            item {
+                Group(note = status(store.sync), noteIsError = store.sync is SyncState.Failed) {
+                    Fact("Computer", store.computer?.name)
+                    Fact("Last synced", n.syncedAt?.let(::ago)?.let(::sentence) ?: "Not yet")
+                    Fact("Waiting to sync", listOfNotNull(n.waiting.size.takeIf { it > 0 }?.let { counted(it, "change") }, n.waitingPhotos.size.takeIf { it > 0 }?.let { counted(it, "photo") }).joinToString().ifEmpty { "Nothing" })
+                    RowButton("Sync now", Icons.Sync, enabled = store.sync != SyncState.Syncing) { store.syncSoon() }
+                }
+            }
+            if (n.refused.isNotEmpty() || n.refusedPhotos.isNotEmpty()) item {
+                Group("Your computer couldn't save these", "They stay on this phone until you try again or discard them.") {
+                    for (c in n.refused) Item(name(c), c.error)
+                    for (id in n.refusedPhotos) Item("A reference photo", n.photos[id]?.error)
+                    Line()
+                    RowButton("Try again") { store.retryRefused() }
+                    RowButton("Discard these", danger = true) { discarding = true }
+                }
+            }
+            item {
+                val relay = n.synced.relay
+                Group(note = if (relay == null) "Optional. This phone and your computer sync on the same Wi-Fi. To sync from anywhere, turn on Cloud sync in Glassine on your computer." else "Away from your Wi-Fi, encrypted messages go through your own website. You can turn this off in Glassine on your computer.") {
+                    Fact("Cloud sync", relay?.host ?: "Off")
+                }
+            }
+            item { Group { RowButton("Forget this computer", danger = true) { forgetting = true } } }
+        }
+    }
+    if (discarding) Confirm("Discard them for good?", "They haven't reached your computer.", "Discard", onClose = { discarding = false }) { store.discardRefused() }
+    if (forgetting) Confirm(
+        "Forget this computer?", if (n.unsent > 0) "What hasn't synced stays on this phone, and is sent when you pair with the same computer again." else "You can pair again at any time.", "Forget",
+        onClose = { forgetting = false },
+    ) { store.unpair() }
+}
+
+@Composable
+private fun PairScreen(back: () -> Unit) {
+    val store = LocalStore.current
+    var scanning by rememberSaveable { mutableStateOf(false) }
+    if (scanning) {
+        androidx.activity.compose.BackHandler { scanning = false }
+        Page("Scan the pairing code", { scanning = false }, close = true) { inside ->
+            CodeScanner(listOf(BarcodeFormat.QR_CODE), Modifier.fillMaxSize().padding(inside).padding(16.dp)) { scanning = false; store.pair(it); true }
+        }
+        return
+    }
+    Page("Pair with a computer", back) { inside ->
+        Body(inside) {
+            item {
+                Group(note = "Android isn't named in Glassine's Settings yet, but the iPhone code works here too.") {
+                    listOf("Open Glassine on your computer and go to Settings.", "Turn on iPhone sync and choose Pair an iPhone.", "Scan the code it shows. Both need to be on the same Wi-Fi.").forEachIndexed { i, step ->
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(16.dp)) { Text("${i + 1}", fontWeight = FontWeight.Bold); Text(step) }
+                    }
+                }
+            }
+            item { InkButton(if (store.pairing) "Pairing…" else "Scan the code", !store.pairing) { scanning = true } }
+            if (store.settings.alone) item { Faint("Everything on this phone goes across to your computer. From then on this app is its companion: you log shots here, and add cameras and lenses on the computer. Glassine for Mac, Windows and Linux is free.", Modifier.padding(horizontal = 16.dp)) }
+        }
+    }
+}
+
+private fun status(s: SyncState) = when (s) {
+    SyncState.Syncing -> "Syncing…"
+    SyncState.Offline -> "Your computer isn't reachable. Shots are saved here and sync when Glassine is open there and both are on the same Wi-Fi."
+    SyncState.Left -> "Your changes are on your website. Your computer collects them when Glassine is open there."
+    SyncState.Busy -> "Your website only takes so many requests at a time. Your changes are saved here, and Glassine will try again in a few minutes."
+    is SyncState.Failed -> s.why
+    SyncState.Idle -> null
+}
+
+private fun name(c: Change): String {
+    val number = c.fields["number"]?.asInt ?: 0
+    return when (c.kind) {
+        Kind.LOAD -> "Loading a roll"
+        Kind.FINISH -> "Finishing a roll"
+        Kind.FRAME -> "Frame $number"
+        Kind.DELETE_FRAME -> "Deleting a frame"
+        Kind.EXPOSURE -> "Another exposure on frame $number"
+        Kind.DELETE_EXPOSURE -> "Deleting an exposure from frame $number"
+        Kind.UNLOAD -> "Taking a roll out of a camera"
+        Kind.RELOAD -> "Loading a part-shot roll"
+        Kind.GEAR -> "Changing a camera or lens"
+        Kind.STOCK -> "Moving or correcting a roll in stock"
+        Kind.REMOVE -> "Removing a roll from stock"
+        Kind.STATUS -> if (c.fields["to"]?.asText == "at_lab") "Sending a roll to the lab" else "Marking a roll ${c.fields["to"]?.asText ?: "developed"}"
+        Kind.ADD -> "Adding ${c.fields["name"]?.asText ?: "gear"}"
+        Kind.ROLL -> "Adding a roll of film"
+        Kind.BARCODE -> "Remembering a film box"
+        Kind.PURCHASE -> "Adding ${counted(c.fields["qty"]?.asInt ?: 0, "roll")} of film"
+    }
+}
