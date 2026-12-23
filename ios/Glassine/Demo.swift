@@ -4,7 +4,8 @@ import GlassineCore
 
 /// A made-up library for the App Store screenshots (GlassineUITests/StoreScreenshots.swift). Not in the released app.
 enum Demo {
-    static func notebook(now: Date = .now) -> Notebook {
+    /// Dated from 9:41 today, the time on the screenshots' status bar.
+    static func notebook(now: Date = Calendar.current.date(bySettingHour: 9, minute: 41, second: 0, of: .now) ?? .now) -> Notebook {
         var n = Notebook()
         n.start()
         let nikkor = n.addLens("Nikkor 50mm f/1.8", maxAperture: 1.8, serial: nil), wide = n.addLens("Nikkor 28mm f/2.8", maxAperture: 2.8, serial: nil)
@@ -48,15 +49,15 @@ enum Demo {
         for (film, camera, frames, ago) in [("Kodak Gold 200", fm2, 36, 330.0), ("Ilford HP5 Plus", fm2, 34, 285), ("Kodak Portra 400", fm2, 36, 240), ("Kodak Ektar 100", m645, 15, 200), ("Ilford HP5 Plus", fm2, 36, 160),
                                             ("Kodak Gold 200", fm2, 37, 120), ("Ilford HP5 Plus", m645, 15, 95), ("Kodak Portra 400", fm2, 36, 70)] {
             guard let r = finish(shoot(film, in: camera, frames: frames, ago: ago), ago: ago - 6) else { continue }
-            n.developed(r, lab: "Sunny Street Lab", cents: 1800, day: text(day(ago - 14)))
+            n.developed(r, lab: "Sunny Lab", cents: 1800, day: text(day(ago - 14)))
             if let d = n.library.roll(r.id) { n.scanned(d, day: text(day(ago - 16))) }
         }
-        if let r = finish(shoot("Kodak Portra 400", in: fm2, frames: 36, ago: 30), ago: 24) { n.developed(r, lab: "Sunny Street Lab", cents: 1800, day: text(day(8))) }
-        if let r = finish(shoot("Ilford HP5 Plus", in: fm2, frames: 35, ago: 20), ago: 12) { n.sendToLab(r, lab: "Sunny Street Lab", day: text(day(9))) }
+        if let r = finish(shoot("Kodak Portra 400", in: fm2, frames: 36, ago: 30), ago: 24) { n.developed(r, lab: "Sunny Lab", cents: 1800, day: text(day(8))) }
+        if let r = finish(shoot("Ilford HP5 Plus", in: fm2, frames: 35, ago: 20), ago: 12) { n.sendToLab(r, lab: "Sunny Lab", day: text(day(9))) }
         _ = finish(shoot("Kodak Ektar 100", in: m645, frames: 15, ago: 10), ago: 3)
         _ = shoot("Kodak Gold 200", in: fm2, frames: 14, ago: 0.12)
         _ = shoot("Ilford HP5 Plus", in: m645, frames: 6, ago: 2)
-        if let roll = n.library.loaded.first(where: { $0.cameraId == fm2 }), let last = roll.shots.last { n.edit(last, in: roll, ["notes": .string("Golden light on the river")]) }
+        if let roll = n.library.loaded.first(where: { $0.cameraId == fm2 }), let last = roll.shots.last { n.edit(last, in: roll, ["notes": .string("Golden light")]) }
         return n
     }
 }
