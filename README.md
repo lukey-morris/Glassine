@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  macOS · Windows · Linux &nbsp;|&nbsp; runs locally, no account, no cloud
+  macOS · Windows · Linux &nbsp;|&nbsp; runs locally, no account
 </p>
 
 ![Contact sheet of a scanned roll, with the logged settings and note under each frame](docs/screenshots/contact-sheet.png)
