@@ -84,5 +84,5 @@ try {
   throw e;
 } finally {
   desktop.kill();
-  adb('uninstall', app);
+  try { adb('uninstall', app); } catch { /* it wasn't installed */ }
 }
