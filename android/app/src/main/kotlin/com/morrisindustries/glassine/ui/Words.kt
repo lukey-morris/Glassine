@@ -1,0 +1,42 @@
+package com.morrisindustries.glassine.ui
+
+import com.morrisindustries.glassine.core.LocalTime
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.text.NumberFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+fun plain(n: Double): String = BigDecimal(n).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+fun apertureText(a: Double?): String? = a?.let { "f/${plain(it)}" }
+fun compensationText(n: Double) = if (n > 0) "+${plain(n)}" else plain(n).replace("-", "\u2212")
+fun counted(n: Int, one: String) = "$n $one${if (n == 1) "" else "s"}"
+fun money(cents: Int): String = runCatching { NumberFormat.getCurrencyInstance() }.getOrElse { NumberFormat.getNumberInstance() }.format(cents / 100.0)
+fun sentence(s: String) = s.replaceFirstChar { it.uppercase() }
+
+val formatNames = linkedMapOf("35mm" to "35mm", "120" to "120", "sheet" to "Sheet", "half_frame" to "Half frame")
+fun formatName(f: String) = formatNames[f] ?: f
+val modeNames = linkedMapOf("manual" to "Manual", "program" to "Program", "aperture" to "Aperture priority", "shutter" to "Shutter priority")
+
+/** Days are kept as yyyy-MM-dd, sometimes with a time. */
+fun day(s: String?): LocalDate? = s?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
+private fun shown(s: String?, pattern: String) = s?.let { day(it)?.format(DateTimeFormatter.ofPattern(pattern)) ?: it }
+fun shortDay(s: String?) = shown(s, "d MMM")
+fun longDay(s: String?) = shown(s, "d MMM yyyy")
+fun monthOf(s: String?) = shown(s, "MMM yyyy")
+fun momentOf(s: String?): String? = LocalTime.parse(s)?.format(DateTimeFormatter.ofPattern("d MMM, HH:mm"))
+
+fun ago(millis: Long): String {
+    val then = LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault())
+    val minutes = (System.currentTimeMillis() - millis) / 60_000
+    return when {
+        minutes < 1 -> "just now"
+        minutes < 60 -> "${counted(minutes.toInt(), "minute")} ago"
+        then.toLocalDate() == LocalDate.now() -> "today at ${then.format(DateTimeFormatter.ofPattern("HH:mm"))}"
+        else -> then.format(DateTimeFormatter.ofPattern("d MMM, HH:mm"))
+    }
+}
+fun List<String?>.dotted() = filterNotNull().joinToString(" · ")

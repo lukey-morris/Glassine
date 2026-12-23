@@ -1,0 +1,47 @@
+package com.morrisindustries.glassine
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Build
+import android.os.SystemClock
+import androidx.core.content.ContextCompat
+import kotlin.math.roundToLong
+
+/** Keeps a recent position while a roll is on screen. Logging never waits for it. */
+class LocationFinder(private val context: Context) {
+    data class Place(val lat: Double, val lng: Double)
+
+    var onFix: () -> Unit = {}
+    private val manager = context.getSystemService(LocationManager::class.java)
+    private var last: Location? = null
+    private val listener = LocationListener { l ->
+        last = l
+        if (recent != null) onFix()
+    }
+
+    val allowed get() = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    /** A fix from the last five minutes, good enough to put on a map. */
+    val recent: Place?
+        get() {
+            val l = last ?: return null
+            val age = (SystemClock.elapsedRealtimeNanos() - l.elapsedRealtimeNanos) / 1_000_000_000
+            if (!l.hasAccuracy() || l.accuracy >= 1000 || age >= 300) return null
+            return Place((l.latitude * 1e6).roundToLong() / 1e6, (l.longitude * 1e6).roundToLong() / 1e6)
+        }
+
+    @SuppressLint("MissingPermission") // checked by `allowed`
+    fun start() {
+        if (!allowed) return
+        val all = manager.allProviders
+        val use = if (Build.VERSION.SDK_INT >= 31 && LocationManager.FUSED_PROVIDER in all) listOf(LocationManager.FUSED_PROVIDER)
+        else listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).filter { it in all }
+        for (p in use) manager.requestLocationUpdates(p, 5000, 10f, listener, context.mainLooper)
+    }
+    fun stop() = manager.removeUpdates(listener)
+}
