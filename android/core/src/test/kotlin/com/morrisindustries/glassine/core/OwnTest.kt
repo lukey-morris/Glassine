@@ -107,7 +107,7 @@ class OwnTest {
         assertTrue(n.outgoing().isEmpty())
         n.refresh(computer(), instant)
         assertEquals(before.loaded.map { it.film }, n.library.loaded.map { it.film }, "nothing disappears meanwhile")
-        assertEquals(before.developing!![0].shots, n.library.developing[0].shots)
+        assertEquals(before.developing[0].shots, n.library.developing!![0].shots)
         assertEquals(listOf(shot.clientId), n.waitingPhotos)
 
         val out = n.outgoing()
