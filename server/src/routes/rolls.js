@@ -149,6 +149,7 @@ export default async function rollRoutes(app, { db }) {
     try {
       db.transaction(() => {
         updateRow(db, 'film_roll', before.id, fields);
+        if ('loaded_on' in fields) db.prepare('UPDATE roll_camera SET loaded_on = ? WHERE roll_id = ? AND start_frame = 1').run(fields.loaded_on, before.id);
         // On a roll that moved between cameras, film_roll.camera_id mirrors the last one.
         if (fields.camera_id && fields.camera_id !== before.camera_id) {
           db.prepare(`UPDATE roll_camera SET camera_id = ? WHERE id =
@@ -164,6 +165,15 @@ export default async function rollRoutes(app, { db }) {
       throw e;
     }
     return getRoll(db, before.id);
+  });
+
+  // Correct when something in a roll's history happened.
+  app.patch('/api/rolls/:id/events/:event', async (req) => {
+    const at = String(req.body?.at ?? '');
+    if (!/^\d{4}-\d\d-\d\d([T ]\d\d:\d\d(:\d\d)?)?$/.test(at) || Number.isNaN(Date.parse(at))) throw badRequest('Enter a date');
+    const n = db.prepare('UPDATE roll_event SET at = ? WHERE id = ? AND roll_id = ?').run(at.replace('T', ' '), req.params.event, req.params.id).changes;
+    if (!n) throw notFound('Not in this roll\'s history');
+    return getRoll(db, req.params.id);
   });
 
   app.delete('/api/rolls/:id', async (req, reply) => {

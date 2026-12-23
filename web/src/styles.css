@@ -123,6 +123,8 @@ button.big { min-height: 56px; font-size: 15px; width: 100%; white-space: normal
 button.pill, .btn.pill, button.small { min-height: 32px; padding: 0 12px; font-size: 13px; }
 button.primary.pill, .btn.primary.pill { min-height: 32px; padding: 0 12px; font-weight: 500; }
 button.icon-btn { width: 44px; padding: 0; flex: none; }
+.date-btn { min-height: 28px; padding: 0; border: 0; border-radius: var(--r-sm); background: none; font: inherit; color: inherit; text-align: inherit; text-decoration: underline dotted; text-decoration-color: var(--line2); text-underline-offset: 4px; }
+.date-btn:hover { color: var(--text); text-decoration-color: currentColor; }
 .linkish { min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; text-decoration: underline; text-underline-offset: 3px; }
 
 input, select, textarea { font: inherit; color: var(--text); background: transparent; border: 1px solid var(--line2);
@@ -136,6 +138,9 @@ label { display: block; font-size: 13px; color: var(--muted); }
 label > input, label > select, label > textarea { margin-top: 4px; color: var(--text); }
 label > input[type='checkbox'], label > input[type='radio'] { margin-top: 0; }
 .form-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr)); }
+.datetime { font-size: 13px; color: var(--muted); }
+.datetime > div { display: flex; gap: 8px; margin-top: 4px; } .datetime input { color: var(--text); padding: 8px; min-width: 0; } .datetime input[type='date'] { flex: 3; } .datetime input[type='time'] { flex: 2; }
+.form-grid .datetime { grid-column: span 2; } @media (max-width: 460px) { .form-grid .datetime { grid-column: 1 / -1; } }
 .form-grid .wide { grid-column: 1 / -1; }
 .check { display: flex; gap: 8px; align-items: center; color: var(--text); min-height: 32px; cursor: pointer; }
 select.pill-select { width: auto; border-color: transparent; border-radius: var(--r-pill); background-color: transparent; color: var(--mid); font-weight: 500; }
@@ -253,8 +258,12 @@ tr.click { cursor: pointer; } tr.click:hover > td { background: var(--panel2); }
 .line li.done::after, .line li.now::after { border-color: var(--text); }
 .line li.now::after { background: var(--accent-line); } .line li.now { font-weight: 600; }
 .line small { display: block; min-height: 18px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.line button { display: block; width: 100%; min-height: 44px; padding: 0 0 6px; border: 0; border-radius: var(--r-md); background: none; font: inherit; color: inherit; white-space: normal; }
+.line button small { text-decoration: underline dotted; text-decoration-color: var(--line2); text-underline-offset: 4px; }
+.line button:hover small { color: var(--text); text-decoration-color: currentColor; }
 .facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 16px; }
 .facts dd { margin: 4px 0 0; font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
+.facts .date-btn { min-height: 0; }
 
 @media (max-width: 640px) { .line { margin: 0 -12px; } .line li { font-size: 11px; } .line small { font-size: 11px; padding: 0 4px; } }
 

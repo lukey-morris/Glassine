@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { get, post, put, patch, del, enqueue, clientId } from '../api.js';
-import { useLoad, Loading, Skeleton, Modal, Fields, ErrorBox, ExpiryBadge, PageHead, Menu, Empty, clean } from '../ui.jsx';
+import { useLoad, DateTime, Loading, Skeleton, Modal, Fields, ErrorBox, ExpiryBadge, PageHead, Menu, Empty, clean } from '../ui.jsx';
 import { STATUSES, STATUS_LABEL, formatLabel, TYPE_LABEL, stockName, isoLabel, money, toCents, fromCents, todayLocal, nowLocal, filedAt, isAssumed, day, when, plural, focusLabel, MODE_LABEL } from '../format.js';
 import { go } from '../router.js';
 import { useFormats } from '../formats.js';
@@ -18,8 +18,10 @@ import ContactSheet from '../ContactSheet.jsx';
 import ImportDialog from './Import.jsx';
 import { finishRoll } from '../next.jsx';
 import { clearToast, notify } from '../toast.jsx';
+import EditDate, { RollDate } from '../EditDate.jsx';
 import Icon from '../icons.jsx';
 
+const STEP_DATE = { in_stock: 'purchased_on', loaded: 'loaded_on', exposed: 'finished_on', at_lab: 'sent_on', developed: 'returned_on', scanned: 'scanned_on' };
 const TABS = { sheet: 'Contact sheet', frames: 'Frames', scans: 'Scans', metadata: 'Metadata', details: 'Details', history: 'History' };
 
 export default function Roll({ id, tab }) {
@@ -31,17 +33,16 @@ export default function Roll({ id, tab }) {
   );
 }
 
-/** The roll's life as a dotted line, with the date of each step it has reached. */
+/** The roll's life as a dotted line. Click a step it has reached to change its date. */
 function Timeline({ roll }) {
-  const at = { in_stock: roll.purchased_on, loaded: roll.loaded_on, exposed: roll.finished_on, at_lab: roll.sent_on, developed: roll.returned_on, scanned: roll.scanned_on };
   const now = STATUSES.indexOf(roll.status);
   return (
     <ol className="line" aria-label="Roll progress">
       {STATUSES.map((s, i) => {
-        const skipped = s === 'at_lab' && i < now && !roll.sent_on;
+        const name = s === 'at_lab' && i < now && !roll.sent_on ? 'No lab' : s === 'in_stock' ? 'Bought' : STATUS_LABEL[s];
         return (
           <li key={s} className={i === now ? 'now' : i < now ? 'done' : ''} aria-current={i === now ? 'step' : undefined}>
-            {skipped ? 'No lab' : s === 'in_stock' ? 'Bought' : STATUS_LABEL[s]}<small>{i <= now ? day(at[s]) : ''}</small>
+            {i > now ? <>{name}<small /></> : <RollDate roll={roll} k={STEP_DATE[s]} className="">{name}<small>{day(roll[STEP_DATE[s]]) || 'Add date'}</small></RollDate>}
           </li>
         );
       })}
@@ -69,6 +70,7 @@ function RollView({ roll, tab, reload }) {
     ['Camera', (roll.camera_names || roll.camera_name) && `${roll.camera_names || roll.camera_name}${roll.status === 'loaded' && !roll.camera_id ? ' (taken out)' : ''}`],
     ['Lens', roll.lens_name], [roll.shot_iso ? 'Shot at' : 'Speed', isoLabel(roll)],
     ['Type', `${TYPE_LABEL[roll.stock_type]}${roll.stock_process !== 'BW' ? `, ${roll.stock_process}` : ''}`],
+    ['Expires', (roll.expires_on || ['in_stock', 'loaded'].includes(roll.status)) && <RollDate roll={roll} k="expires_on" />],
     ['Place', roll.location], ['Developed by', roll.lab], ['Scanned by', roll.scanned_by],
     ['Cost', roll.cost_cents != null && money(roll.cost_cents)],
     ['Negatives', (filedAt(roll) || roll.binder_note) && [filedAt(roll), roll.binder_note].filter(Boolean).join(' · ')],
@@ -161,11 +163,12 @@ export function LoadDialog({ roll, onClose, onDone }) {
   const check = useLoad(() => get(`/api/rolls/${roll.id}/load-check`), [roll.id]);
   const [cam, setCam] = useState('');
   const [iso, setIso] = useState(null);
+  const [on, setOn] = useState(() => nowLocal().slice(0, 16));
   const [error, setError] = useState(null);
   const isoVal = iso ?? String(check.data?.suggested_iso ?? roll.box_iso);
   const load = async (e) => {
     e.preventDefault();
-    try { await post(`/api/rolls/${roll.id}/load`, { camera_id: Number(cam), shot_iso: Number(isoVal) }); onDone(); }
+    try { await post(`/api/rolls/${roll.id}/load`, { camera_id: Number(cam), shot_iso: Number(isoVal), date: on || undefined }); onDone(); }
     catch (e) { setError(e); }
   };
   return (
@@ -184,6 +187,7 @@ export function LoadDialog({ roll, onClose, onDone }) {
                 </div>
               )}
               <label>Shoot at ISO<input type="number" value={isoVal} onChange={(e) => setIso(e.target.value)} /></label>
+              <DateTime label="Loaded on" value={on} required onChange={setOn} />
               <ErrorBox error={error} />
               <button className="primary big" type="submit">Load roll</button>
             </form>
@@ -378,6 +382,9 @@ function Details({ roll, reload }) {
   const [v, setV] = useState(() => ({ ...roll, price: fromCents(roll.price_cents), dev_cost: fromCents(roll.dev_cost_cents) }));
   const [error, setError] = useState(null);
   const [saved, setSaved] = useState(false);
+  // A date changed on the line above, while this form is open, shows here too.
+  const dates = [...Object.values(STEP_DATE), 'expires_on'];
+  useEffect(() => { setV((x) => ({ ...x, ...Object.fromEntries(dates.map((k) => [k, roll[k]])) })); }, dates.map((k) => roll[k])); // eslint-disable-line react-hooks/exhaustive-deps
   const startCams = roll.cameras.length ? roll.cameras.map((c) => ({ camera_id: c.camera_id, start_frame: c.start_frame })) : [{ camera_id: roll.camera_id ?? '', start_frame: 1 }];
   const [cams, setCams] = useState(startCams);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -447,7 +454,7 @@ function History({ roll }) {
         <tbody>
           {roll.events.map((e) => (
             <tr key={e.id}>
-              <td className="small">{when(e.at)}</td>
+              <td className="small nowrap"><EditDate label={STATUS_LABEL[e.to_status]} time required value={e.at.replace(' ', 'T')} save={(at) => patch(`/api/rolls/${roll.id}/events/${e.id}`, { at })} /></td>
               <td>{e.from_status ? `${STATUS_LABEL[e.from_status]} to ` : ''}{STATUS_LABEL[e.to_status]}</td>
               <td className="small muted">{e.note}</td>
             </tr>

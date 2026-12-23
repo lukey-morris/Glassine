@@ -2,6 +2,7 @@ import { Fragment, useState } from 'react';
 import { get } from '../api.js';
 import { useLoad, useWidth, Loading, ExpiryBadge, PageHead, Empty } from '../ui.jsx';
 import PurchaseDialog from '../PurchaseDialog.jsx';
+import { RollDate } from '../EditDate.jsx';
 import Icon from '../icons.jsx';
 import { NextStep } from '../next.jsx';
 import { money, formatLabel, TYPE_LABEL, month, day, plural } from '../format.js';
@@ -87,10 +88,10 @@ function Stock({ groups, rolls, reload }) {
                 </tr>
                 {open[key] && mine.map((r) => (
                   <tr key={r.id} className="sub click" onClick={() => { location.hash = `/rolls/${r.id}`; }}>
-                    <td className="small" style={{ paddingLeft: 60 }}><a href={`#/rolls/${r.id}`}>{r.purchased_on ? `Bought ${day(r.purchased_on)}` : 'Open this roll'}</a>{r.supplier ? ` · ${r.supplier}` : ''}</td>
+                    <td className="small" style={{ paddingLeft: 60 }}><a href={`#/rolls/${r.id}`}>Open roll</a> · <RollDate roll={r} k="purchased_on">{r.purchased_on ? `Bought ${day(r.purchased_on)}` : 'Add date bought'}</RollDate>{r.supplier ? ` · ${r.supplier}` : ''}</td>
                     <td className="small least">{r.exposures ? `${r.exposures} exp` : ''}</td>
                     <td className="small less">{cap(r.storage)}</td><td />
-                    <td><ExpiryBadge state={r.expiry_state} date={r.expires_on} /></td>
+                    <td><RollDate roll={r} k="expires_on">{r.expires_on ? <ExpiryBadge state={r.expiry_state} date={r.expires_on} /> : <span className="small">Add expiry</span>}</RollDate></td>
                     <td className="num small less">{money(r.price_cents)}</td>
                     <td className="end"><NextStep roll={r} reload={reload} className="pill" /></td>
                   </tr>

@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { get } from './api.js';
 import { useWidth, Modal, Empty } from './ui.jsx';
-import { filedAt, isAssumed, when, stockName } from './format.js';
+import { filedAt, isAssumed, stockName } from './format.js';
 import { Settings as Exposure } from './pages/Logger.jsx';
 import { Stars } from './rating.jsx';
+import { FrameDate } from './EditDate.jsx';
 import Icon from './icons.jsx';
 import { useOwnFormats } from './formats.js';
 import { ExtraExposures, exposureExtras } from './Exposures.jsx';
@@ -88,7 +89,7 @@ const FrameLine = ({ f }) => (f ? (
     {(f.aperture || f.shutter || f.lens_name) && <Exposure f={f} lensName={f.lens_name} />}
     {f.exposure_comp ? ` · ${f.exposure_comp > 0 ? '+' : ''}${f.exposure_comp} EV` : null}{f.filter ? ` · ${f.filter}` : ''}
     {exposureExtras(f) && <div>{exposureExtras(f)}</div>}
-    {f.taken_at && <div>{when(f.taken_at)}</div>}
+    <div>Taken <FrameDate id={f.id} value={f.taken_at} /></div>
     <ExtraExposures frame={f} />
     {f.notes && <div style={{ color: 'var(--text)' }}>{f.notes}</div>}
   </div>

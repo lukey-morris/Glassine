@@ -3,6 +3,7 @@ import { get, post, patch } from '../api.js';
 import { useLoad, ErrorBox, Empty, Skeleton, PageHead } from '../ui.jsx';
 import { notify } from '../toast.jsx';
 import { dateTime, filedAt, month, plural, when, STATUS_LABEL } from '../format.js';
+import { FrameDate } from '../EditDate.jsx';
 import Icon from '../icons.jsx';
 import ImportDialog from './Import.jsx';
 import BulkImport from './BulkImport.jsx';
@@ -439,7 +440,7 @@ function Inspector({ selected, rolls, reload, onRate }) {
           )}
           <div className="small muted">
             {one.scan.notes && <div style={{ color: 'var(--text)' }}>{one.scan.notes}</div>}
-            {one.scan.taken_at && <div>Taken {when(one.scan.taken_at)}</div>}
+            {one.scan.frame_id && <div>Taken <FrameDate id={one.scan.frame_id} value={one.scan.taken_at} /></div>}
             {one.scan.filter && <div>Filter: {one.scan.filter}</div>}
             {filedAt(roll) && <div>Negative: {filedAt(roll)}, frame {one.scan.frame_number}</div>}
             <div>{one.scan.exif_written_at ? `Metadata written ${when(one.scan.exif_written_at)}` : 'Metadata not written to the file yet'}</div>

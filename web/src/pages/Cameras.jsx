@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { get, post } from '../api.js';
-import { useLoad, Loading, Modal, ErrorBox, ExpiryBadge, PageHead, Empty, Ticks, Menu } from '../ui.jsx';
+import { useLoad, DateTime, Loading, Modal, ErrorBox, ExpiryBadge, PageHead, Empty, Ticks, Menu } from '../ui.jsx';
 import GearPicker from '../picker.jsx';
 import Icon from '../icons.jsx';
 import PurchaseDialog from '../PurchaseDialog.jsx';
 import { NeedsYou, finishRoll } from '../next.jsx';
 import { clearToast } from '../toast.jsx';
-import { stockName, isoLabel, formatLabel, plural, day } from '../format.js';
+import { stockName, isoLabel, formatLabel, plural, day, nowLocal } from '../format.js';
+import { RollDate } from '../EditDate.jsx';
 import { go } from '../router.js';
 
 export default function Cameras() {
@@ -80,7 +81,7 @@ function LoadedCamera({ camera: c, onMove }) {
       <CamHead camera={c} />
       <div>
         <a className="film" href={`#/rolls/${r.id}`}>{stockName(r)}</a>
-        <div className="muted small" style={{ marginTop: 4 }}><span className="mono">{r.code}</span> · {isoLabel(r)} · {c.days_loaded ? `${plural(c.days_loaded, 'day')} in` : 'loaded today'}</div>
+        <div className="muted small" style={{ marginTop: 4 }}><span className="mono">{r.code}</span> · {isoLabel(r)} · <RollDate roll={r} k="loaded_on">{c.days_loaded == null ? 'add date loaded' : c.days_loaded > 0 ? `${plural(c.days_loaded, 'day')} in` : 'loaded today'}</RollDate></div>
       </div>
       {whole ? <p className="muted small" style={{ margin: 0 }}>Whole roll only, frames aren't logged</p> : (
         <div>
@@ -157,6 +158,7 @@ export function LoadRollDialog({ camera, onClose, onDone }) {
   const rolls = useLoad(() => get(`/api/cameras/${camera.id}/loadable`), [camera.id]);
   const [pick, setPick] = useState(null);
   const [iso, setIso] = useState('');
+  const [on, setOn] = useState(() => nowLocal().slice(0, 16));
   const [error, setError] = useState(null);
 
   const [moving, setMoving] = useState(null); // a part-shot roll goes back in without losing its frames
@@ -165,7 +167,7 @@ export function LoadRollDialog({ camera, onClose, onDone }) {
   const load = async () => {
     setError(null);
     try {
-      const r = await post(`/api/rolls/${pick.id}/load`, { camera_id: camera.id, shot_iso: Number(iso) || pick.box_iso });
+      const r = await post(`/api/rolls/${pick.id}/load`, { camera_id: camera.id, shot_iso: Number(iso) || pick.box_iso, date: on || undefined });
       onDone(r);
     } catch (e) { setError(e); }
   };
@@ -200,6 +202,7 @@ export function LoadRollDialog({ camera, onClose, onDone }) {
           <label>Shoot at ISO
             <input type="number" inputMode="numeric" value={iso} onChange={(e) => setIso(e.target.value)} />
           </label>
+          <DateTime label="Loaded on" value={on} onChange={setOn} />
           <ErrorBox error={error} />
           <div className="row">
             <button onClick={() => setPick(null)}>Back</button>

@@ -1,6 +1,7 @@
 import { get } from '../api.js';
 import { useLoad, Loading, StatusBadge, ExpiryBadge, PageHead, Empty } from '../ui.jsx';
 import { ScanLabelButton } from '../QrScanner.jsx';
+import { RollDate } from '../EditDate.jsx';
 import Icon from '../icons.jsx';
 import { NextStep } from '../next.jsx';
 import { STATUSES, STATUS_LABEL, TYPE_LABEL, formatLabel, stockName, money, day } from '../format.js';
@@ -64,7 +65,7 @@ export default function Rolls({ query }) {
                       <td className="least">{r.camera_names || r.camera_name}</td>
                       <td><StatusBadge status={r.status} />{['expired', 'expiring'].includes(r.expiry_state) && <div style={{ marginTop: 4 }}><ExpiryBadge state={r.expiry_state} date={r.expires_on} /></div>}</td>
                       <td className="num nowrap least">{frames(r)}</td>
-                      <td className="nowrap less" style={{ color: 'var(--mid)' }}>{day(r.loaded_on)}</td>
+                      <td className="nowrap less" style={{ color: 'var(--mid)' }}>{r.status !== 'in_stock' && <RollDate roll={r} k="loaded_on">{day(r.loaded_on) || 'Add date'}</RollDate>}</td>
                       <td className="num less">{money(r.cost_per_frame_cents)}</td>
                       <td className="end"><NextStep roll={r} reload={rolls.reload} /></td>
                     </tr>
