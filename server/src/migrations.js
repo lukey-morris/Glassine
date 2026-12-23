@@ -250,4 +250,9 @@ ALTER TABLE camera DROP COLUMN old_format;
 ALTER TABLE sync_op ADD COLUMN client_id TEXT;
 `,
   },
+  {
+    version: 10,
+    // The Map and search look up each frame's scan. Without this, that reads every scan for every frame.
+    sql: 'CREATE INDEX scan_file_frame ON scan_file(frame_id);',
+  },
 ];

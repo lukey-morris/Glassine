@@ -395,6 +395,11 @@ function Loupe({ images, index, onIndex, onClose, onRate }) {
     return () => window.removeEventListener('keydown', k);
   }, [index, images.length, onIndex, onClose]);
   const img = images[index];
+  // The images either side are made ready, so the arrow keys don't have to wait.
+  useEffect(() => {
+    const t = setTimeout(() => [index + 1, index - 1].forEach((i) => { if (images[i]) new Image().src = thumb(images[i].path, 'large'); }), 150);
+    return () => clearTimeout(t);
+  }, [index, images]);
   return (
     <div className="loupe" onClick={onClose}>
       <img src={thumb(img.path, 'large')} alt={img.name} />

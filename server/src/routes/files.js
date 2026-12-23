@@ -1,21 +1,24 @@
 import fsp from 'node:fs/promises';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import sharp from 'sharp';
 import { safeResolve, isImage, photosRoot } from '../paths.js';
-import { notFound, badRequest } from '../util.js';
+import { notFound, badRequest, eachOf } from '../util.js';
 
 const SIZES = { thumb: 400, print: 800, large: 1600 };
 
 /**
- * Previews are made two at a time. Reading a big scan holds up every other file the app wants to read,
+ * Previews are made a few at a time. Reading a big scan holds up every other file the app wants to read,
  * so a page full of them would otherwise freeze the rest of the app. The newest request goes first,
- * because that's what is on screen; previews made ahead of time after an import wait for a quiet moment.
+ * because that's what is on screen; previews made ahead of time after an import wait for a quiet moment,
+ * and leave room for one that's needed now.
  */
 export class PreviewQueue {
-  constructor(limit = 2) { this.limit = limit; this.running = 0; this.now = []; this.later = []; }
+  constructor(limit = Math.min(4, Math.max(2, os.availableParallelism() - 2))) { this.limit = limit; this.running = 0; this.closed = false; this.now = []; this.later = []; }
   add(work, { later = false, gone = () => false } = {}) {
+    if (this.closed) return Promise.resolve(false);
     return new Promise((resolve, reject) => {
       (later ? this.later : this.now).push({ work, gone, resolve, reject });
       this.next();
@@ -23,26 +26,33 @@ export class PreviewQueue {
   }
   next() {
     while (this.running < this.limit) {
-      const job = this.now.pop() ?? (this.running ? null : this.later.shift());
+      const job = this.now.pop() ?? (this.running < this.limit / 2 ? this.later.shift() : null);
       if (!job) return;
       if (job.gone()) { job.resolve(false); continue; } // nobody is waiting for it any more
       this.running++;
       Promise.resolve().then(job.work).then(() => job.resolve(true), job.reject).finally(() => { this.running--; this.next(); });
     }
   }
-  clear() { for (const j of [...this.now.splice(0), ...this.later.splice(0)]) j.resolve(false); }
+  close() { this.closed = true; for (const j of [...this.now.splice(0), ...this.later.splice(0)]) j.resolve(false); }
 }
+
+/** A file OneDrive, iCloud or similar hasn't downloaded to this computer yet: it has a size, but takes up no space. */
+const inCloud = (st) => st.size > 0 && st.blocks === 0;
+/** Opening such a file downloads it, which can take many seconds. */
+async function download(abs) { for await (const _ of fs.createReadStream(abs, { highWaterMark: 1 << 20 })); }
 
 export default async function fileRoutes(app, { db, config, exiftool, activity, previews }) {
   const cacheDir = path.join(config.dataDir, 'thumbs');
   await fsp.mkdir(cacheDir, { recursive: true });
   const queue = new PreviewQueue();
+  const downloads = new PreviewQueue(8); // mostly waiting, so they don't take up the places of previews that can be made now
   const inflight = new Map(); // file being made → { later, waiting, made }
 
   async function render(abs, width, out) {
     try {
-      await sharp(abs, { failOn: 'none' }).rotate().resize({ width, height: width, fit: 'inside', withoutEnlargement: true })
-        .jpeg({ quality: 82, mozjpeg: true }).toFile(out + '.tmp');
+      // unlimited: edited TIFFs can carry more extra data (layers, history) than the reader allows by default.
+      await sharp(abs, { failOn: 'none', unlimited: true }).rotate().resize({ width, height: width, fit: 'inside', withoutEnlargement: true })
+        .jpeg({ quality: 82 }).toFile(out + '.tmp');
     } catch (e) {
       // DNG and some TIFFs: fall back to the embedded preview via ExifTool.
       const tmp = out + '.embedded';
@@ -73,10 +83,12 @@ export default async function fileRoutes(app, { db, config, exiftool, activity, 
     if (!job || (job.later && !later)) {
       job = { later, waiting: new Set([gone || (() => false)]) };
       const mine = job;
-      job.made = queue.add(async () => {
+      const turn = { later, gone: () => !later && [...mine.waiting].every((g) => g()) };
+      const here = inCloud(st) ? downloads.add(() => download(abs), turn) : Promise.resolve(true);
+      job.made = here.then((ok) => ok && queue.add(async () => {
         if (await fsp.access(out).then(() => true, () => false)) return; // made meanwhile by another request
         await render(abs, width, out);
-      }, { later, gone: () => !later && [...mine.waiting].every((g) => g()) })
+      }, turn))
         .finally(() => { if (inflight.get(out) === mine) inflight.delete(out); });
       inflight.set(out, job);
     }
@@ -105,8 +117,13 @@ export default async function fileRoutes(app, { db, config, exiftool, activity, 
     if (!paths.length) return;
     const job = activity.start('Making previews', paths.length);
     let failed = 0;
-    await Promise.all(paths.map((p) => make(p, 'thumb', { later: true }).catch(() => { failed++; }).then(() => job.step())));
+    const root = photosRoot(config);
+    const away = new Set();
+    await eachOf(paths, 8, async (p) => { const st = await fsp.stat(safeResolve(root, p)).catch(() => null); if (st && inCloud(st)) away.add(p); });
+    const tell = () => job.set({ detail: away.size ? `Waiting for ${away.size} to download from the cloud` : null });
+    tell();
+    await Promise.all(paths.map((p) => make(p, 'thumb', { later: true }).catch(() => { failed++; }).then(() => { job.step(); if (away.delete(p)) tell(); })));
     job.finish(failed ? `Previews ready. ${failed} file${failed === 1 ? '' : 's'} couldn't be read.` : 'Previews ready');
   };
-  app.addHook('onClose', async () => queue.clear());
+  app.addHook('onClose', async () => { queue.close(); downloads.close(); });
 }

@@ -17,7 +17,7 @@ import { ExportSheet } from './Print.jsx';
 import ContactSheet from '../ContactSheet.jsx';
 import ImportDialog from './Import.jsx';
 import { finishRoll } from '../next.jsx';
-import { clearToast } from '../toast.jsx';
+import { clearToast, notify } from '../toast.jsx';
 import Icon from '../icons.jsx';
 
 const TABS = { sheet: 'Contact sheet', frames: 'Frames', scans: 'Scans', metadata: 'Metadata', details: 'Details', history: 'History' };
@@ -231,7 +231,17 @@ function Frames({ roll, reload }) {
       setEdit(null); reload();
     } catch (err) { setError(err); }
   };
-  const remove = async () => { await del(`/api/frames/${edit.id}`); setEdit(null); reload(); };
+  const removeFrames = async (ids) => {
+    setError(null);
+    try {
+      const r = await post('/api/frames/delete', { frame_ids: ids });
+      setEdit(null); setSel((s) => s.filter((id) => !ids.includes(id))); reload();
+      notify(`Deleted ${plural(r.deleted, 'frame')}${r.scans ? '. The scans stay in the Library' : ''}`, async () => {
+        try { await post('/api/frames/undelete', { undo: r.undo }); } catch (err) { notify(err.message); }
+        window.dispatchEvent(new Event('rolls-changed'));
+      });
+    } catch (err) { setError(err); }
+  };
   return (
     <div className="stack">
       <div className="row">
@@ -239,8 +249,9 @@ function Frames({ roll, reload }) {
         <button onClick={() => { setError(null); setEdit({ number: (roll.frames.at(-1)?.number ?? 0) + 1, lens_id: roll.frames.at(-1)?.lens_id ?? roll.camera?.default_lens_id ?? '' }); }}><Icon name="plus" size={18} />Add frame</button>
         <button onClick={() => { setError(null); setRange({ from: 1, to: roll.exposures || 36 }); }}>Add several</button>
         <span className="grow" />
-        {sel.length > 0 && <><span className="muted small">{sel.length} selected</span><button className="primary" onClick={() => setBulk(true)}>Edit together</button><button className="ghost" onClick={() => setSel([])}>Clear</button></>}
+        {sel.length > 0 && <><span className="muted small">{sel.length} selected</span><button className="primary" onClick={() => setBulk(true)}>Edit together</button><button className="danger" onClick={() => removeFrames(sel)}>Delete</button><button className="ghost" onClick={() => setSel([])}>Clear</button></>}
       </div>
+      {!edit && !range && <ErrorBox error={error} />}
       {guesses.length > 0 && (
         <div className="notice row spread">
           <span>{guesses.length} frame{guesses.length === 1 ? ' has' : 's have'} settings Quick Shot carried over. Assumed apertures and shutter speeds aren't written to your scans until you confirm them.</span>
@@ -301,7 +312,7 @@ function Frames({ roll, reload }) {
             {edit.id && <ExposureList rollId={roll.id} frame={roll.frames.find((f) => f.id === edit.id) || edit} lenses={lenses.data || []} onChanged={reload} />}
             <ErrorBox error={error} />
             <div className="row">
-              {edit.id && <button type="button" className="danger" onClick={remove}>Delete</button>}
+              {edit.id && <button type="button" className="danger" onClick={() => removeFrames([edit.id])}>Delete</button>}
               <button type="submit" className="primary grow">Save</button>
             </div>
           </form>

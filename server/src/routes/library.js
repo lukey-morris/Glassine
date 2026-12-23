@@ -9,7 +9,7 @@ import { buildMapping, saveMapping } from './scans.js';
 import { checkFormat } from './formats.js';
 import { getRoll, logEvent } from './rolls.js';
 import { safeResolve, toRelative, isImage, naturalCompare, photosRoot } from '../paths.js';
-import { notFound, badRequest, HttpError, updateRow } from '../util.js';
+import { notFound, badRequest, HttpError, updateRow, eachOf } from '../util.js';
 import { findPoint } from '../places.js';
 import { renameFolder } from '../folders.js';
 import { readFolderName } from '../foldername.js';
@@ -18,6 +18,7 @@ import { cameraSegments } from '../cameras.js';
 import { nextRollCode, nowLocal, today } from '../film.js';
 
 const MAX_DEPTH = 8;
+const AT_ONCE = 4; // files copied or folders read together, so a network drive isn't waited on one by one
 const hidden = (name) => name.startsWith('.') || name.startsWith('@') || name === '$RECYCLE.BIN';
 
 /** Walk the photos folder into a tree of { name, path, images, total, dirs }. `files` gets each folder's image names. */
@@ -36,7 +37,8 @@ export async function walkLibrary(root, files = new Map()) {
     node.images = names.length;
     files.set(rel, names.sort(naturalCompare));
     subdirs.sort(naturalCompare);
-    for (const d of subdirs) node.dirs.push(await walk(rel ? `${rel}/${d}` : d, depth + 1));
+    // Only the top two levels branch out, which keeps the number of folders being read small.
+    await eachOf(subdirs, depth < 2 ? AT_ONCE : 1, async (d, i) => { node.dirs[i] = await walk(rel ? `${rel}/${d}` : d, depth + 1); });
     node.total = node.images + node.dirs.reduce((n, d) => n + d.total, 0);
     return node;
   }
@@ -170,8 +172,8 @@ async function copyImages(src, source, folder, destAbs, onCopied) {
   const list = src.entries.filter((e) => (e.rel.includes('/') ? e.rel.slice(0, e.rel.lastIndexOf('/')) : '') === folder);
   if (!list.length) throw badRequest('No images in the chosen folder');
   await fsp.mkdir(destAbs, { recursive: true });
-  const copied = [];
-  for (const e of list.sort((a, b) => naturalCompare(a.rel, b.rel))) {
+  let copied = 0;
+  await eachOf(list.sort((a, b) => naturalCompare(a.rel, b.rel)), AT_ONCE, async (e) => {
     const name = e.rel.split('/').pop();
     const out = path.join(destAbs, name);
     if (src.zip) {
@@ -182,11 +184,11 @@ async function copyImages(src, source, folder, destAbs, onCopied) {
         input.pipe(w);
       });
     } else {
-      await fsp.copyFile(path.join(source, ...e.rel.split('/')), out, fs.constants.COPYFILE_EXCL);
+      await fsp.copyFile(path.join(source, ...e.rel.split('/')), out, fs.constants.COPYFILE_EXCL | fs.constants.COPYFILE_FICLONE); // instant when both are on the same Mac disk
     }
-    copied.push(name);
+    copied++;
     onCopied?.();
-  }
+  });
   return copied;
 }
 
@@ -258,17 +260,30 @@ export default async function libraryRoutes(app, { db, config, backups, activity
 
   const respond = (c) => ({ ...c, rolls: Object.fromEntries(rollsByFolder()) });
 
-  async function sync() {
+  let latest = null; // the sync started last, while it runs
+  function sync() {
     const root = photosRoot(config);
-    cache = { root, ...(await syncLibrary(db, root)) };
-    return cache;
+    const run = syncLibrary(db, root).then((r) => {
+      const c = { root, ...r };
+      if (latest === run) cache = c; // an earlier one may have missed what was imported since
+      return c;
+    }).finally(() => { if (latest === run) latest = null; });
+    latest = run;
+    return run;
+  }
+  /** After an import: checking a big library can take a while, so only the Library page waits for it. */
+  function syncSoon() {
+    if (!cache) return;
+    cache = null;
+    sync().catch((e) => app.log.warn(e));
   }
 
   // The folder tree as of the last sync (syncs on first use, or if the photos folder changed).
   app.get('/api/library', async () => {
     const root = photosRoot(config);
-    if (!cache || cache.root !== root) await sync();
-    return respond(cache);
+    if (cache?.root === root) return respond(cache);
+    const c = latest && await latest;
+    return respond(c?.root === root ? c : await sync());
   });
 
   app.post('/api/library/sync', async () => activity.run('Checking the photos folder', null, async () => respond(await sync()), () => 'Library is up to date'));
@@ -339,10 +354,10 @@ export default async function libraryRoutes(app, { db, config, backups, activity
         const frames = db.prepare('SELECT id, number FROM frame WHERE roll_id = ?').all(rollId);
         return saveMapping(db, roll, folder, buildMapping(files, frames, { offset: Number(b.offset || 0) }), {
           mark_scanned: b.mark_scanned !== false,
-          note: copied ? `${copied.length} scans imported from ${src.name}` : `${files.length} scans added from the library`,
+          note: copied ? `${copied} scans imported from ${src.name}` : `${files.length} scans added from the library`,
         });
       })();
-      return { roll: getRoll(db, rollId), folder, copied: copied?.length ?? 0, files, ...result };
+      return { roll: getRoll(db, rollId), folder, copied: copied ?? 0, files, ...result };
     } catch (e) {
       // Undo what this import made: only ever a folder it created itself.
       if (createdDir) await fsp.rm(createdDir, { recursive: true, force: true }).catch(() => {});
@@ -359,7 +374,7 @@ export default async function libraryRoutes(app, { db, config, backups, activity
     try {
       const { files, ...r } = await activity.run('Importing scans', null, async (job) => {
         const done = await importOne(root, b, () => job.step());
-        if (cache) await sync();
+        syncSoon();
         return done;
       }, (x) => `Imported ${x.saved} scan${x.saved === 1 ? '' : 's'} to ${x.roll.code}`);
       previews.prepare(files.map((f) => f.path)).catch((e) => app.log.warn(e));
@@ -415,8 +430,8 @@ export default async function libraryRoutes(app, { db, config, backups, activity
       src.zip?.close();
       list = foldersIn(src).map((f) => ({ ...f, names: f.folder.split('/').filter(Boolean).reverse().concat(f.folder ? [] : [src.name]) }));
     } else {
-      if (!cache || cache.root !== root) await sync();
-      list = cache.unlinked.map((u) => ({ path: u.path, name: u.path.split('/').pop() || cache.tree.name, images: u.images, names: u.path.split('/').reverse() }));
+      const c = cache?.root === root ? cache : await sync();
+      list = c.unlinked.map((u) => ({ path: u.path, name: u.path.split('/').pop() || c.tree.name, images: u.images, names: u.path.split('/').reverse() }));
     }
     const items = list.map(({ names, ...item }) => {
       return { ...item, guess: guessFrom(names, k) };

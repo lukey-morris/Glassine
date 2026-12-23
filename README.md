@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  macOS · Windows · Linux &nbsp;|&nbsp; runs locally, no account, no cloud
+  macOS · Windows · Linux &nbsp;|&nbsp; runs locally, no account
 </p>
 
 ![Contact sheet of a scanned roll, with the logged settings and note under each frame](docs/screenshots/contact-sheet.png)
@@ -41,7 +41,7 @@ One card per camera: the roll inside it, the shot ISO (with push/pull noted), ho
 - **Stock on hand** grouped by film and format, plus every in-stock roll sorted by expiry.
 - **Expiry badges**: red when expired, amber within six months.
 - **Costs**: stock plus development, per roll and per frame.
-- **Reminders** when a film you shoot is running low ("2 rolls of HP5 left") or about to expire. Set the limits in **Settings**, or per film under **Gear → Film stocks**.
+- **Reminders** when a film you shoot is running low ("2 rolls of HP5 left") or about to expire. Set the limits in **Settings**, or per film under **Gear → Film stocks**. **Not needed** puts one away until you buy that film again and it runs out.
 - **300 films are included**, from Portra and HP5 to discontinued ones still in people's freezers. Start typing to find one. If yours isn't there, type its name and add it on the spot. Cameras and lenses work the same way wherever you pick one.
 
 ![Inventory](docs/screenshots/inventory.png)
@@ -81,7 +81,7 @@ A Lightroom-style view of your photos folder: the folder tree on the left (with 
 
 - **Edit metadata** from the panel: camera, lens, location, film stock, developed by and scanned by for the whole roll, plus a lens and location for just the selected frames (shift- or ⌘-click to select several). **Save & write** puts it straight into the files.
 - **Ratings and picks**: press 1 to 5 for stars, P to pick and X to reject, then filter by them. **Write ratings** puts them into the files for Lightroom.
-- **Edit several frames together**: date, lens, location, filters and notes, here or in a roll's Frames tab (which also covers frames without scans).
+- **Edit several frames together**: date, lens, location, filters and notes, here or in a roll's Frames tab (which also covers frames without scans). **Delete** removes the logged shots you picked, with Undo; scans are never deleted.
 - **Sync** rescans the photos folder. New images in a roll's folder are added to that roll and matched to frames the same way as the existing ones. Files that have gone missing are listed, and folders of images that don't belong to a roll yet are offered for **Add to a roll**.
 
 ![Library](docs/screenshots/library.png)
