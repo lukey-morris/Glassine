@@ -223,6 +223,7 @@ Glassine backs this file up every day it's open and keeps the last 30 days. **Se
 **Coming next**
 - **iPhone app on its own**: use the app without a computer, and pair it later if you want to. Being tested now.
 - **iPhone app on the App Store**, so you don't need Xcode to install it. In progress, no date yet.
+- **Android app**: the same shot logger and sync for Android phones. In development.
 
 **Later**
 - Signed Windows builds, so SmartScreen stops warning.
