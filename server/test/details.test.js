@@ -145,3 +145,23 @@ test('deleting several shots, and undoing it', async () => {
   assert.equal((await ctx.call('POST', '/api/frames/undelete', { undo: again.undo })).status, 409);
   assert.deepEqual((await detail(r.id)).frames.map((f) => f.number), [2, 3], 'nothing is half restored');
 });
+
+test('deleting only the details keeps the frame, its scan and its rating', async () => {
+  const r = await newRoll();
+  await ok('POST', `/api/rolls/${r.id}/frames`, { number: 1, aperture: 4, lens_id: lens.id, notes: 'x', lat: 1, lng: 2, rating: 3, client_id: 'keep-1' });
+  await ok('POST', `/api/rolls/${r.id}/exposures`, { number: 1, aperture: 8, client_id: 'keep-second' });
+  const db = ctx.app.db;
+  const [before] = (await detail(r.id)).frames;
+  db.prepare("UPDATE frame SET photo = 'p.jpg' WHERE id = ?").run(before.id);
+  before.photo = 'p.jpg';
+  const scan = db.prepare("INSERT INTO scan_file (roll_id, frame_id, path) VALUES (?, ?, 'keep/1.jpg')").run(r.id, before.id).lastInsertRowid;
+
+  const { undo } = await ok('POST', '/api/frames/delete', { frame_ids: [before.id], details_only: true });
+  const [f] = (await detail(r.id)).frames;
+  assert.deepEqual([f.id, f.number, f.client_id, f.rating], [before.id, 1, 'keep-1', 3]);
+  assert.deepEqual([f.aperture, f.lens_id, f.notes, f.lat, f.lng, f.photo, f.exposures], [null, null, null, null, null, null, undefined]);
+  assert.equal(db.prepare('SELECT frame_id FROM scan_file WHERE id = ?').pluck().get(scan), before.id);
+
+  await ok('POST', '/api/frames/undelete', { undo });
+  assert.deepEqual((await detail(r.id)).frames, [before]);
+});

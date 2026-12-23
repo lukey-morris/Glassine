@@ -81,7 +81,7 @@ A Lightroom-style view of your photos folder: the folder tree on the left (with 
 
 - **Edit metadata** from the panel: camera, lens, location, film stock, developed by and scanned by for the whole roll, plus a lens and location for just the selected frames (shift- or ⌘-click to select several). **Save & write** puts it straight into the files.
 - **Ratings and picks**: press 1 to 5 for stars, P to pick and X to reject, then filter by them. **Write ratings** puts them into the files for Lightroom.
-- **Edit several frames together**: date, lens, location, filters and notes, here or in a roll's Frames tab (which also covers frames without scans). **Delete** removes the logged shots you picked, with Undo; scans are never deleted.
+- **Edit several frames together**: date, lens, location, filters and notes, here or in a roll's Frames tab (which also covers frames without scans). In the Frames tab, **Delete details** clears what was logged for the frames you picked, with Undo. The frames, their scans and ratings stay.
 - **Sync** rescans the photos folder. New images in a roll's folder are added to that roll and matched to frames the same way as the existing ones. Files that have gone missing are listed, and folders of images that don't belong to a roll yet are offered for **Add to a roll**.
 
 ![Library](docs/screenshots/library.png)
