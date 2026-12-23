@@ -1,7 +1,7 @@
 import GlassineCore
 import SwiftUI
 
-/// The computer's stats, as of the last sync.
+/// The computer's stats as of the last sync, or this phone's own without a computer.
 struct StatsView: View {
     @Environment(Store.self) private var store
     @State private var chosen: String?
@@ -13,7 +13,7 @@ struct StatsView: View {
                 if !store.library.canManageStock && store.notebook.syncedAt != nil { Section { UpdateNote(what: "see your stats here") } }
                 if let s = all.first(where: { $0.id == chosen }) ?? all.first { content(s, all) }
             }
-            .overlay { if all.isEmpty && store.library.canManageStock { ContentUnavailableView("No stats yet", systemImage: "chart.bar", description: Text("They appear once you've loaded a roll and synced.")) } }
+            .overlay { if all.isEmpty && store.library.canManageStock { ContentUnavailableView("No stats yet", systemImage: "chart.bar", description: Text(store.computer == nil ? "They appear once you've loaded a roll." : "They appear once you've loaded a roll and synced.")) } }
             .navigationTitle("Stats")
             .syncing()
             .toolbar {
@@ -41,7 +41,10 @@ struct StatsView: View {
             if frames { LabeledContent("Rolls", value: s.totals.rolls, format: .number) }
             if s.totals.costCents > 0 { LabeledContent("Film and development", value: money(s.totals.costCents)) }
             if let c = s.totals.costPerFrameCents { LabeledContent("Cost per frame, finished rolls", value: money(c)) }
-        } footer: { if let d = store.notebook.syncedAt { Text("As of the last sync, \(Text(d, format: .relative(presentation: .named))).") } }
+        } footer: {
+            if store.notebook.syncedAt != nil && store.computer == nil { Text("From the computer you used before. Rolls since then are counted once you pair again.") }
+            else if let d = store.notebook.syncedAt { Text("As of the last sync, \(Text(d, format: .relative(presentation: .named))).") }
+        }
         Meters(title: "Film", unit: "roll", rows: s.films)
         Meters(title: "Cameras", unit: "roll", rows: s.cameras)
         Meters(title: "Lenses", unit: "frame", rows: s.lenses)

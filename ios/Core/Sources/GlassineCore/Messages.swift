@@ -5,7 +5,9 @@ public struct PushResult: Decodable, Equatable, Sendable {
     public var ok: Bool
     public var error: String?
     public var clientId: String?
-    public init(id: String?, ok: Bool, error: String? = nil, clientId: String? = nil) { self.id = id; self.ok = ok; self.error = error; self.clientId = clientId }
+    /// The computer's id for something added on the phone.
+    public var made: Int?
+    public init(id: String?, ok: Bool, error: String? = nil, clientId: String? = nil, made: Int? = nil) { self.id = id; self.ok = ok; self.error = error; self.clientId = clientId; self.made = made }
 }
 
 public struct Paired: Decodable, Sendable { public var token: String; public var computer: String }

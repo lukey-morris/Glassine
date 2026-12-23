@@ -26,7 +26,7 @@ private struct Syncing: ViewModifier {
         content
             .refreshable { store.syncSoon() }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { SyncButton { showing = true } }
+                if store.computer != nil { ToolbarItem(placement: .topBarLeading) { SyncButton { showing = true } } }
                 ToolbarItem(placement: .topBarLeading) { Button("Settings", systemImage: "gearshape") { settings = true } }
             }
             .sheet(isPresented: $showing) { SyncView() }

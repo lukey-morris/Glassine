@@ -249,7 +249,7 @@ private struct LotEditor: View {
             }
             .confirmationDialog("Remove \(counted(count, "roll")) from stock?", isPresented: $removing, titleVisibility: .visible) {
                 Button("Remove", role: .destructive) { store.remove(chosen); dismiss() }
-            } message: { Text("They're deleted from Glassine on your computer too. Use this for film you've sold, given away or added by mistake.") }
+            } message: { Text((store.computer == nil ? "" : "They're deleted from Glassine on your computer too. ") + "Use this for film you've sold, given away or added by mistake.") }
         }
         .presentationDetents([.medium, .large])
     }

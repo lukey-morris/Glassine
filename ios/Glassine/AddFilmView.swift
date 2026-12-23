@@ -6,6 +6,8 @@ struct NewFilm: Identifiable {
     let id = UUID()
     var stockId: Int?
     var format: String?
+    /// Close after adding, instead of scanning the next box.
+    var once = false
 }
 
 private let usualExposures = ["35mm": "36", "120": "10", "sheet": "1", "half_frame": "72"]
@@ -60,7 +62,7 @@ struct AddFilmView: View {
         Form {
             if code != nil { Section { Text(known ? "Glassine knows this box. Check the details and add it." : "This box is new to Glassine. Choose its film once, and the next scan fills it in.") } }
             Section {
-                NavigationLink { StockPicker(stockId: $stockId) } label: { LabeledContent("Film", value: store.library.stocks.first { $0.id == stockId }?.name ?? "Choose") }
+                NavigationLink { StockPicker(stockId: $stockId) } label: { LabeledContent("Film", value: stockId.flatMap { id in store.library.stocks.first { $0.id == store.notebook.current(id) } }?.name ?? "Choose") }
                 Picker("Format", selection: $format) { ForEach(["35mm", "120", "sheet", "half_frame"] + own.map(\.name), id: \.self) { Text(formatNames[$0] ?? $0).tag($0) } }
                 LabeledContent("Exposures") { TextField("None", text: $exposures).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
                 Stepper("Rolls in each box: \(pack)", value: $pack, in: 1...100)
@@ -101,23 +103,72 @@ struct AddFilmView: View {
         store.purchase(code.map { Barcode(code: $0, stockId: stockId, format: format, exposures: n, pack: pack) },
                        stockId: stockId, format: format, exposures: n, boxes: boxes, pack: pack, expires: hasExpiry ? expires : nil,
                        storage: storage.isEmpty ? nil : storage, cents: Cents.parse(price))
-        if start.stockId != nil { dismiss(); return }
+        if start.stockId != nil || start.once { dismiss(); return }
         added = "Added \(counted(boxes * pack, "roll")). Scan the next box, or tap Done."
         scanning = true
     }
 }
 
 private struct StockPicker: View {
+    private struct Choice: Identifiable { let name: String, iso: Int, stockId: Int?, film: Film?; var id: String { name } }
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Binding var stockId: Int?
     @State private var find = ""
+    @State private var typing = false
+
     var body: some View {
         let words = find.split(separator: " ")
-        List(store.library.stocks.filter { s in words.allSatisfy { s.name.localizedStandardContains($0) } }) { s in
-            Button { stockId = s.id; dismiss() } label: { LabeledContent(s.name, value: "ISO \(s.boxIso)").frame(minHeight: 44) }.foregroundStyle(.primary)
+        List {
+            if store.canAdd { Button("Type in another film", systemImage: "plus") { typing = true }.frame(minHeight: 44) }
+            ForEach(choices.filter { c in words.allSatisfy { c.name.localizedStandardContains($0) } }) { c in
+                Button { stockId = c.stockId ?? c.film.map(store.film); dismiss() } label: { LabeledContent(c.name, value: "ISO \(c.iso)").frame(minHeight: 44) }.foregroundStyle(.primary)
+            }
         }
         .searchable(text: $find, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a film")
         .navigationTitle("Film")
+        .sheet(isPresented: $typing, onDismiss: { if typed { dismiss() } }) { TypeFilm(name: find) { stockId = store.film($0); typed = true } }
+    }
+    @State private var typed = false
+
+    /// The library's films, and without a computer the built-in list too.
+    private var choices: [Choice] {
+        let mine = store.library.stocks.map { Choice(name: $0.name, iso: $0.boxIso, stockId: $0.id, film: nil) }
+        guard store.computer == nil else { return mine }
+        let have = Set(mine.map { $0.name.lowercased() })
+        return (mine + Film.all.filter { !have.contains($0.title.lowercased()) }.map { Choice(name: $0.title, iso: $0.boxIso, stockId: nil, film: $0) })
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+}
+
+/// A film that isn't in the list.
+private struct TypeFilm: View {
+    @Environment(\.dismiss) private var dismiss
+    let add: (Film) -> Void
+    @State private var maker = ""
+    @State private var name: String
+    @State private var iso = ""
+    @State private var type = "colour_neg"
+
+    init(name: String, add: @escaping (Film) -> Void) { self.add = add; _name = State(initialValue: name) }
+
+    var body: some View {
+        let maker = maker.trimmingCharacters(in: .whitespaces), name = name.trimmingCharacters(in: .whitespaces)
+        NavigationStack {
+            Form {
+                LabeledContent("Brand") { TextField("Like Kodak", text: $maker).multilineTextAlignment(.trailing).autocorrectionDisabled().accessibilityIdentifier("filmBrand") }
+                LabeledContent("Name") { TextField("Like Gold 200", text: $name).multilineTextAlignment(.trailing).autocorrectionDisabled().accessibilityIdentifier("filmName") }
+                LabeledContent("ISO on the box") { TextField("Like 200", text: $iso).keyboardType(.numberPad).multilineTextAlignment(.trailing).accessibilityIdentifier("filmIso") }
+                Picker("Type", selection: $type) { Text("Colour negative").tag("colour_neg"); Text("Black and white").tag("bw"); Text("Slide").tag("slide") }
+            }
+            .navigationTitle("Another film").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Add") { add(Film(manufacturer: maker, name: name, boxIso: Int(iso) ?? 0, type: type)); dismiss() }.disabled(maker.isEmpty || name.isEmpty || !(1...50000).contains(Int(iso) ?? 0))
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

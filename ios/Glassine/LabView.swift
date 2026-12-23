@@ -1,7 +1,7 @@
 import GlassineCore
 import SwiftUI
 
-/// Finished rolls on their way to being scanned.
+/// Finished rolls on their way to being scanned, and without a computer the scanned ones too.
 struct LabView: View {
     struct Step: Identifiable { let roll: Roll, to: String; var id: String { "\(roll.id)-\(to)" } }
     @Environment(Store.self) private var store
@@ -19,10 +19,14 @@ struct LabView: View {
                     }
                 }
                 section("At the lab", rolls.filter { $0.status == "at_lab" }) { r in Button("Mark developed") { step = Step(roll: r, to: "developed") }.buttonStyle(.bordered) }
-                section("Ready to scan", rolls.filter { $0.status == "developed" }) { _ in EmptyView() }
+                section("Ready to scan", rolls.filter { $0.status == "developed" }) { r in
+                    if store.canAdd { Button("Mark scanned") { step = Step(roll: r, to: "scanned") }.buttonStyle(.bordered) }
+                }
+                section("Scanned", rolls.filter { $0.status == "scanned" }.sorted { ($0.scannedOn ?? "") > ($1.scannedOn ?? "") }) { _ in EmptyView() }
             }
-            .overlay { if rolls.isEmpty && store.library.canManageStock { ContentUnavailableView("Nothing to develop", systemImage: "testtube.2", description: Text("Rolls appear here when you finish them, and leave once they're scanned.")) } }
+            .overlay { if rolls.isEmpty && store.library.canManageStock { ContentUnavailableView("Nothing to develop", systemImage: "testtube.2", description: Text(store.computer == nil ? "Rolls appear here when you finish them, with every frame you logged." : "Rolls appear here when you finish them, and leave once they're scanned.")) } }
             .navigationTitle("Lab")
+            .navigationDestination(for: Int.self) { FinishedRollView(rollId: $0) }
             .syncing()
             .sheet(item: $step) { StepView(step: $0) }
         }
@@ -33,12 +37,14 @@ struct LabView: View {
         if !rolls.isEmpty {
             Section(title) {
                 ForEach(rolls) { r in
-                    VStack(alignment: .leading, spacing: 4) {
+                    let row = VStack(alignment: .leading, spacing: 4) {
                         Text(r.film).font(.headline)
                         Text(details(r)).font(.subheadline).foregroundStyle(.secondary)
                         actions(r).buttonBorderShape(.capsule).padding(.top, 8)
                     }
                     .padding(.vertical, 4)
+                    // Paired, finished rolls are looked at on the computer.
+                    if !store.canAdd || r.frames == nil { row } else { NavigationLink(value: r.id) { row }.accessibilityIdentifier("finished-\(r.film)") }
                 }
             }
         }
@@ -49,10 +55,52 @@ struct LabView: View {
         let last: String? = switch r.status {
         case "exposed": day(r.finishedOn).map { "finished \($0)" }
         case "at_lab": day(r.sentOn).map { "sent \($0)" }
+        case "scanned": day(r.scannedOn).map { "scanned \($0)" }
         default: day(r.returnedOn).map { "developed \($0)" }
         }
         return [r.code, store.library.camera(r.cameraId)?.name, r.status == "exposed" ? nil : r.lab.map { $0 == "home" ? "Home" : $0 }, last].compactMap { $0 }.joined(separator: " · ")
     }
+}
+
+/// A finished roll with its frames, without a computer.
+private struct FinishedRollView: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let rollId: Int
+    @State private var editing: Frame?
+    @State private var deleting = false
+
+    var body: some View {
+        if let roll = store.roll(rollId) {
+            let lib = store.library
+            List {
+                Section {
+                    row("Camera", lib.camera(roll.cameraId)?.name)
+                    row("Shot at", "ISO \(roll.shotIso ?? roll.boxIso)")
+                    row("Loaded", day(roll.loadedOn))
+                    row("Finished", day(roll.finishedOn))
+                    row("Lab", roll.lab.map { $0 == "home" ? "Developed at home" : $0 })
+                    row("Developed", day(roll.returnedOn))
+                    row("Scanned", day(roll.scannedOn))
+                    row("Film and development", (roll.priceCents ?? 0) + (roll.devCostCents ?? 0) > 0 ? money((roll.priceCents ?? 0) + (roll.devCostCents ?? 0)) : nil)
+                }
+                Section(roll.shots.isEmpty ? "No frames logged" : counted(roll.shots.count, "frame")) {
+                    ForEach(roll.shots) { f in
+                        Button { editing = f } label: { FrameRow(frame: f, lens: lib.lens(f.lensId)?.name, photo: store.photo(f)) }.buttonStyle(.plain).accessibilityIdentifier("frame-\(f.number)")
+                    }
+                }
+                if store.computer == nil && roll.id < 0 { Section { Button("Delete this roll", role: .destructive) { deleting = true }.frame(minHeight: 44) } }
+            }
+            .navigationTitle(roll.film).navigationBarTitleDisplayMode(.inline)
+            .sheet(item: $editing) { FrameEditor(frame: $0, roll: roll) }
+            .confirmationDialog("Delete this roll?", isPresented: $deleting, titleVisibility: .visible) {
+                Button("Delete roll", role: .destructive) { dismiss(); store.delete(roll) }
+            } message: { Text("Its \(counted(roll.shots.count, "frame"))\(roll.shots.contains { store.photo($0) != nil } ? " and reference photos" : "") will be deleted for good.") }
+        } else { ContentUnavailableView("This roll is no longer here", systemImage: "film") }
+    }
+    @ViewBuilder
+    private func row(_ name: String, _ value: String?) -> some View { if let value { LabeledContent(name, value: value) } }
+    private func day(_ s: String?) -> String? { s.map { dayText($0, .dateTime.day().month(.abbreviated).year()) } }
 }
 
 private struct StepView: View {
@@ -64,6 +112,7 @@ private struct StepView: View {
     @State private var date = Date.now
 
     private var sending: Bool { step.to == "at_lab" }
+    private var scanning: Bool { step.to == "scanned" }
     private var atHome: Bool { !sending && step.roll.status == "exposed" }
 
     var body: some View {
@@ -71,21 +120,21 @@ private struct StepView: View {
             Form {
                 Section {
                     LabeledContent("Film", value: step.roll.film)
-                    if !atHome {
+                    if !atHome && !scanning {
                         LabeledContent("Lab") { TextField("Name", text: $lab).multilineTextAlignment(.trailing).accessibilityIdentifier("lab") }
                         ForEach((store.library.labs ?? []).filter { $0 != lab }.prefix(3), id: \.self) { l in Button(l) { lab = l } }
                     }
-                    DatePicker(sending ? "Sent" : "Developed", selection: $date, displayedComponents: .date)
+                    DatePicker(sending ? "Sent" : scanning ? "Scanned" : "Developed", selection: $date, displayedComponents: .date)
                 }
-                if !sending { Section { LabeledContent("Development cost") { TextField("None", text: $cost).keyboardType(.decimalPad).multilineTextAlignment(.trailing) } } }
+                if !sending && !scanning { Section { LabeledContent("Development cost") { TextField("None", text: $cost).keyboardType(.decimalPad).multilineTextAlignment(.trailing) } } }
             }
-            .navigationTitle(sending ? "Send to lab" : atHome ? "Developed at home" : "Mark developed").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(sending ? "Send to lab" : scanning ? "Mark scanned" : atHome ? "Developed at home" : "Mark developed").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         let name = lab.trimmingCharacters(in: .whitespaces)
-                        if sending { store.sendToLab(step.roll, lab: name, on: date) } else { store.developed(step.roll, lab: atHome ? "home" : name, cents: Cents.parse(cost), on: date) }
+                        if sending { store.sendToLab(step.roll, lab: name, on: date) } else if scanning { store.scanned(step.roll, on: date) } else { store.developed(step.roll, lab: atHome ? "home" : name, cents: Cents.parse(cost), on: date) }
                         dismiss()
                     }
                     .disabled(!cost.isEmpty && Cents.parse(cost) == nil)

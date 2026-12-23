@@ -38,7 +38,10 @@ public struct Answer: Decodable, Sendable {
 public extension Notebook {
     /// The next message. `without` are photos that couldn't be read.
     func letter(limit: Int = 500, photos most: Int = 40) -> Letter {
-        Letter(changes: outgoing(limit: limit), photos: waitingPhotos.prefix(most).compactMap { id in photos[id].map { .init(client_id: id, file: $0.file) } })
+        let out = outgoing(limit: limit), sent = Set(out.map(\.id))
+        // A photo can't arrive before its frame.
+        let later = Set(waiting.filter { $0.kind == .frame && !sent.contains($0.id) }.compactMap { $0.fields["client_id"]?.string })
+        return Letter(changes: out, photos: waitingPhotos.filter { !later.contains($0) }.prefix(most).compactMap { id in photos[id].map { .init(client_id: id, file: $0.file) } })
     }
 
     /// Takes in the computer's answer. Returns the photo files that are no longer needed.
@@ -50,7 +53,7 @@ public extension Notebook {
             if p.ok { uploaded(id, file: p.file) } else { refusedPhoto(id, p.error ?? "Your computer couldn't save this photo") }
         }
         // It may have been left before the last sync over Wi-Fi.
-        guard var lib = a.state, a.at > synced.at ?? 0 else { return [] }
+        guard var lib = a.state, a.at > synced.at ?? 0, canTake(lib) else { return [] }
         lib.at = a.at
         return refresh(lib, at: Date(timeIntervalSince1970: a.at / 1000))
     }
