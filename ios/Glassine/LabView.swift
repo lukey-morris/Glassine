@@ -20,7 +20,6 @@ struct LabView: View {
                 }
                 section("At the lab", rolls.filter { $0.status == "at_lab" }) { r in Button("Mark developed") { step = Step(roll: r, to: "developed") }.buttonStyle(.bordered) }
                 section("Ready to scan", rolls.filter { $0.status == "developed" }) { r in
-                    // An older computer doesn't take this from the phone.
                     if store.canAdd { Button("Mark scanned") { step = Step(roll: r, to: "scanned") }.buttonStyle(.bordered) }
                 }
                 section("Scanned", rolls.filter { $0.status == "scanned" }.sorted { ($0.scannedOn ?? "") > ($1.scannedOn ?? "") }) { _ in EmptyView() }
@@ -44,8 +43,8 @@ struct LabView: View {
                         actions(r).buttonBorderShape(.capsule).padding(.top, 8)
                     }
                     .padding(.vertical, 4)
-                    // A roll finished on the computer has no frames here.
-                    if r.frames == nil { row } else { NavigationLink(value: r.id) { row }.accessibilityIdentifier("finished-\(r.film)") }
+                    // Paired, finished rolls are looked at on the computer.
+                    if !store.canAdd || r.frames == nil { row } else { NavigationLink(value: r.id) { row }.accessibilityIdentifier("finished-\(r.film)") }
                 }
             }
         }
@@ -63,7 +62,7 @@ struct LabView: View {
     }
 }
 
-/// A roll finished on this phone, with its frames.
+/// A finished roll with its frames, without a computer.
 private struct FinishedRollView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -126,7 +125,7 @@ private struct StepView: View {
                         ForEach((store.library.labs ?? []).filter { $0 != lab }.prefix(3), id: \.self) { l in Button(l) { lab = l } }
                     }
                     DatePicker(sending ? "Sent" : scanning ? "Scanned" : "Developed", selection: $date, displayedComponents: .date)
-                } footer: { if scanning && store.computer != nil { Text("After it syncs, find this roll in Glassine on your computer, where you can add its scans.") } }
+                }
                 if !sending && !scanning { Section { LabeledContent("Development cost") { TextField("None", text: $cost).keyboardType(.decimalPad).multilineTextAlignment(.trailing) } } }
             }
             .navigationTitle(sending ? "Send to lab" : scanning ? "Mark scanned" : atHome ? "Developed at home" : "Mark developed").navigationBarTitleDisplayMode(.inline)

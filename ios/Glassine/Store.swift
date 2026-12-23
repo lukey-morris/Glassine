@@ -12,7 +12,7 @@ final class Store {
     private(set) var computer: Computer?
     private(set) var sync = SyncState.idle
     private(set) var saveError: String?
-    /// Used without a computer, by choice or after forgetting one.
+    /// Used without a computer, chosen on the welcome screen.
     private(set) var alone = UserDefaults.standard.bool(forKey: "alone") { didSet { UserDefaults.standard.set(alone, forKey: "alone") } }
     var pairingError: String?
     let location = LocationFinder()
@@ -60,8 +60,8 @@ final class Store {
 
     func startAlone() { notebook.start(); alone = true }
 
-    /// Whether gear and film can be added here. An older computer couldn't take them.
-    var canAdd: Bool { computer == nil || library.adds != nil || notebook.hasOwn }
+    /// Whether this phone looks after the whole library. Paired, it's a companion: gear, new films and scanning are the computer's.
+    var canAdd: Bool { computer == nil }
 
     @discardableResult
     func addCamera(_ name: String, format: String, lensId: Int?, serial: String) -> Int { defer { syncSoon() }; return notebook.addCamera(name, format: format, lensId: lensId, serial: serial) }
@@ -95,10 +95,9 @@ final class Store {
         } catch { pairingError = Self.explain(error); return false }
     }
 
-    /// Forget the computer. Everything here stays, and the phone carries on alone.
+    /// Forget the computer and go back to the welcome screen. Everything here stays, for either choice there.
     func unpair() {
         if let computer { notebook.unpaired(from: computer.fingerprint) }
-        startAlone()
         Keychain.token = nil
         token = nil
         computer = nil

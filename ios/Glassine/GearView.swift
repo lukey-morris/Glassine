@@ -25,7 +25,7 @@ struct GearView: View {
             .navigationTitle("Gear").navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: Item.self) { GearEditor(item: $0) }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: store.canAdd ? .cancellationAction : .confirmationAction) { Button("Done") { dismiss() } }
                 if store.canAdd {
                     ToolbarItem(placement: .primaryAction) {
                         Menu("Add gear", systemImage: "plus") {
@@ -143,7 +143,7 @@ private struct GearEditor: View {
     private var gearId: Int { store.notebook.current(item.gearId) }
 
     var body: some View {
-        // With an older computer only the serial number can be changed here.
+        // Paired, only the serial number can be changed here.
         let full = store.canAdd, taken = full && draft != before && draft.isTaken(item.kind, store.library, except: gearId)
         Form {
             if full { GearFields(kind: item.kind, draft: $draft, inUse: item.inUse, taken: taken) } else { Section { SerialField(serial: $draft.serial) } }

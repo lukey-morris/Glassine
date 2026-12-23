@@ -12,7 +12,7 @@ struct WelcomeView: View {
             Text("Glassine").font(.largeTitle.bold())
             Text("Keep track of your film, and log every frame as you shoot it.").multilineTextAlignment(.center)
             Spacer()
-            Text("Use it on its own, or with Glassine on your computer. You can pair them later and bring everything across.").font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text("Use it on its own, or as a companion to Glassine on your computer. You can start on your iPhone and pair later.").font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
             VStack(spacing: 8) {
                 Button("Use on this iPhone") { store.startAlone() }.buttonStyle(InkButton())
                 Button { pairing = true } label: { Text("Pair with my computer").font(.headline).frame(maxWidth: .infinity, minHeight: 52).contentShape(.rect) }

@@ -83,6 +83,11 @@ final class GlassineUITests: XCTestCase {
         shot("1f-lab")
         tap(row, toOpen: app.buttons["frame-2"].firstMatch, in: app)
         shot("1g-finished-roll")
+        app.navigationBars["Kodak Gold 200"].buttons.firstMatch.tap() // back, as the tab stays on the roll
+        tap(app.buttons["Mark scanned"], toOpen: app.navigationBars["Mark scanned"], in: app)
+        app.navigationBars.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Scanned"].waitForExistence(timeout: 5) || app.staticTexts["SCANNED"].exists, app.debugDescription)
+        shot("1g-scanned")
         app.tabBars.buttons["Stats"].tap()
         XCTAssertTrue(labelled("Mamiya 7", in: app).waitForExistence(timeout: 5) || app.descendants(matching: .any)["Mamiya 7, 1 roll"].exists, app.debugDescription)
         shot("1h-stats")
@@ -116,13 +121,6 @@ final class GlassineUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Leica M4"].waitForExistence(timeout: 40), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Mamiya 7"].exists, "what was added before pairing is still here")
         shot("2-cameras")
-        app.tabBars.buttons["Lab"].tap()
-        tap(app.descendants(matching: .any)["finished-Kodak Gold 200"].firstMatch, toOpen: app.buttons["frame-2"].firstMatch, in: app) // still has its frames
-        app.navigationBars["Kodak Gold 200"].buttons.firstMatch.tap() // back, as the tab stays on the roll
-        tap(app.buttons["Mark scanned"].firstMatch, toOpen: app.navigationBars["Mark scanned"], in: app)
-        shot("2b-mark-scanned")
-        app.navigationBars.buttons["Save"].tap()
-        app.tabBars.buttons["Cameras"].tap()
 
         // An empty camera: load film, then log.
         app.buttons["Load film"].firstMatch.tap()
@@ -206,6 +204,7 @@ final class GlassineUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Gear"].waitForExistence(timeout: 10), app.debugDescription)
         tap(app.buttons["Gear"], toOpen: app.navigationBars["Gear"], in: app)
         shot("12-gear")
+        XCTAssertFalse(app.buttons["Add gear"].exists, "paired, gear is added on the computer")
         let serial = app.textFields["serial"]
         tap(app.buttons["gear-Olympus XA"].firstMatch, toOpen: serial, in: app)
         serial.tap()

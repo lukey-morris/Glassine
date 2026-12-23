@@ -19,13 +19,13 @@ struct SyncDetails: View {
         let n = store.notebook
         List {
             if store.computer == nil {
-                Section { PairSteps().padding(.vertical, 8) } footer: { Text("Everything on this iPhone goes across to your computer, and you can keep logging while it does. Glassine for Mac, Windows and Linux is free.") }
+                Section { PairSteps().padding(.vertical, 8) } footer: { Text("Everything on this iPhone goes across to your computer. From then on this app is its companion: you log shots here, and add cameras and lenses on the computer. Glassine for Mac, Windows and Linux is free.") }
             } else { paired(n) }
         }
         .navigationTitle(store.computer == nil ? "Pair with a computer" : "Sync").navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("Discard them for good?", isPresented: $confirmDiscard, titleVisibility: .visible) { Button("Discard", role: .destructive) { store.discardRefused() } }
         .confirmationDialog("Forget this computer?", isPresented: $confirmUnpair, titleVisibility: .visible) { Button("Forget", role: .destructive) { dismiss(); store.unpair() } }
-            message: { Text("What's on this iPhone stays, and you can keep logging here." + (n.unsent > 0 ? " What hasn't synced is sent when you pair with the same computer again." : "")) }
+            message: { Text(n.unsent > 0 ? "What hasn't synced stays on this iPhone, and is sent when you pair with the same computer again." : "You can pair again at any time.") }
     }
 
     @ViewBuilder

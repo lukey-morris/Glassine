@@ -6,8 +6,8 @@ Logs shots in the field. It works on its own, or syncs with the desktop app over
 - Load film, finish a roll, edit any frame, take a reference photo per frame, and scan film boxes into stock.
 - Focus distance, exposure mode and double exposures, for the frames where they matter.
 - **Stock**: what's left and what expires first. Add film, move rolls between fridge, freezer, shelf and camera, correct an expiry or remove rolls.
-- **Gear**: add cameras and lenses, correct them, give them serial numbers, and archive what you no longer use.
-- **Lab**: send finished rolls to the lab, and mark them developed and scanned.
+- **Gear**: give cameras and lenses serial numbers, and archive what you no longer use. Without a computer, add and correct them too.
+- **Lab**: send finished rolls to the lab and mark them developed. Without a computer, open them to see their frames and mark them scanned.
 - **Stats**: yearly stats, from the desktop app as of the last sync, or worked out on the phone without one.
 - **Frame map**: open a frame to see where it was taken, whether it was logged on the phone or the computer. The map is Apple's, so Apple sees which area you look at.
 - **Settings**: whether shots save your location, vibration, keeping the screen on, light or dark, and which tab opens first.
@@ -26,7 +26,7 @@ You need a Mac with Xcode 27 and your Apple Developer account.
 
 Everything works except scans. Finished rolls keep their frames on the phone. The film list is the desktop app's: run `node scripts/ios-films.js` after changing `server/src/seed.js`.
 
-Pair later, and it all goes across. Cameras, lenses, films and rolls added on the phone have ids below zero until the computer answers with its own (`Core/…/Own.swift`). A camera, lens or film the computer has already is used instead of added twice. The desktop app says it can take them with `adds` in `/sync/state`. An older one is left alone, and the phone keeps everything until it's updated.
+Pair later, and it all goes across. From then on the phone is the computer's companion: gear and new films are added there, and so are scans (`Store.canAdd`). Cameras, lenses, films and rolls added on the phone have ids below zero until the computer answers with its own (`Core/…/Own.swift`). A camera, lens or film the computer has already is used instead of added twice. The desktop app says it can take them with `adds` in `/sync/state`. An older one is left alone, and the phone keeps everything until it's updated.
 
 ## How syncing works
 
