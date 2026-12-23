@@ -43,3 +43,4 @@ Pair later, and it all goes across. From then on the phone is the computer's com
 - `Core/`: the data, the offline queue and the messages. No iPhone needed: `swift test --package-path ios/Core`.
 - `Glassine/`: the screens, camera, location and network.
 - `GlassineUITests/`: logs a roll on a simulated iPhone against a real desktop server (`scripts/ios-test-server.js`). See `.github/workflows/ios.yml`.
+- `GlassineUITests/StoreScreenshots.swift`: takes the App Store screenshots from a made-up library (`Glassine/Demo.swift`, debug builds only). Skipped unless `TEST_RUNNER_STORE_SHOTS=1` is set.

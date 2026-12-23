@@ -41,6 +41,9 @@ final class Store {
                 try? FileManager.default.moveItem(at: Self.notebookFile, to: Self.folder.appending(path: "notebook-unreadable-\(Int(Date.now.timeIntervalSince1970)).json"))
             }
         }
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["DEMO"] == "1", notebook == Notebook() { notebook = Demo.notebook(); alone = true }
+        #endif
         library = notebook.library
         token = Keychain.token
         if token != nil, let data = try? Data(contentsOf: Self.computerFile) { computer = try? JSONDecoder().decode(Computer.self, from: data) }

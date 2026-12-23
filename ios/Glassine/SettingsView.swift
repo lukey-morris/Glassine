@@ -47,6 +47,10 @@ struct SettingsView: View {
                 Section("Sync") {
                     NavigationLink { SyncDetails() } label: { LabeledContent("Computer", value: store.computer?.name ?? "Not paired") }
                 }
+                Section {
+                    Link("Help and support", destination: URL(string: "https://lukeymorris.com/glassine-support.html")!)
+                    Link("Privacy policy", destination: URL(string: "https://lukeymorris.com/glassine-privacy.html")!)
+                }
                 Section { LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") }
                     footer: { if store.computer != nil { Text("These settings are for this iPhone. Your library's settings are in Glassine on your computer.") } }
             }

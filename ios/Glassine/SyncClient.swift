@@ -82,7 +82,7 @@ private final class Pin: NSObject, URLSessionDelegate {
 
 /// The token that proves this phone was paired.
 enum Keychain {
-    private static let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.morrisindustries.glassine.sync", kSecAttrAccount as String: "token"]
+    private static let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.lukeymorris.glassine.sync", kSecAttrAccount as String: "token"]
     static var token: String? {
         get {
             var out: CFTypeRef?

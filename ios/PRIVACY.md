@@ -32,4 +32,6 @@ Your data stays until you delete it. Deleting the app removes what's on your iPh
 
 ## Changes and questions
 
-If this policy changes, the new version will be on this page with a new date. For questions, open an issue at https://github.com/lukey-morris/Glassine/issues.
+If this policy changes, the new version will be on this page with a new date. For questions, email hello@lukeymorris.com.
+
+<!-- Published at https://lukeymorris.com/glassine-privacy.html. Change both together. -->
