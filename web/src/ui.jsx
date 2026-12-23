@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { STATUS_LABEL, month, day } from './format.js';
+import { STATUS_LABEL, month, day, date } from './format.js';
 import Icon from './icons.jsx';
 import PlaceInput from './PlaceInput.jsx';
 import GearPicker from './picker.jsx';
@@ -98,6 +98,20 @@ export function ExpiryBadge({ state, date }) {
 
 export const StatusBadge = ({ status }) => <span className={`status status-${status}`}>{STATUS_LABEL[status] || status}</span>;
 
+/** A date with an optional time, as 'YYYY-MM-DD' or 'YYYY-MM-DDTHH:MM'. A browser's own date-and-time box shows nothing for a day without a time. */
+export function DateTime({ label, value, onChange, required }) {
+  const d = date(value), t = String(value ?? '').slice(11, 19);
+  return (
+    <div className="datetime" role="group" aria-label={label}>
+      {label}
+      <div>
+        <input type="date" aria-label={`${label}, date`} value={d} required={required} onChange={(e) => onChange(e.target.value && e.target.value + (t && `T${t}`))} />
+        <input type="time" aria-label={`${label}, time`} step={t.length > 5 ? 1 : undefined} value={t} disabled={!d} onChange={(e) => onChange(d + (e.target.value && `T${e.target.value}`))} />
+      </div>
+    </div>
+  );
+}
+
 /** Simple form driven by field specs: { k, label, type?, options?, wide?, step?, gear? }. gear: props for a film, camera or lens picker. place: a place search; (place, value) => other fields to set. */
 export function Fields({ fields, value, onChange }) {
   const set = (k, v) => onChange({ ...value, [k]: v });
@@ -116,6 +130,8 @@ export function Fields({ fields, value, onChange }) {
         <PlaceInput key={f.k} label={f.label} wide={f.wide} value={value[f.k]} onChange={(v, p) => onChange({ ...value, [f.k]: v, ...f.place(p, value) })} />
       ) : f.gear ? (
         <GearPicker key={f.k} label={f.label} required={f.required} wide={f.wide} {...f.gear} value={value[f.k] ?? ''} onChange={(v) => set(f.k, v)} />
+      ) : f.type === 'datetime-local' ? (
+        <DateTime key={f.k} label={f.label} value={value[f.k]} onChange={(v) => set(f.k, v)} />
       ) : (
         <label key={f.k} className={f.wide ? 'wide' : ''}>
           {f.label}
