@@ -48,7 +48,7 @@ struct SettingsView: View {
                     NavigationLink { SyncDetails() } label: { LabeledContent("Computer", value: store.computer?.name ?? "Not paired") }
                 }
                 Section { LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") }
-                    footer: { Text("These settings are for this iPhone. Your library's settings are in Glassine on your computer.") }
+                    footer: { if store.computer != nil { Text("These settings are for this iPhone. Your library's settings are in Glassine on your computer.") } }
             }
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }

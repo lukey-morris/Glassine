@@ -32,6 +32,10 @@ public struct Stock: Codable, Identifiable, Equatable, Sendable {
     public var id: Int
     public var name: String
     public var boxIso: Int
+    // Only for films added on the phone.
+    public var manufacturer: String?
+    public var type: String?
+    public var process: String?
 }
 
 public struct Barcode: Codable, Equatable, Sendable {
@@ -155,6 +159,20 @@ public struct Frame: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
+/// The camera that took over a roll, from which frame.
+public struct Segment: Codable, Equatable, Sendable {
+    public var cameraId: Int
+    public var start: Int
+
+    static func text(_ all: [Segment]) -> String { all.map { "\($0.cameraId):\($0.start)" }.joined(separator: ",") }
+    static func parse(_ text: String?) -> [Segment]? {
+        text.map { $0.split(separator: ",").compactMap { s in
+            let p = s.split(separator: ":").compactMap { Int($0) }
+            return p.count == 2 ? Segment(cameraId: p[0], start: p[1]) : nil
+        } }
+    }
+}
+
 public struct Roll: Codable, Identifiable, Equatable, Sendable {
     public var id: Int
     public var code: String?
@@ -175,6 +193,13 @@ public struct Roll: Codable, Identifiable, Equatable, Sendable {
     public var sentOn: String?
     public var returnedOn: String?
     public var frames: [Frame]?
+    // Only for rolls added on the phone, until the computer has them.
+    public var purchasedOn: String?
+    public var priceCents: Int?
+    public var devCostCents: Int?
+    public var scannedOn: String?
+    /// Set once the roll has been taken out part-shot.
+    public var segments: [Segment]?
 
     public var shots: [Frame] { frames ?? [] }
     public var nextNumber: Int { (shots.map(\.number).max() ?? 0) + 1 }
@@ -204,8 +229,22 @@ public struct Library: Codable, Equatable, Sendable {
     public var relay: Relay?
     /// The computer's clock when it made this copy, in milliseconds.
     public var at: Double?
+    /// Set when the computer takes cameras, lenses and film added on the phone.
+    public var adds: Int?
 
     public init() {}
+
+    /// A roll wherever it is: in a camera, part-shot, in stock or finished.
+    public func roll(_ id: Int) -> Roll? { (loaded + (parked ?? []) + (developing ?? []) + inStock).first { $0.id == id } }
+
+    /// Whether another camera or lens has this name, so it needs a serial number of its own to be told apart.
+    public func isTaken(_ kind: Notebook.Gear, name: String, format: String?, serial: String?, except id: Int? = nil) -> Bool {
+        let same = { (a: String?, b: String?) in (a ?? "").lowercased() == (b ?? "").lowercased() }
+        return switch kind {
+        case .cameras: cameras.contains { $0.id != id && same($0.name, name) && $0.format == format && same($0.serial, serial) }
+        case .lenses: lenses.contains { $0.id != id && same($0.name, name) && same($0.serial, serial) }
+        }
+    }
 
     /// Whether the computer keeps focus distance, exposure mode and extra exposures. An older one would drop them without saying so.
     public var canLogDetails: Bool { formats != nil }

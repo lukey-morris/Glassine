@@ -7,6 +7,7 @@ struct CamerasView: View {
     @State private var path: [Int] = [] // roll ids
     @State private var loading: Camera?
     @State private var showGear = false
+    @State private var adding = false
 
     var body: some View {
         let lib = store.library
@@ -30,7 +31,13 @@ struct CamerasView: View {
             }
             .overlay {
                 if lib.camerasInUse.isEmpty {
-                    ContentUnavailableView("No cameras yet", systemImage: "camera", description: Text(store.notebook.syncedAt == nil ? "They appear after the first sync." : "Add your cameras in Glassine on your computer, then pull down to sync."))
+                    ContentUnavailableView {
+                        Label("No cameras yet", systemImage: "camera")
+                    } description: {
+                        Text(store.canAdd ? "Add the camera you're shooting with to start logging." : store.notebook.syncedAt == nil ? "They appear after the first sync." : "Add your cameras in Glassine on your computer, then pull down to sync.")
+                    } actions: {
+                        if store.canAdd { Button("Add a camera") { adding = true }.buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large) }
+                    }
                 }
             }
             .navigationTitle("Cameras")
@@ -38,6 +45,7 @@ struct CamerasView: View {
             .syncing()
             .toolbar { if lib.canManageStock { ToolbarItem(placement: .topBarTrailing) { Button("Gear", systemImage: "camera.badge.ellipsis") { showGear = true } } } }
             .sheet(isPresented: $showGear) { GearView() }
+            .sheet(isPresented: $adding) { NewGear(kind: .cameras) }
             .sheet(item: $loading) { cam in LoadView(camera: cam) { path = [$0] } }
         }
     }
@@ -88,6 +96,7 @@ struct LoadView: View {
     let loaded: (Int) -> Void
     @State private var chosen: Roll?
     @State private var iso = ""
+    @State private var adding: NewFilm?
 
     var body: some View {
         let rolls = store.library.inStock.filter { $0.format == camera.format }
@@ -109,7 +118,7 @@ struct LoadView: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(r.film).foregroundStyle(.primary)
-                                    Text([counted(rolls.filter { same($0, r) }.count, "roll"), r.exposures.map { "\($0) exposures" }, r.expiresOn.map { "expires \($0.prefix(7))" }].compactMap { $0 }.joined(separator: " · "))
+                                    Text([counted(rolls.filter { same($0, r) }.count, "roll"), r.exposures.map { "\($0) exposures" }, r.expiresOn.map { "expires \(dayText($0, .dateTime.month(.abbreviated).year()))" }].compactMap { $0 }.joined(separator: " · "))
                                         .font(.subheadline).foregroundStyle(.secondary)
                                 }
                                 Spacer()
@@ -123,7 +132,16 @@ struct LoadView: View {
                 }
                 if chosen != nil { Section("Shoot at ISO") { TextField("ISO", text: $iso).keyboardType(.numberPad) } }
             }
-            .overlay { if rolls.isEmpty && parked.isEmpty { ContentUnavailableView("No \(formatNames[camera.format] ?? camera.format) film in stock", systemImage: "film", description: Text("Add it on the Stock tab, then sync.")) } }
+            .overlay {
+                if rolls.isEmpty && parked.isEmpty {
+                    ContentUnavailableView {
+                        Label("No \(formatNames[camera.format] ?? camera.format) film in stock", systemImage: "film")
+                    } description: { Text(store.canAdd ? "Add the film you have, then load it." : "Add it on the Stock tab, then sync.") } actions: {
+                        if store.canAdd { Button("Add film") { adding = NewFilm(format: camera.format, once: true) }.buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large) }
+                    }
+                }
+            }
+            .sheet(item: $adding) { AddFilmView(start: $0) }
             .navigationTitle("Load \(camera.name)").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

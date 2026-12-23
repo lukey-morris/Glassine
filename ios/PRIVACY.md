@@ -1,0 +1,35 @@
+# Privacy policy: Glassine for iPhone
+
+Last updated: 23 December 2026
+
+Glassine doesn't collect your data. There's no Glassine account, no advertising, no analytics and no tracking, and nothing you record is sent to the people who make it.
+
+## What the app keeps
+
+The app keeps what you enter: your rolls, shots, film stock, cameras, lenses and notes. If you allow it, it also keeps where each shot was taken and the reference photos you take. All of this is stored on your iPhone, and is included in your iPhone's backups if you have those turned on.
+
+## Permissions
+
+- **Location** saves where a shot was taken, and is used only while a roll is open. You can turn it off in Glassine's Settings or in iPhone Settings.
+- **Camera** scans the pairing code and film boxes, and takes reference photos. Scanning doesn't save a picture.
+- **Local network** lets the app find Glassine on your computer.
+
+The app works without location, and without a computer.
+
+## Where your data goes
+
+Nowhere, unless you use one of these:
+
+- **Your computer.** Pairing is optional. If you pair the app with Glassine on your computer, they send each other your log over your own Wi-Fi. The connection is encrypted.
+- **Your website, if you turn on cloud sync.** This is off by default. Your phone and computer then leave encrypted messages on a website you choose. Only your phone and computer have the key. The website's host can see your internet address and how much data is stored, but not what's in it.
+- **Apple Maps.** When you look at the map for a shot, Apple provides the map, so Apple receives the area being shown. See [Apple's privacy policy](https://www.apple.com/legal/privacy/).
+
+If you share app diagnostics with developers in iPhone Settings, Apple may pass on crash reports. They don't contain your log.
+
+## Keeping and deleting your data
+
+Your data stays until you delete it. Deleting the app removes what's on your iPhone, and without a computer that's the only copy apart from your iPhone's backups. What has synced stays on your computer, where you can delete it in Glassine. Turning off cloud sync removes the messages from your website.
+
+## Changes and questions
+
+If this policy changes, the new version will be on this page with a new date. For questions, open an issue at https://github.com/lukey-morris/Glassine/issues.

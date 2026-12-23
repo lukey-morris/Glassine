@@ -105,3 +105,61 @@ public struct Stats: Codable, Equatable, Sendable, Identifiable {
     public var lenses: [Count]
     public var id: String { year ?? "all" }
 }
+
+// Worked out on the phone while there's no computer to do it. The same rules as server/src/routes/insights.js.
+
+extension Roll {
+    var shotDay: String { loadedOn ?? finishedOn ?? sentOn ?? returnedOn ?? purchasedOn ?? "" }
+    /// Every camera it was in.
+    var cameraIds: Set<Int> { Set((segments?.map(\.cameraId) ?? []) + [cameraId].compactMap { $0 }) }
+    func cameraId(at number: Int) -> Int? { segments?.last { $0.start <= number }?.cameraId ?? cameraId }
+}
+
+extension LowStock {
+    static func all(_ lib: Library, today: String = String(LocalTime.string(.now).prefix(10)), limit: Int = 2) -> [LowStock] {
+        let shot = lib.loaded + (lib.parked ?? []) + (lib.developing ?? [])
+        let yearAgo = String(format: "%04d", (Int(today.prefix(4)) ?? 0) - 1) + today.dropFirst(4)
+        return Dictionary(grouping: shot + lib.inStock) { "\($0.stockId)-\($0.format)" }.values.compactMap { mine in
+            let left = mine.filter { $0.status == "in_stock" }.count, used = mine.filter { $0.status != "in_stock" }
+            guard left <= limit, !used.isEmpty, left > 0 || (used.count > 1 && used.contains { $0.shotDay >= yearAgo }) else { return nil }
+            return LowStock(stockId: mine[0].stockId, stock: mine[0].film, format: mine[0].format, left: left)
+        }
+        .sorted { ($0.left, $0.stock.lowercased(), $0.format) < ($1.left, $1.stock.lowercased(), $1.format) }
+    }
+}
+
+extension Stats {
+    /// Every year that has rolls, newest first, then all of them together.
+    static func all(_ lib: Library) -> [Stats] {
+        let rolls = lib.loaded + (lib.parked ?? []) + (lib.developing ?? [])
+        guard !rolls.isEmpty else { return [] }
+        let byYear = Dictionary(grouping: rolls) { String($0.shotDay.prefix(4)) }
+        let years = byYear.keys.filter { !$0.isEmpty }.sorted(by: >)
+        return years.map { summary(byYear[$0]!, year: $0, lib) } + [summary(rolls, year: nil, lib)]
+    }
+
+    private static func summary(_ rolls: [Roll], year: String?, _ lib: Library) -> Stats {
+        var films: [Int: Int] = [:], cameras: [Int: Int] = [:], lenses: [Int: Int] = [:]
+        var cents = 0, priced = 0, pricedFrames = 0
+        for r in rolls {
+            films[r.stockId, default: 0] += 1
+            for c in r.cameraIds { cameras[c, default: 0] += 1 }
+            for f in r.shots { if let l = f.lensId ?? lib.camera(r.cameraId(at: f.number))?.defaultLensId { lenses[l, default: 0] += 1 } }
+            guard r.priceCents != nil || r.devCostCents != nil else { continue }
+            let cost = (r.priceCents ?? 0) + (r.devCostCents ?? 0), n = r.shots.isEmpty ? r.exposures ?? 0 : r.shots.count
+            cents += cost
+            if r.status != "loaded" && n > 0 { priced += cost; pricedFrames += n } // one still in the camera would look far too dear
+        }
+        let frames = { (rs: [Roll]) in rs.reduce(0) { $0 + $1.shots.count } }
+        let top = { (counts: [Int: Int], name: (Int) -> String?) in
+            Array(counts.map { Count(id: $0.key, name: name($0.key), count: $0.value) }.sorted { ($1.count, $0.name ?? "") < ($0.count, $1.name ?? "") }.prefix(10))
+        }
+        let months = year == nil ? nil : (1...12).map { m in
+            let mine = rolls.filter { Int($0.shotDay.dropFirst(5).prefix(2)) == m }
+            return Month(month: m, rolls: mine.count, frames: frames(mine))
+        }
+        return Stats(year: year, months: months,
+                     totals: Totals(rolls: rolls.count, frames: frames(rolls), costCents: cents, costPerFrameCents: pricedFrames > 0 ? Int((Double(priced) / Double(pricedFrames)).rounded()) : nil),
+                     films: top(films) { id in lib.stocks.first { $0.id == id }?.name }, cameras: top(cameras) { lib.camera($0)?.name }, lenses: top(lenses) { lib.lens($0)?.name })
+    }
+}

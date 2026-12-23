@@ -1,14 +1,14 @@
 # Glassine for iPhone
 
-Logs shots in the field and syncs them to the desktop app over your own Wi-Fi, or from anywhere with optional cloud sync. Needs iOS 17 or later.
+Logs shots in the field. It works on its own, or syncs with the desktop app over your own Wi-Fi, or from anywhere with optional cloud sync. Needs iOS 17 or later.
 
 - **Quick Shot**: one tap saves the frame number, time, location and the settings carried over from the frame before. It works with no signal, and never waits for GPS.
 - Load film, finish a roll, edit any frame, take a reference photo per frame, and scan film boxes into stock.
 - Focus distance, exposure mode and double exposures, for the frames where they matter.
 - **Stock**: what's left and what expires first. Add film, move rolls between fridge, freezer, shelf and camera, correct an expiry or remove rolls.
-- **Gear**: serial numbers, and archiving cameras and lenses you no longer use.
-- **Lab**: send finished rolls to the lab and mark them developed.
-- **Stats**: the desktop app's yearly stats, as of the last sync.
+- **Gear**: give cameras and lenses serial numbers, and archive what you no longer use. Without a computer, add and correct them too.
+- **Lab**: send finished rolls to the lab and mark them developed. Without a computer, open them to see their frames and mark them scanned.
+- **Stats**: yearly stats, from the desktop app as of the last sync, or worked out on the phone without one.
 - **Frame map**: open a frame to see where it was taken, whether it was logged on the phone or the computer. The map is Apple's, so Apple sees which area you look at.
 - **Settings**: whether shots save your location, vibration, keeping the screen on, light or dark, and which tab opens first.
 - Every change is saved on the phone first and stays there until the computer confirms it.
@@ -20,7 +20,13 @@ You need a Mac with Xcode 27 and your Apple Developer account.
 1. Open `ios/Glassine.xcodeproj`.
 2. Select the **Glassine** target, open **Signing & Capabilities** and choose your team.
 3. Connect the iPhone, choose it at the top of the window and press **Run**.
-4. In Glassine on your computer, open **Settings**, turn on **Sync with the Glassine iPhone app** and choose **Pair an iPhone**. Scan the code with the phone.
+4. Choose **Use on this iPhone**, or to pair: in Glassine on your computer, open **Settings**, turn on **Sync with the Glassine iPhone app** and choose **Pair an iPhone**. Scan the code with the phone.
+
+## Without a computer
+
+Everything works except scans. Finished rolls keep their frames on the phone. The film list is the desktop app's: run `node scripts/ios-films.js` after changing `server/src/seed.js`.
+
+Pair later, and it all goes across. From then on the phone is the computer's companion: gear and new films are added there, and so are scans (`Store.canAdd`). Cameras, lenses, films and rolls added on the phone have ids below zero until the computer answers with its own (`Core/…/Own.swift`). A camera, lens or film the computer has already is used instead of added twice. The desktop app says it can take them with `adds` in `/sync/state`. An older one is left alone, and the phone keeps everything until it's updated.
 
 ## How syncing works
 

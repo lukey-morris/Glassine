@@ -2,7 +2,7 @@ import Foundation
 
 /// One change made on the phone, kept until the computer confirms it. The computer accepts repeats safely.
 public struct Change: Codable, Identifiable, Equatable, Sendable {
-    public enum Kind: String, Codable, Sendable { case load, finish, frame, deleteFrame = "delete_frame", purchase, stock, remove, status, unload, reload, gear, exposure, deleteExposure = "delete_exposure" }
+    public enum Kind: String, Codable, Sendable { case load, finish, frame, deleteFrame = "delete_frame", purchase, stock, remove, status, unload, reload, gear, exposure, deleteExposure = "delete_exposure", add, roll, barcode }
     public var id: String
     public var kind: Kind
     public var fields: [String: Value]
@@ -37,10 +37,15 @@ public struct Exposure: Equatable, Sendable {
 
 /// The phone's copy of everything: the last sync, plus the changes still to be sent.
 public struct Notebook: Codable, Equatable, Sendable {
-    public private(set) var synced = Library()
-    public private(set) var changes: [Change] = []
-    public private(set) var photos: [String: Photo] = [:] // by frame client id
-    public private(set) var syncedAt: Date?
+    public internal(set) var synced = Library()
+    public internal(set) var changes: [Change] = []
+    public internal(set) var photos: [String: Photo] = [:] // by frame client id
+    public internal(set) var syncedAt: Date?
+    // Optional, as copies saved by earlier versions don't have them. See Own.swift.
+    var lastOwn: Int?
+    var aliases: [Int: Int]?
+    /// The fingerprint of the computer whose ids are in `synced`.
+    public internal(set) var home: String?
 
     public init() {}
 
@@ -50,11 +55,15 @@ public struct Notebook: Codable, Equatable, Sendable {
     public var library: Library {
         var lib = synced
         for c in changes { Self.apply(c, to: &lib) }
+        if syncedAt == nil { (lib.stats, lib.low) = (Stats.all(lib), LowStock.all(lib)) } // no computer to work them out
         return lib
     }
     public var waiting: [Change] { changes.filter { $0.error == nil } }
     public var refused: [Change] { changes.filter { $0.error != nil } }
-    public var waitingPhotos: [String] { photos.filter { !$0.value.uploaded && $0.value.error == nil }.keys.sorted() }
+    public var waitingPhotos: [String] {
+        let own = Set(ownRolls.flatMap { $0.shots.map(\.clientId) }) // the computer doesn't have these frames yet
+        return photos.filter { !$0.value.uploaded && $0.value.error == nil && !own.contains($0.key) }.keys.sorted()
+    }
     public var refusedPhotos: [String] { photos.filter { $0.value.error != nil }.keys.sorted() }
     public var unsent: Int { waiting.count + waitingPhotos.count }
 
@@ -76,29 +85,39 @@ public struct Notebook: Codable, Equatable, Sendable {
             var r = lib.loaded.remove(at: i)
             r.status = "exposed"
             r.finishedOn = f["date"]?.string
-            r.frames = nil
             lib.developing?.append(r)
         case .unload:
             guard let i = lib.loaded.firstIndex(where: { $0.id == f["roll_id"]?.int }) else { return }
             var r = lib.loaded.remove(at: i)
+            if r.id < 0, r.segments == nil, let c = r.cameraId { r.segments = [Segment(cameraId: c, start: 1)] }
             r.cameraId = nil
             r.storage = f["storage"]?.string
             if f["to"]?.string == "in_stock" {
-                (r.status, r.loadedOn, r.shotIso, r.frames) = ("in_stock", nil, nil, nil)
+                (r.status, r.loadedOn, r.shotIso, r.frames, r.segments) = ("in_stock", nil, nil, nil, nil)
                 lib.inStock.append(r)
             } else { lib.parked?.insert(r, at: 0) }
         case .reload:
             guard let i = lib.parked?.firstIndex(where: { $0.id == f["roll_id"]?.int }), var r = lib.parked?.remove(at: i) else { return }
             r.cameraId = f["camera_id"]?.int
+            if var s = r.segments, let c = r.cameraId {
+                s.removeAll { $0.start >= r.nextNumber }
+                if s.last?.cameraId != c { s.append(Segment(cameraId: c, start: r.nextNumber)) }
+                r.segments = s
+            }
             lib.loaded.insert(r, at: 0)
         case .gear:
             let id = f["gear_id"]?.int
             if f["kind"]?.string == "cameras", let i = lib.cameras.firstIndex(where: { $0.id == id }) {
                 if let v = f["archived"] { lib.cameras[i].archived = v.int }
                 if let v = f["serial"] { lib.cameras[i].serial = v.string }
+                if let v = f["name"]?.string { lib.cameras[i].name = v }
+                if let v = f["format"]?.string { lib.cameras[i].format = v }
+                if let v = f["default_lens_id"] { lib.cameras[i].defaultLensId = v.int }
             } else if f["kind"]?.string == "lenses", let i = lib.lenses.firstIndex(where: { $0.id == id }) {
                 if let v = f["archived"] { lib.lenses[i].archived = v.int }
                 if let v = f["serial"] { lib.lenses[i].serial = v.string }
+                if let v = f["name"]?.string { lib.lenses[i].name = v }
+                if let v = f["max_aperture"] { lib.lenses[i].maxAperture = v.double }
             }
         case .stock:
             guard let i = lib.inStock.firstIndex(where: { $0.id == f["roll_id"]?.int }) else { return }
@@ -106,46 +125,69 @@ public struct Notebook: Codable, Equatable, Sendable {
             if let v = f["expires_on"] { lib.inStock[i].expiresOn = v.string }
         case .remove:
             lib.inStock.removeAll { $0.id == f["roll_id"]?.int }
+            if let id = f["roll_id"]?.int, id < 0 { lib.developing?.removeAll { $0.id == id } }
         case .status:
             guard let i = lib.developing?.firstIndex(where: { $0.id == f["roll_id"]?.int }), let to = f["to"]?.string else { return }
             lib.developing?[i].status = to
             if let v = f["lab"] { lib.developing?[i].lab = v.string }
-            if to == "at_lab" { lib.developing?[i].sentOn = f["date"]?.string } else { lib.developing?[i].returnedOn = f["date"]?.string }
-        case .frame:
-            guard let i = lib.loaded.firstIndex(where: { $0.id == f["roll_id"]?.int }), let cid = f["client_id"]?.string else { return }
-            var shots = lib.loaded[i].shots
-            if let j = shots.firstIndex(where: { $0.clientId == cid }) {
-                shots[j].apply(f)
-            } else if let n = f["number"]?.int {
-                if let j = shots.firstIndex(where: { $0.number == n }) { shots[j].apply(f) } // also logged on the computer
-                else { var new = Frame(clientId: cid, number: n); new.apply(f); shots.append(new) }
+            if let v = f["dev_cost_cents"] { lib.developing?[i].devCostCents = v.int }
+            if let l = f["lab"]?.string, l != "home" { lib.labs = [l] + (lib.labs ?? []).filter { $0 != l } }
+            switch to {
+            case "at_lab": lib.developing?[i].sentOn = f["date"]?.string
+            case "scanned": lib.developing?[i].scannedOn = f["date"]?.string
+            default: lib.developing?[i].returnedOn = f["date"]?.string
             }
-            lib.loaded[i].frames = shots.sorted { $0.number < $1.number }
+        case .frame:
+            guard let cid = f["client_id"]?.string else { return }
+            change(f["roll_id"]?.int, in: &lib) { r in
+                var shots = r.shots
+                if let j = shots.firstIndex(where: { $0.clientId == cid }) {
+                    shots[j].apply(f)
+                } else if let n = f["number"]?.int {
+                    if let j = shots.firstIndex(where: { $0.number == n }) { shots[j].apply(f) } // also logged on the computer
+                    else { var new = Frame(clientId: cid, number: n); new.apply(f); shots.append(new) }
+                }
+                r.frames = shots.sorted { $0.number < $1.number }
+            }
         case .deleteFrame:
-            for i in lib.loaded.indices { lib.loaded[i].frames?.removeAll { $0.clientId == f["client_id"]?.string } }
+            change(f["roll_id"]?.int, in: &lib) { $0.frames?.removeAll { $0.clientId == f["client_id"]?.string } }
         case .exposure, .deleteExposure:
-            guard let i = lib.loaded.firstIndex(where: { $0.id == f["roll_id"]?.int }), let cid = f["client_id"]?.string,
-                  let j = lib.loaded[i].shots.firstIndex(where: { $0.number == f["number"]?.int }) else { return }
-            var all = lib.loaded[i].shots[j].exposures ?? []
-            if c.kind == .deleteExposure { all.removeAll { $0.clientId == cid } }
-            else if let k = all.firstIndex(where: { $0.clientId == cid }) { all[k].apply(f) }
-            else { var new = ExtraExposure(clientId: cid); new.apply(f); all.append(new) }
-            lib.loaded[i].frames![j].exposures = all.isEmpty ? nil : all
-        case .purchase:
+            guard let cid = f["client_id"]?.string else { return }
+            change(f["roll_id"]?.int, in: &lib) { r in
+                guard let j = r.shots.firstIndex(where: { $0.number == f["number"]?.int }) else { return }
+                var all = r.shots[j].exposures ?? []
+                if c.kind == .deleteExposure { all.removeAll { $0.clientId == cid } }
+                else if let k = all.firstIndex(where: { $0.clientId == cid }) { all[k].apply(f) }
+                else { var new = ExtraExposure(clientId: cid); new.apply(f); all.append(new) }
+                r.frames![j].exposures = all.isEmpty ? nil : all
+            }
+        case .add: addItem(f, to: &lib)
+        case .roll: addRoll(f, to: &lib)
+        case .purchase, .barcode:
             guard let code = f["barcode"]?.string, let stock = f["stock_id"]?.int, let format = f["format"]?.string else { return }
             lib.barcodes.removeAll { $0.code == code }
             lib.barcodes.append(Barcode(code: code, stockId: stock, format: format, exposures: f["exposures"]?.int, pack: f["pack"]?.int ?? 1))
         }
     }
 
+    /// Changes a roll in a camera, one that's part-shot or a finished one.
+    private static func change(_ id: Int?, in lib: inout Library, _ body: (inout Roll) -> Void) {
+        if let i = lib.loaded.firstIndex(where: { $0.id == id }) { body(&lib.loaded[i]) }
+        else if let i = lib.parked?.firstIndex(where: { $0.id == id }) { body(&lib.parked![i]) }
+        else if let i = lib.developing?.firstIndex(where: { $0.id == id }), lib.developing![i].frames != nil { body(&lib.developing![i]) }
+    }
+
     // MARK: Changing
 
-    private func ref(_ roll: Roll) -> [String: Value] {
+    func ref(_ roll: Roll) -> [String: Value] {
         var f: [String: Value] = ["roll_id": .int(roll.id), "stock_id": .int(roll.stockId)]
         if let code = roll.code { f["roll_code"] = .string(code) }
         return f
     }
-    private mutating func add(_ kind: Change.Kind, _ fields: [String: Value]) { changes.append(Change(kind, fields)) }
+    mutating func add(_ kind: Change.Kind, _ fields: [String: Value]) {
+        let c = Change(kind, current(fields))
+        if staysHere(c) { Self.apply(c, to: &synced) } else { changes.append(c) }
+    }
 
     public mutating func load(_ roll: Roll, into camera: Camera, iso: Int, at date: Date) {
         add(.load, ref(roll).merging(["camera_id": .int(camera.id), "shot_iso": .int(iso), "date": .string(LocalTime.string(date))]) { $1 })
@@ -170,7 +212,7 @@ public struct Notebook: Codable, Equatable, Sendable {
         add(.reload, ref(roll).merging(["camera_id": .int(camera.id), "date": .string(LocalTime.string(date))]) { $1 })
     }
 
-    public enum Gear: String, Sendable { case cameras, lenses }
+    public enum Gear: String, Identifiable, Sendable { case cameras, lenses; public var id: String { rawValue } }
     public mutating func setSerial(_ serial: String, _ kind: Gear, _ id: Int) { add(.gear, ["kind": .string(kind.rawValue), "gear_id": .int(id), "serial": Value(serial)]) }
     public mutating func setArchived(_ on: Bool, _ kind: Gear, _ id: Int) { add(.gear, ["kind": .string(kind.rawValue), "gear_id": .int(id), "archived": .int(on ? 1 : 0)]) }
 
@@ -186,6 +228,9 @@ public struct Notebook: Codable, Equatable, Sendable {
         add(.status, ref(roll).merging(f) { $1 })
     }
 
+    /// Without a computer the roll stays here. A computer keeps it with its scans, so it leaves the phone at the next sync.
+    public mutating func scanned(_ roll: Roll, day: String) { add(.status, ref(roll).merging(["to": .string("scanned"), "date": .string(day)]) { $1 }) }
+
     /// What the next frame starts from: the frame before it, or the camera's usual lens.
     public static func carried(_ roll: Roll, in lib: Library) -> Exposure {
         if let last = roll.shots.last { return Exposure(lensId: last.lensId, aperture: last.aperture, shutter: last.shutter) }
@@ -196,7 +241,7 @@ public struct Notebook: Codable, Equatable, Sendable {
     /// One tap, one frame. `set` holds what the user chose for this shot; the rest is carried over and marked as assumed.
     @discardableResult
     public mutating func quickShot(rollId: Int, set: [String: Value] = [:], at date: Date, lat: Double? = nil, lng: Double? = nil) -> Frame? {
-        let lib = library
+        let lib = library, rollId = current(rollId)
         guard let roll = lib.loaded.first(where: { $0.id == rollId }) else { return nil }
         let c = Self.carried(roll, in: lib)
         var f: [String: Value] = ["lens_id": Value(c.lensId), "aperture": Value(c.aperture), "shutter": Value(c.shutter)]
@@ -244,13 +289,14 @@ public struct Notebook: Codable, Equatable, Sendable {
         add(.deleteExposure, ref(roll).merging(["client_id": .string(e.clientId), "number": .int(frame.number)]) { $1 })
     }
 
-    public mutating func purchase(_ box: Barcode?, stockId: Int, format: String, exposures: Int?, boxes: Int, pack: Int, expires: String?, storage: String? = nil, cents: Int? = nil, at date: Date) {
+    /// With `own`, the rolls can be used at once. An older computer has to give them their ids first.
+    public mutating func purchase(_ box: Barcode?, stockId: Int, format: String, exposures: Int?, boxes: Int, pack: Int, expires: String?, storage: String? = nil, cents: Int? = nil, own: Bool = false, at date: Date) {
         var f: [String: Value] = ["stock_id": .int(stockId), "format": .string(format), "exposures": Value(exposures), "qty": .int(boxes * pack),
                                   "purchased_on": .string(String(LocalTime.string(date).prefix(10))), "expires_on": Value(expires)]
         if let box { f["barcode"] = .string(box.code); f["pack"] = .int(pack) }
         if let storage { f["storage"] = .string(storage) }
         if let cents { f["unit_price_cents"] = .int(cents) }
-        add(.purchase, f)
+        if own { purchaseOwn(f) } else { add(.purchase, f) }
     }
 
     /// Returns the replaced photo file, if there was one.
@@ -263,14 +309,16 @@ public struct Notebook: Codable, Equatable, Sendable {
     // MARK: Syncing
 
     /// The next changes to send, oldest first. Several rounds may be needed.
-    public func outgoing(limit: Int = 200) -> [Change] { Array(waiting.prefix(limit)) }
+    public func outgoing(limit: Int = 200) -> [Change] { addressed(waiting, limit: limit) }
 
     public mutating func received(_ results: [PushResult]) {
         for r in results {
             guard let i = changes.firstIndex(where: { $0.id == r.id }) else { continue }
-            guard r.ok else { changes[i].error = r.error ?? "Your computer didn't accept this"; continue }
+            let adds = [.add, .roll].contains(changes[i].kind)
+            guard r.ok, !adds || r.made != nil else { changes[i].error = r.error ?? "Your computer didn't accept this"; continue }
             let sent = changes.remove(at: i)
             Self.apply(sent, to: &synced) // so nothing disappears before the fresh copy arrives
+            if adds, let own = sent.fields["own_id"]?.int, let made = r.made { settle(own, as: made) }
             // The computer already knew this frame under another id: follow it in what's left to send.
             if let old = sent.fields["client_id"]?.string, let new = r.clientId, new != old {
                 for j in changes.indices where changes[j].fields["client_id"] == .string(old) { changes[j].fields["client_id"] = .string(new) }
@@ -287,9 +335,16 @@ public struct Notebook: Codable, Equatable, Sendable {
 
     /// A fresh copy from the computer. Returns the files of sent photos whose rolls are finished.
     public mutating func refresh(_ lib: Library, at date: Date) -> [String] {
+        let own = ownThings
+        // The computer doesn't send the frames of finished rolls, so keep the ones that are here.
+        let frames = Dictionary((synced.loaded + (synced.parked ?? []) + (synced.developing ?? [])).compactMap { r in r.frames.map { (r.id, $0) } }) { a, _ in a }
         synced = lib
+        if synced.developing != nil { for i in synced.developing!.indices where synced.developing![i].frames == nil { synced.developing![i].frames = frames[synced.developing![i].id] } }
         syncedAt = date
-        let shown = Set((library.loaded + (library.parked ?? [])).flatMap { $0.shots.map(\.clientId) })
+        keep(own)
+        if lib.adds != nil { offer() }
+        let now = library
+        let shown = Set((now.loaded + (now.parked ?? []) + (now.developing ?? [])).flatMap { $0.shots.map(\.clientId) })
         let old = photos.filter { $0.value.uploaded && !shown.contains($0.key) }
         for k in old.keys { photos[k] = nil }
         return old.values.map(\.file).sorted()
