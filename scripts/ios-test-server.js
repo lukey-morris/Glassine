@@ -52,7 +52,7 @@ if (mode === 'serve') {
   assert.deepEqual([xa.archived, xa.serial], [1, 'A123']);
   assert.equal((await get('/api/rolls?status=loaded')).length, 0, 'the roll taken out of it is back in stock');
   // Logged before the phone was paired.
-  const [alone] = await get('/api/rolls?status=developed');
+  const alone = (await get('/api/rolls?status=scanned')).find((r) => r.camera_name === 'Mamiya 7');
   const first = await get(`/api/rolls/${alone?.id}`);
   assert.deepEqual([first.camera_name, first.stock_name, first.format, first.lab], ['Mamiya 7', 'Gold 200', '120', 'home']);
   assert.deepEqual(first.frames.map((f) => f.number), [1, 2]);

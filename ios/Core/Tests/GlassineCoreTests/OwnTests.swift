@@ -131,6 +131,18 @@ final class OwnTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(Notebook.self, from: JSONEncoder().encode(n)), n)
     }
 
+    func testAScannedRollStaysHereWithoutAComputer() throws {
+        var n = try alone()
+        n.scanned(n.library.developing![0], day: "2027-01-03")
+        let r = try XCTUnwrap(n.library.developing?.first)
+        XCTAssertEqual([r.status, r.scannedOn, r.returnedOn, r.lab], ["scanned", "2027-01-03", "2026-12-29", "Hillvale"])
+        XCTAssertEqual(r.shots.count, 2)
+        XCTAssertEqual(n.library.stats?.last?.totals.rolls, 3)
+        _ = n.refresh(try computer(), at: now)
+        let sent = try XCTUnwrap(n.outgoing().first { $0.kind == .roll })
+        XCTAssertEqual([sent.fields["status"], sent.fields["scanned_on"]], [.string("scanned"), .string("2027-01-03")])
+    }
+
     func testFinishedRollsKeepTheirFramesHere() throws {
         var n = try alone()
         let shots = n.library.developing![0].shots

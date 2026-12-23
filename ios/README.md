@@ -7,7 +7,7 @@ Logs shots in the field. It works on its own, or syncs with the desktop app over
 - Focus distance, exposure mode and double exposures, for the frames where they matter.
 - **Stock**: what's left and what expires first. Add film, move rolls between fridge, freezer, shelf and camera, correct an expiry or remove rolls.
 - **Gear**: add cameras and lenses, correct them, give them serial numbers, and archive what you no longer use.
-- **Lab**: send finished rolls to the lab and mark them developed.
+- **Lab**: send finished rolls to the lab, and mark them developed and scanned.
 - **Stats**: yearly stats, from the desktop app as of the last sync, or worked out on the phone without one.
 - **Frame map**: open a frame to see where it was taken, whether it was logged on the phone or the computer. The map is Apple's, so Apple sees which area you look at.
 - **Settings**: whether shots save your location, vibration, keeping the screen on, light or dark, and which tab opens first.

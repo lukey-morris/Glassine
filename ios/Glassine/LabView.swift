@@ -1,7 +1,7 @@
 import GlassineCore
 import SwiftUI
 
-/// Finished rolls on their way to being scanned.
+/// Finished rolls on their way to being scanned, and without a computer the scanned ones too.
 struct LabView: View {
     struct Step: Identifiable { let roll: Roll, to: String; var id: String { "\(roll.id)-\(to)" } }
     @Environment(Store.self) private var store
@@ -19,7 +19,11 @@ struct LabView: View {
                     }
                 }
                 section("At the lab", rolls.filter { $0.status == "at_lab" }) { r in Button("Mark developed") { step = Step(roll: r, to: "developed") }.buttonStyle(.bordered) }
-                section(store.computer == nil ? "Developed" : "Ready to scan", rolls.filter { $0.status == "developed" }) { _ in EmptyView() }
+                section("Ready to scan", rolls.filter { $0.status == "developed" }) { r in
+                    // An older computer doesn't take this from the phone.
+                    if store.canAdd { Button("Mark scanned") { step = Step(roll: r, to: "scanned") }.buttonStyle(.bordered) }
+                }
+                section("Scanned", rolls.filter { $0.status == "scanned" }.sorted { ($0.scannedOn ?? "") > ($1.scannedOn ?? "") }) { _ in EmptyView() }
             }
             .overlay { if rolls.isEmpty && store.library.canManageStock { ContentUnavailableView("Nothing to develop", systemImage: "testtube.2", description: Text(store.computer == nil ? "Rolls appear here when you finish them, with every frame you logged." : "Rolls appear here when you finish them, and leave once they're scanned.")) } }
             .navigationTitle("Lab")
@@ -52,6 +56,7 @@ struct LabView: View {
         let last: String? = switch r.status {
         case "exposed": day(r.finishedOn).map { "finished \($0)" }
         case "at_lab": day(r.sentOn).map { "sent \($0)" }
+        case "scanned": day(r.scannedOn).map { "scanned \($0)" }
         default: day(r.returnedOn).map { "developed \($0)" }
         }
         return [r.code, store.library.camera(r.cameraId)?.name, r.status == "exposed" ? nil : r.lab.map { $0 == "home" ? "Home" : $0 }, last].compactMap { $0 }.joined(separator: " · ")
@@ -77,6 +82,7 @@ private struct FinishedRollView: View {
                     row("Finished", day(roll.finishedOn))
                     row("Lab", roll.lab.map { $0 == "home" ? "Developed at home" : $0 })
                     row("Developed", day(roll.returnedOn))
+                    row("Scanned", day(roll.scannedOn))
                     row("Film and development", (roll.priceCents ?? 0) + (roll.devCostCents ?? 0) > 0 ? money((roll.priceCents ?? 0) + (roll.devCostCents ?? 0)) : nil)
                 }
                 Section(roll.shots.isEmpty ? "No frames logged" : counted(roll.shots.count, "frame")) {
@@ -107,6 +113,7 @@ private struct StepView: View {
     @State private var date = Date.now
 
     private var sending: Bool { step.to == "at_lab" }
+    private var scanning: Bool { step.to == "scanned" }
     private var atHome: Bool { !sending && step.roll.status == "exposed" }
 
     var body: some View {
@@ -114,21 +121,21 @@ private struct StepView: View {
             Form {
                 Section {
                     LabeledContent("Film", value: step.roll.film)
-                    if !atHome {
+                    if !atHome && !scanning {
                         LabeledContent("Lab") { TextField("Name", text: $lab).multilineTextAlignment(.trailing).accessibilityIdentifier("lab") }
                         ForEach((store.library.labs ?? []).filter { $0 != lab }.prefix(3), id: \.self) { l in Button(l) { lab = l } }
                     }
-                    DatePicker(sending ? "Sent" : "Developed", selection: $date, displayedComponents: .date)
-                }
-                if !sending { Section { LabeledContent("Development cost") { TextField("None", text: $cost).keyboardType(.decimalPad).multilineTextAlignment(.trailing) } } }
+                    DatePicker(sending ? "Sent" : scanning ? "Scanned" : "Developed", selection: $date, displayedComponents: .date)
+                } footer: { if scanning && store.computer != nil { Text("After it syncs, find this roll in Glassine on your computer, where you can add its scans.") } }
+                if !sending && !scanning { Section { LabeledContent("Development cost") { TextField("None", text: $cost).keyboardType(.decimalPad).multilineTextAlignment(.trailing) } } }
             }
-            .navigationTitle(sending ? "Send to lab" : atHome ? "Developed at home" : "Mark developed").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(sending ? "Send to lab" : scanning ? "Mark scanned" : atHome ? "Developed at home" : "Mark developed").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         let name = lab.trimmingCharacters(in: .whitespaces)
-                        if sending { store.sendToLab(step.roll, lab: name, on: date) } else { store.developed(step.roll, lab: atHome ? "home" : name, cents: Cents.parse(cost), on: date) }
+                        if sending { store.sendToLab(step.roll, lab: name, on: date) } else if scanning { store.scanned(step.roll, on: date) } else { store.developed(step.roll, lab: atHome ? "home" : name, cents: Cents.parse(cost), on: date) }
                         dismiss()
                     }
                     .disabled(!cost.isEmpty && Cents.parse(cost) == nil)

@@ -238,6 +238,8 @@ final class Store {
     func sendToLab(_ roll: Roll, lab: String, on day: Date) { notebook.sendToLab(roll, lab: lab, day: dayString(day)); syncSoon() }
     func developed(_ roll: Roll, lab: String, cents: Int?, on day: Date) { notebook.developed(roll, lab: lab, cents: cents, day: dayString(day)); syncSoon() }
 
+    func scanned(_ roll: Roll, on day: Date) { notebook.scanned(roll, day: dayString(day)); syncSoon() }
+
     func setPhoto(_ image: UIImage, for f: Frame) {
         let file = Ids.make() + ".jpg"
         guard let data = image.reduced(to: 1600).jpegData(compressionQuality: 0.8) else { return }

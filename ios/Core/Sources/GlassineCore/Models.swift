@@ -197,6 +197,7 @@ public struct Roll: Codable, Identifiable, Equatable, Sendable {
     public var purchasedOn: String?
     public var priceCents: Int?
     public var devCostCents: Int?
+    public var scannedOn: String?
     /// Set once the roll has been taken out part-shot.
     public var segments: [Segment]?
 

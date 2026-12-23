@@ -158,6 +158,7 @@ extension Notebook {
         r.purchasedOn = f["purchased_on"]?.string
         r.priceCents = f["price_cents"]?.int
         r.devCostCents = f["dev_cost_cents"]?.int
+        r.scannedOn = f["scanned_on"]?.string
         r.segments = Segment.parse(f["cameras"]?.string)
         if status != "in_stock" { r.frames = [] }
         place(r, in: &lib)
@@ -210,7 +211,7 @@ extension Notebook {
             rolls.append(Change(.roll, ["own_id": .int(r.id), "stock_id": .int(r.stockId), "format": .string(r.format), "exposures": Value(r.exposures), "status": .string(r.status), "camera_id": Value(r.cameraId),
                                         "shot_iso": Value(r.shotIso), "loaded_on": Value(r.loadedOn), "expires_on": Value(r.expiresOn), "log_mode": .string(r.logMode), "storage": Value(r.storage), "lab": Value(r.lab),
                                         "finished_on": Value(r.finishedOn), "sent_on": Value(r.sentOn), "returned_on": Value(r.returnedOn), "purchased_on": Value(r.purchasedOn), "price_cents": Value(r.priceCents),
-                                        "dev_cost_cents": Value(r.devCostCents), "cameras": Value(r.segments.map(Segment.text))]))
+                                        "dev_cost_cents": Value(r.devCostCents), "scanned_on": Value(r.scannedOn), "cameras": Value(r.segments.map(Segment.text))]))
             for f in r.shots {
                 rolls.append(Change(.frame, ref(r).merging(f.fields) { $1 }))
                 for e in f.exposures ?? [] { rolls.append(Change(.exposure, ref(r).merging(e.fields) { $1 }.merging(["number": .int(f.number)]) { $1 })) }

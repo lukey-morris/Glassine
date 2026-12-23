@@ -73,7 +73,7 @@ struct SyncDetails: View {
         case .gear: "Changing a camera or lens"
         case .stock: "Moving or correcting a roll in stock"
         case .remove: "Removing a roll from stock"
-        case .status: c.fields["to"]?.string == "at_lab" ? "Sending a roll to the lab" : "Marking a roll developed"
+        case .status: c.fields["to"]?.string == "at_lab" ? "Sending a roll to the lab" : "Marking a roll \(c.fields["to"]?.string ?? "developed")"
         case .add: "Adding \(c.fields["name"]?.string ?? "gear")"
         case .roll: "Adding a roll of film"
         case .barcode: "Remembering a film box"

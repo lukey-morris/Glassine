@@ -99,11 +99,11 @@ async function add(call, db, op) {
   return r.ok ? { ok: true, made: r.body.id } : r;
 }
 
-const ROLL_ADDED = ['stock_id', 'format', 'exposures', 'purchased_on', 'price_cents', 'expires_on', 'storage', 'status', 'camera_id', 'loaded_on', 'shot_iso', 'finished_on', 'lab', 'dev_cost_cents', 'sent_on', 'returned_on', 'log_mode'];
+const ROLL_ADDED = ['stock_id', 'format', 'exposures', 'purchased_on', 'price_cents', 'expires_on', 'storage', 'status', 'camera_id', 'loaded_on', 'shot_iso', 'finished_on', 'lab', 'dev_cost_cents', 'sent_on', 'returned_on', 'scanned_on', 'log_mode'];
 /** A roll the phone added, wherever it has got to. Its frames follow as changes of their own. */
 function addRoll(db, op) {
   const f = Object.fromEntries(Object.entries(pick(op, ROLL_ADDED)).filter(([, v]) => v != null));
-  if (!STATUSES.includes(f.status) || f.status === 'scanned') return fail('Update Glassine on your computer to sync this');
+  if (!STATUSES.includes(f.status)) return fail('Update Glassine on your computer to sync this');
   if (!db.prepare('SELECT 1 FROM film_stock WHERE id = ?').get(f.stock_id)) return fail(MISSING);
   try { checkFormat(db, f.format); } catch (e) { return fail(e.message); }
   let segments = op.cameras || [];
@@ -202,7 +202,7 @@ async function apply(app, db, sent) {
     return done(await call('DELETE', `/api/rolls/${roll.id}`));
   }
   if (op.type === 'status') {
-    if (!['at_lab', 'developed'].includes(op.to)) return fail('Update Glassine on your computer to sync this');
+    if (!['at_lab', 'developed', 'scanned'].includes(op.to)) return fail('Update Glassine on your computer to sync this');
     if (STATUSES.indexOf(roll.status) >= STATUSES.indexOf(op.to)) return { ok: true }; // a repeat, or the computer is already further on
     if (['in_stock', 'loaded'].includes(roll.status)) return fail('That roll isn\'t finished on your computer');
     return done(await call('POST', `/api/rolls/${roll.id}/status`, pick(op, ['to', 'date', 'lab', 'dev_cost_cents'])));

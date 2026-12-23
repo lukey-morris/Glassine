@@ -132,7 +132,11 @@ public struct Notebook: Codable, Equatable, Sendable {
             if let v = f["lab"] { lib.developing?[i].lab = v.string }
             if let v = f["dev_cost_cents"] { lib.developing?[i].devCostCents = v.int }
             if let l = f["lab"]?.string, l != "home" { lib.labs = [l] + (lib.labs ?? []).filter { $0 != l } }
-            if to == "at_lab" { lib.developing?[i].sentOn = f["date"]?.string } else { lib.developing?[i].returnedOn = f["date"]?.string }
+            switch to {
+            case "at_lab": lib.developing?[i].sentOn = f["date"]?.string
+            case "scanned": lib.developing?[i].scannedOn = f["date"]?.string
+            default: lib.developing?[i].returnedOn = f["date"]?.string
+            }
         case .frame:
             guard let cid = f["client_id"]?.string else { return }
             change(f["roll_id"]?.int, in: &lib) { r in
@@ -223,6 +227,9 @@ public struct Notebook: Codable, Equatable, Sendable {
         if let cents { f["dev_cost_cents"] = .int(cents) }
         add(.status, ref(roll).merging(f) { $1 })
     }
+
+    /// Without a computer the roll stays here. A computer keeps it with its scans, so it leaves the phone at the next sync.
+    public mutating func scanned(_ roll: Roll, day: String) { add(.status, ref(roll).merging(["to": .string("scanned"), "date": .string(day)]) { $1 }) }
 
     /// What the next frame starts from: the frame before it, or the camera's usual lens.
     public static func carried(_ roll: Roll, in lib: Library) -> Exposure {

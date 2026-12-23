@@ -75,9 +75,21 @@ test('two of the same camera stay two, and nothing odd gets in', async () => {
   const [one, two] = await push(xa('t1', 'a1', 0), xa('t2', null, 0));
   assert.notEqual(one.made, two.made);
   assert.equal((await get('/api/cameras')).filter((c) => c.name === 'XA').length, 2);
-  const bad = await push({ id: 'n1', type: 'add', kind: 'settings', name: 'x' }, { id: 'n2', type: 'add', kind: 'cameras', name: 'Y', format: 'nope' }, { id: 'n3', type: 'roll', stock_id: 1, format: '35mm', status: 'scanned' },
+  const bad = await push({ id: 'n1', type: 'add', kind: 'settings', name: 'x' }, { id: 'n2', type: 'add', kind: 'cameras', name: 'Y', format: 'nope' }, { id: 'n3', type: 'roll', stock_id: 1, format: '35mm', status: 'gone' },
     { id: 'n4', type: 'roll', stock_id: 99999, format: '35mm', status: 'in_stock' }, { id: 'n5', type: 'roll', stock_id: 1, format: 'nope', status: 'in_stock' });
   assert.deepEqual(bad.map((r) => r.ok), [false, false, false, false, false]);
+});
+
+test('a roll is marked scanned from the phone, or arrives scanned', async () => {
+  const hp5 = (await get('/api/stocks')).find((s) => s.name === 'HP5 Plus').id;
+  const [a, b, c] = await push({ id: 'v1', type: 'status', roll_id: 'r1', stock_id: 's1', to: 'scanned', date: '2025-04-02' },
+    { id: 'v2', type: 'roll', stock_id: hp5, format: '35mm', status: 'scanned', loaded_on: '2024-01-02T10:00:00', scanned_on: '2024-02-03', camera_id: m4.id, log_mode: 'frames' },
+    { id: 'v3', type: 'status', roll_id: 'r3', stock_id: 's1', to: 'scanned', date: '2025-04-02' });
+  assert.ok(a.ok && b.ok, a.error || b.error);
+  assert.equal(c.ok, false, 'a roll still in stock');
+  const one = (await get('/api/rolls?status=scanned')).map((r) => [r.code, r.scanned_on, r.lab]);
+  assert.deepEqual(one, [['2025-001', '2025-04-02', 'Hillvale'], ['2024-001', '2024-02-03', null]]);
+  assert.ok(!phoneState(ctx.db).developing.some((r) => r.status === 'scanned'));
 });
 
 test('gear is renamed from the phone', async () => {
