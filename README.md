@@ -50,7 +50,7 @@ Log shots in the field with the Glassine iPhone app (iOS 17 or later), then sync
 - **Quick Shot** saves the frame number, time, location and the settings carried over from the frame before in one tap. It works with no signal and never waits for GPS.
 - Load and finish rolls, edit any frame, take a **reference photo** for each frame, and scan film boxes into stock. Reference photos show beside your scans when you match them to frames.
 - **Stock**, **Lab**, **Gear** and **Stats** tabs, and a map of where each frame was taken.
-- **Widgets** for the Home and Lock Screen with a button to log a shot, and the same with Siri and the Action button.
+- **Widgets** for the Home and Lock Screen show how far through the roll you are. Log a shot from the medium one, with Siri or with the Action button.
 - **Long exposures**: the corrected time for your film from its maker's own figures, with a timer.
 - **Export** the shot log as a CSV spreadsheet.
 - Everything is saved on the phone first and kept until the computer confirms it.

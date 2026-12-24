@@ -58,6 +58,9 @@ final class WidgetTests: XCTestCase {
         // Anywhere else on the widget opens the roll.
         home.descendants(matching: .any)["15 of 36 shot"].firstMatch.tap()
         XCTAssertTrue(app.buttons["logShot"].waitForExistence(timeout: 10), app.debugDescription)
+        // The first roll opened asks for the location, and the Home button does nothing until that's answered.
+        let allow = home.alerts.buttons["Allow While Using App"]
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
         shot("w7-opened-the-roll")
         XCUIDevice.shared.press(.home)
         sleep(2)

@@ -46,7 +46,7 @@ struct RollWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "roll", intent: ChooseCamera.self, provider: RollProvider()) { RollWidgetView(entry: $0) }
             .configurationDisplayName("Roll in the camera")
-            .description("How far through the roll you are. The medium and round ones also log a shot.")
+            .description("How far through the roll you are. The medium one also logs a shot.")
             .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
     }
 }
@@ -140,18 +140,18 @@ private struct RollWidgetView: View {
         }
     }
 
-    /// Logs a shot. The iPhone has to be unlocked, which Face ID does as you look at it.
+    /// Opens the roll. A button here did nothing but open the app when tested on the Lock Screen, so logging from there is LogShotControl's.
+    @ViewBuilder
     private func circular(_ r: GlanceRoll) -> some View {
-        Button(intent: WidgetShotIntent(rollId: r.id)) {
-            ZStack {
-                AccessoryWidgetBackground()
-                VStack(spacing: -2) {
-                    Text("Log").font(.caption2.weight(.semibold))
-                    Text("\(r.shots + 1)").font(.title2.bold()).monospacedDigit().invalidatableContent().widgetAccentable()
-                }
+        let number = Text("\(r.shots)").monospacedDigit()
+        Group {
+            if let all = r.exposures, all > 0 {
+                Gauge(value: Double(min(r.shots, all)), in: 0...Double(all)) { Image(systemName: "film") } currentValueLabel: { number }.gaugeStyle(.accessoryCircularCapacity)
+            } else {
+                ZStack { AccessoryWidgetBackground(); number.font(.title2.bold()) }
             }
         }
-        .buttonStyle(.plain).accessibilityLabel("Log shot \(r.shots + 1)")
+        .widgetAccentable().accessibilityElement(children: .ignore).accessibilityLabel("\(r.camera), \(shot(r))")
     }
 
     private func rectangular(_ r: GlanceRoll) -> some View {

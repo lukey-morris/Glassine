@@ -10,7 +10,7 @@ Logs shots in the field. It works on its own, or syncs with the desktop app over
 - **Lab**: send finished rolls to the lab and mark them developed. Without a computer, open them to see their frames and mark them scanned.
 - **Stats**: yearly stats, from the desktop app as of the last sync, or worked out on the phone without one.
 - **Frame map**: open a frame to see where it was taken, whether it was logged on the phone or the computer. The map is Apple's, so Apple sees which area you look at.
-- **Widgets**, for the Home and Lock Screen: the roll in the camera, how many frames are shot, and a button that logs the next one. The iPhone has to be unlocked for the button to work. **Siri**, Shortcuts, the Action button and, from iOS 18, a control for Control Center and the Lock Screen log a shot too. These shots have no location.
+- **Widgets**, for the Home and Lock Screen: the roll in the camera and how many frames are shot. The medium one has a button that logs the next frame. **Siri**, Shortcuts, the Action button and, from iOS 18, a control for Control Center and the Lock Screen log a shot too. These shots have no location.
 - **Long exposure**: the time a film needs once the meter says a second or more, from the maker's own data sheet, with a timer that logs the frame. Films without published figures say so.
 - **Shot log**: share a roll, or every roll on the phone, as a CSV spreadsheet.
 - **Settings**: whether shots save your location, vibration, keeping the screen on, light or dark, and which tab opens first.
