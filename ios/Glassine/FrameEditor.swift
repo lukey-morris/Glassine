@@ -35,7 +35,7 @@ struct FrameEditor: View {
                     }
                     Picker(label("Shutter", "shutter"), selection: $draft.shutter) {
                         Text("Not recorded").tag(String?.none)
-                        ForEach(shutters, id: \.self) { Text($0).tag(String?.some($0)) }
+                        ForEach(shutters, id: \.self) { Text(Scales.shown($0)).tag(String?.some($0)) }
                     }
                     Picker("Exposure compensation", selection: $draft.exposureComp) {
                         Text("None").tag(Double?.none)
@@ -49,7 +49,7 @@ struct FrameEditor: View {
                 if lib.canLogDetails {
                     Section("Double exposure") {
                         ForEach(Array(extras.enumerated()), id: \.element.id) { i, e in
-                            Button { adding = false; exposure = e } label: { LabeledContent("Exposure \(i + 2)", value: [apertureText(e.aperture), e.shutter].compactMap { $0 }.joined(separator: " · ")) }.foregroundStyle(.primary)
+                            Button { adding = false; exposure = e } label: { LabeledContent("Exposure \(i + 2)", value: [apertureText(e.aperture), e.shutter.map(Scales.shown)].compactMap { $0 }.joined(separator: " · ")) }.foregroundStyle(.primary)
                         }
                         Button("Add another exposure", systemImage: "plus") { adding = true; exposure = ExtraExposure(lensId: draft.lensId, aperture: draft.aperture, shutter: draft.shutter) }
                     }

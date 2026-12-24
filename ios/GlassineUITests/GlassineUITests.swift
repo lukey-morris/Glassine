@@ -76,7 +76,7 @@ final class GlassineUITests: XCTestCase {
 
         // A long exposure, timed. Only a shutter speed chosen for this shot offers it.
         XCTAssertFalse(app.buttons["longExposure"].exists)
-        let one = app.buttons["1"].firstMatch
+        let one = app.buttons["1 s"].firstMatch
         tap(app.buttons["Shutter"], toOpen: one, in: app)
         tap(one, toOpen: app.buttons["longExposure"], in: app)
         shot("1f-long-exposure-offer")

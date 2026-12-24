@@ -98,19 +98,22 @@ private struct ExposureTimer: View {
                     Circle().trim(from: 0, to: min(1, max(0, elapsed / seconds))).stroke(Color.amber, style: StrokeStyle(lineWidth: 10, lineCap: .round)).rotationEffect(.degrees(-90))
                     VStack(spacing: 4) {
                         Text(big(elapsed)).font(.system(size: 72, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal, 24)
-                        Text(small(elapsed)).foregroundStyle(.secondary)
+                        Text(small(elapsed)).font(.title3).multilineTextAlignment(.center).padding(.horizontal, 32)
                     }
                 }
                 .frame(maxWidth: 300, maxHeight: 300).accessibilityElement(children: .combine)
                 Spacer()
-                if let open {
-                    Button("Log shot \(number) at \(exposureText(open))") { log(open) }.buttonStyle(InkButton()).accessibilityIdentifier("logLong")
-                    Button("Don't log it") { dismiss() }.frame(minHeight: 44)
-                } else if elapsed < 0 {
-                    Button("Cancel") { dismiss() }.frame(minHeight: 44)
-                } else {
-                    Button("Shutter closed early") { open = max(1, (elapsed * (elapsed < 3 ? 10 : 1)).rounded() / (elapsed < 3 ? 10 : 1)) }.frame(minHeight: 44)
+                VStack(spacing: 8) {
+                    if let open {
+                        Button("Log shot \(number) at \(exposureText(open))") { log(open) }.buttonStyle(InkButton()).accessibilityIdentifier("logLong")
+                        Button("Don't log it") { dismiss() }.frame(minHeight: 44)
+                    } else if elapsed < 0 {
+                        Button("Cancel") { dismiss() }.frame(minHeight: 44)
+                    } else {
+                        Button("Shutter closed early") { open = max(1, elapsed < 3 ? (elapsed * 10).rounded() / 10 : elapsed.rounded()) }.frame(minHeight: 44)
+                    }
                 }
+                .frame(height: 112, alignment: .bottom) // the ring stays put when the buttons change
             }
             .padding(24)
         }
@@ -139,6 +142,6 @@ private struct ExposureTimer: View {
     }
     private func small(_ e: Double) -> String {
         if let open { return open == seconds ? "Close the shutter" : "Shutter closed" }
-        return e < 0 ? "Get ready to open the shutter" : "left of \(exposureText(seconds))"
+        return e < 0 ? "Get ready to open" : "left of \(exposureText(seconds))"
     }
 }

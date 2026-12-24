@@ -18,7 +18,8 @@ struct CameraEntity: AppEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Camera"
     static let defaultQuery = LoadedCameras()
     let id: Int
-    let name: String, film: String
+    let name: String // AppEntity needs each on its own line
+    let film: String
     var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)", subtitle: "\(film)") }
     init(_ r: GlanceRoll) { id = r.cameraId; name = r.camera; film = r.film }
 }

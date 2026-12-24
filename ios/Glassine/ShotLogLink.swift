@@ -11,8 +11,8 @@ struct ShotLogLink: View {
 
     var body: some View {
         let lib = store.library
-        let name = [("Glassine"), roll.map { $0.code ?? $0.film } ?? "shot log", today()].joined(separator: " ").replacingOccurrences(of: "/", with: "-")
-        ShareLink(item: ShotLogFile(name: name + ".csv", rolls: roll.map { [$0] } ?? ShotLog.rolls(in: lib), library: lib), preview: SharePreview(name)) { Label(title, systemImage: "square.and.arrow.up") }
+        let name = ["Glassine", roll.map { $0.code ?? $0.film } ?? "shot log", today()].joined(separator: " ").replacingOccurrences(of: "/", with: "-")
+        ShareLink(item: ShotLogFile(name: name + ".csv", rolls: roll.map { [$0] } ?? ShotLog.rolls(in: lib), library: lib), preview: SharePreview(name, icon: Image(systemName: "tablecells"))) { Label(title, systemImage: "square.and.arrow.up") }
     }
 }
 

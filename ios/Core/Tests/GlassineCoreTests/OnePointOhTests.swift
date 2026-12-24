@@ -122,6 +122,7 @@ final class OnePointOhTests: XCTestCase {
             for m in Reciprocity.metered { if case .time(let s) = Reciprocity.answer(name, metered: m) { XCTAssertTrue(s >= max(last, m), "\(name) at \(m)"); last = s } }
         }
         XCTAssertEqual(["8", "1/4", "2s", "B", "", nil].map(Reciprocity.seconds), [8, 0.25, 2, nil, nil, nil])
+        XCTAssertEqual(["8", "1.5", "1/250", "B", "2s"].map(Scales.shown), ["8 s", "1.5 s", "1/250", "B", "2s"])
         XCTAssertEqual([15, 1.5].map(Reciprocity.shutter), ["15", "1.5"])
     }
 }
