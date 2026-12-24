@@ -13,10 +13,10 @@ struct SheetsView: View {
         let words = find.split(separator: " ")
         let shown = rolls.filter { r in words.allSatisfy { w in [r.film, r.code, r.camera].contains { $0?.localizedStandardContains(w) == true } } }
         NavigationSplitView(columnVisibility: $columns) {
-            List(shown, selection: $store.sheet) { r in SheetRow(roll: r).tag(r.id) }
+            List(shown, selection: $store.sheet) { r in SheetRow(roll: r).tag(r.id).listRowBackground(store.sheet == r.id ? RoundedRectangle(cornerRadius: 20).fill(Color(.tertiarySystemFill)) : nil) }
                 .overlay { if rolls.isEmpty { empty } else if shown.isEmpty { ContentUnavailableView.search(text: find) } }
                 .searchable(text: $find, prompt: "Find a roll")
-                .navigationTitle("Contact sheets")
+                .navigationTitle("Contact sheets").navigationBarTitleDisplayMode(.large)
                 .syncing()
         } detail: {
             if let id = store.sheet, rolls.contains(where: { $0.id == id }) { SheetView(rollId: id).id(id) }
@@ -42,9 +42,9 @@ private struct SheetRow: View {
     let roll: SheetRoll
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(roll.film).font(.headline)
-            Text([roll.code, roll.camera, roll.scannedOn.map { dayText($0, .dateTime.day().month(.abbreviated).year()) }].compactMap { $0 }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
-            Text([counted(roll.frames, "frame"), roll.marked > 0 ? "\(roll.marked) marked" : nil].compactMap { $0 }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+            Text(roll.film).font(.headline).foregroundStyle(Color(.label)) // these two stay readable on the chosen row, light or dark
+            Text([roll.code, roll.camera, roll.scannedOn.map { dayText($0, .dateTime.day().month(.abbreviated).year()) }].compactMap { $0 }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Color(.secondaryLabel))
+            Text([counted(roll.frames, "frame"), roll.marked > 0 ? "\(roll.marked) marked" : nil].compactMap { $0 }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Color(.secondaryLabel))
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine).accessibilityIdentifier("sheet-\(roll.id)")
@@ -138,29 +138,32 @@ struct MarkTools: View {
     var clear: (() -> Void)?
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 2) {
-                ForEach(Mark.Colour.allCases, id: \.self) { c in
-                    choice(.pen(c), "\(c.rawValue.capitalized) pencil") { Circle().fill(Color(c.ink)).overlay { Circle().strokeBorder(.secondary, lineWidth: 1) }.frame(width: 22, height: 22) }
-                }
-                choice(.crop(colour), "Crop") { Image(systemName: "crop") }
-                choice(.eraser, "Eraser") { Image(systemName: "eraser") }
-                Divider().frame(height: 28).padding(.horizontal, 6)
-                button("Undo", "arrow.uturn.backward", undo).disabled(history.past.isEmpty)
-                button("Redo", "arrow.uturn.forward", redo).disabled(history.future.isEmpty)
-                if let clear { button("Clear marks", "trash", clear).disabled(!hasMarks) }
-                Divider().frame(height: 28).padding(.horizontal, 6)
-                button(showing ? "Hide marks" : "Show marks", showing ? "eye" : "eye.slash") { showing.toggle() }
-                Button { finger.toggle() } label: { HStack(spacing: 6) { Image(systemName: "hand.draw"); Text("Finger") }.padding(.horizontal, 12).frame(height: 44).background(finger ? AnyShapeStyle(.fill) : AnyShapeStyle(.clear), in: .capsule) }
-                    .accessibilityLabel("Draw with a finger").accessibilityAddTraits(finger ? .isSelected : [])
-            }
-            .padding(6)
+        ViewThatFits(in: .horizontal) {
+            row(short: false)
+            row(short: true)
+            ScrollView(.horizontal) { row(short: true) }.scrollIndicators(.hidden).fixedSize(horizontal: false, vertical: true)
         }
-        .scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-        .fixedSize(horizontal: false, vertical: true)
-        .modifier(HugWidth())
         .background(.regularMaterial, in: .capsule).clipShape(.capsule).shadow(color: .black.opacity(0.2), radius: 12, y: 2)
         .buttonStyle(.plain)
+    }
+    /// The short one has only pictures, for beside the list on an upright iPad.
+    private func row(short: Bool) -> some View {
+        HStack(spacing: short ? 0 : 2) {
+            ForEach(Mark.Colour.allCases, id: \.self) { c in
+                choice(.pen(c), "\(c.rawValue.capitalized) pencil") { Circle().fill(Color(c.ink)).overlay { Circle().strokeBorder(.secondary, lineWidth: 1) }.frame(width: 22, height: 22) }
+            }
+            choice(.crop(colour), "Crop") { Image(systemName: "crop") }
+            choice(.eraser, "Eraser") { Image(systemName: "eraser") }
+            Divider().frame(height: 28).padding(.horizontal, short ? 3 : 6)
+            button("Undo", "arrow.uturn.backward", undo).disabled(history.past.isEmpty)
+            button("Redo", "arrow.uturn.forward", redo).disabled(history.future.isEmpty)
+            if let clear { button("Clear marks", "trash", clear).disabled(!hasMarks) }
+            Divider().frame(height: 28).padding(.horizontal, short ? 3 : 6)
+            button(showing ? "Hide marks" : "Show marks", showing ? "eye" : "eye.slash") { showing.toggle() }
+            Button { finger.toggle() } label: { HStack(spacing: 6) { Image(systemName: "hand.draw"); if !short { Text("Finger") } }.padding(.horizontal, short ? 0 : 12).frame(minWidth: 44).frame(height: 44).background(finger ? AnyShapeStyle(.fill) : AnyShapeStyle(.clear), in: .capsule) }
+                .accessibilityLabel("Draw with a finger").accessibilityAddTraits(finger ? .isSelected : [])
+        }
+        .padding(6)
     }
     /// A crop is drawn in the last pencil's colour.
     private var colour: Mark.Colour { switch tool { case .pen(let c), .crop(let c): c; case .eraser: .red } }
@@ -171,18 +174,6 @@ struct MarkTools: View {
     }
     private func button(_ name: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: icon).frame(width: 44, height: 44).contentShape(.circle) }.accessibilityLabel(name)
-    }
-}
-
-/// As wide as what's inside, until there isn't room.
-private struct HugWidth: ViewModifier {
-    @State private var width: CGFloat = 700
-    func body(content: Content) -> some View { content.onScrollWidth { width = $0 }.frame(maxWidth: width) }
-}
-private extension View {
-    @ViewBuilder
-    func onScrollWidth(_ change: @escaping (CGFloat) -> Void) -> some View {
-        if #available(iOS 18, *) { onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.width } action: { _, w in change(w) } } else { self }
     }
 }
 
@@ -216,12 +207,11 @@ private struct FrameSheet: View {
                     MarkTools(tool: $tool, finger: $finger, showing: $showing, history: history, hasMarks: !f.marks.isEmpty, undo: undo, redo: redo)
                 }
                 .padding(16)
-                .navigationTitle("Frame \(f.number)")
+                .navigationTitle("Frame \(f.number)").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
                 .task(id: f.id) { if await store.sheets.enlarge(f, roll: rollId) { larger += 1 } }
             }
         }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         .interactiveDismissDisabled() // or a stroke down the picture would close it
         .pageSized()
     }

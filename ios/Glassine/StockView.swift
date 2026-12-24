@@ -14,7 +14,7 @@ struct StockView: View {
     var body: some View {
         Group {
             if wide {
-                NavigationSplitView { films } detail: {
+                NavigationSplitView { films.navigationSplitViewColumnWidth(360) } detail: {
                     // The first film until one is chosen, or when the chosen one has run out.
                     let groups = StockGroup.all(store.library.inStock)
                     if let g = groups.first(where: { $0.id == chosen }) ?? groups.first { GroupView(id: g.id).id(g.id) }
@@ -99,7 +99,7 @@ struct StockView: View {
             else if shown.isEmpty && !find.isEmpty { ContentUnavailableView.search(text: find) }
         }
         .searchable(text: $find, prompt: "Find a film")
-        .navigationTitle("Stock")
+        .navigationTitle("Stock").navigationBarTitleDisplayMode(.large)
         .syncing()
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Add film", systemImage: "plus") { adding = NewFilm() } } }
         .onChange(of: places) { _, p in if let at = place, !p.contains(at) { place = nil } } // the last roll left this place

@@ -44,12 +44,14 @@ final class IPadTests: XCTestCase {
         XCTAssertTrue(canvas.waitForExistence(timeout: 20), app.debugDescription)
         sleep(4) // for the pictures
         shot("ipad-5-sheet")
-        let at = { (x: Double, y: Double) in canvas.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
-        at(0.05, 0.12).press(forDuration: 0.05, thenDragTo: at(0.14, 0.2))
+        let frame = { (n: Int) in app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", "Frame \(n)", "Frame \(n),")).firstMatch }
+        let draw = { (n: Int, a: CGVector, b: CGVector) in frame(n).coordinate(withNormalizedOffset: a).press(forDuration: 0.05, thenDragTo: frame(n).coordinate(withNormalizedOffset: b)) }
+        XCTAssertTrue(frame(1).waitForExistence(timeout: 10) && frame(1).isHittable, app.debugDescription)
+        draw(1, CGVector(dx: 0.2, dy: 0.2), CGVector(dx: 0.6, dy: 0.7))
         app.buttons["Yellow pencil"].tap()
-        at(0.22, 0.12).press(forDuration: 0.05, thenDragTo: at(0.3, 0.12))
+        draw(2, CGVector(dx: 0.1, dy: 0.5), CGVector(dx: 0.9, dy: 0.5))
         app.buttons["Crop"].tap()
-        at(0.38, 0.1).press(forDuration: 0.05, thenDragTo: at(0.46, 0.18))
+        draw(4, CGVector(dx: 0.25, dy: 0.25), CGVector(dx: 0.75, dy: 0.75)) // the upright one
         XCTAssertTrue(app.buttons["Undo"].isEnabled, "something was drawn")
         app.buttons["Undo"].tap()
         XCTAssertTrue(app.buttons["Redo"].isEnabled)
@@ -57,7 +59,7 @@ final class IPadTests: XCTestCase {
         shot("ipad-6-marked")
 
         app.buttons["Draw with a finger"].tap() // off, so a tap opens the frame
-        at(0.1, 0.15).tap()
+        frame(1).tap()
         XCTAssertTrue(app.buttons["Pick"].waitForExistence(timeout: 8), app.debugDescription)
         app.buttons["Pick"].tap()
         app.buttons["4 stars"].tap()

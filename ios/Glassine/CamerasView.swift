@@ -15,7 +15,7 @@ struct CamerasView: View {
         Group {
             if wide {
                 NavigationSplitView {
-                    cameras(lib)
+                    cameras(lib).navigationSplitViewColumnWidth(360) // room for the title between the buttons
                 } detail: {
                     if let id = store.path.last { RollView(rollId: id) { store.path = [] }.id(id) }
                     else { ContentUnavailableView("No roll open", systemImage: "camera", description: Text("Choose a camera with film in it to log your shots.")) }
@@ -61,7 +61,7 @@ struct CamerasView: View {
                 }
             }
         }
-        .navigationTitle("Cameras")
+        .navigationTitle("Cameras").navigationBarTitleDisplayMode(.large)
         .syncing()
         .toolbar { if lib.canManageStock { ToolbarItem(placement: .topBarTrailing) { Button("Gear", systemImage: "camera.badge.ellipsis") { showGear = true } } } }
     }

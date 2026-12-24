@@ -45,7 +45,7 @@ struct LabView: View {
     private func columns(_ rolls: [Roll]) -> some View {
         ScrollView {
             if needsUpdate { note.padding() }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: width < 900 ? 2 : 4), alignment: .leading, spacing: 24) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .topLeading), count: width < 900 ? 2 : 4), alignment: .leading, spacing: 24) {
                 ForEach(Self.stages, id: \.1) { title, status in
                     let here = at(status, rolls), sheets = status == "scanned" ? scanned : []
                     VStack(alignment: .leading, spacing: 12) {
