@@ -150,6 +150,7 @@ The scanning camera's leftovers are **removed** so they can't mislead: maker not
 ### Browse and search
 - Filter rolls by status, film, camera, year and type.
 - Full history of every status change.
+- Click a date to correct it: on a roll, in its history, in the lists, or on a frame. **Undo** puts the old date back.
 - Search across roll notes, frame notes, dev notes, labs and film names.
 
 ![Rolls list](docs/screenshots/rolls.png)
