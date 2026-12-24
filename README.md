@@ -50,6 +50,9 @@ Log shots in the field with the Glassine iPhone app (iOS 17 or later), then sync
 - **Quick Shot** saves the frame number, time, location and the settings carried over from the frame before in one tap. It works with no signal and never waits for GPS.
 - Load and finish rolls, edit any frame, take a **reference photo** for each frame, and scan film boxes into stock. Reference photos show beside your scans when you match them to frames.
 - **Stock**, **Lab**, **Gear** and **Stats** tabs, and a map of where each frame was taken.
+- **Widgets** for the Home and Lock Screen with a button to log a shot, and the same with Siri and the Action button.
+- **Long exposures**: the corrected time for your film from its maker's own figures, with a timer.
+- **Export** the shot log as a CSV spreadsheet.
 - Everything is saved on the phone first and kept until the computer confirms it.
 
 On an **iPad**, there's room for lists and details side by side, and **Contact sheets** shows your scanned rolls to mark up with an Apple Pencil: red, white and yellow grease pencil, crops, picks and stars. The marks show on the computer's contact sheet and in its PDF, and your scans are never changed. Contact sheets need the computer on the same Wi-Fi.
@@ -210,7 +213,7 @@ Your rolls carry over between versions. On Linux, updating the `.deb` may ask fo
 Glassine never moves or deletes your folders or images. It changes your files in three ways only, and only when you ask:
 
 - **Import** copies images into a new folder inside your photos folder. It never overwrites a file, and the folder or `.zip` you imported from is left as it is.
-- **Write** updates the metadata of the original files, after saving their original EXIF in the database.
+- **Write** updates the metadata of the original files, after saving their original EXIF in the database. For raw files it writes an `.xmp` file beside them instead.
 - **Rename** (optional) names a roll's scans after the roll and frame. It never overwrites a file, and it can be undone.
 
 ### Your data
