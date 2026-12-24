@@ -2,6 +2,7 @@
 // encrypted server on the local network that knows just the routes below. It's off until turned on
 // in Settings, and every request except pairing needs a paired phone's token.
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import Fastify from 'fastify';
@@ -11,6 +12,7 @@ import { loadIdentity } from './cert.js';
 import { applyOps, phoneState } from './ops.js';
 import { Relay } from './relay.js';
 import { savePhoto } from './photos.js';
+import { sheet, sheets, sheetPicture } from './sheets.js';
 
 const PAIR_MINUTES = 10;
 const PROTOCOL = 1;
@@ -30,8 +32,8 @@ function hosts() {
 }
 
 export class PhoneSync {
-  constructor(app, { db, config }) {
-    Object.assign(this, { app, db, config, server: null, port: null, error: null, code: null, relay: new Relay(app, { db, config }) });
+  constructor(app, { db, config, previews }) {
+    Object.assign(this, { app, db, config, previews, server: null, port: null, error: null, code: null, relay: new Relay(app, { db, config }) });
   }
 
   get enabled() { return getSetting(this.db, 'phone_sync') === '1'; }
@@ -83,13 +85,13 @@ export class PhoneSync {
   device(req) {
     const token = String(req.headers.authorization || '').match(/^Bearer (\S+)$/)?.[1];
     const row = token && this.db.prepare('SELECT * FROM sync_device WHERE token_hash = ?').get(hash(token));
-    if (!row) throw new HttpError(401, 'This iPhone isn\'t paired with Glassine any more. Pair it again from Settings on your computer.');
+    if (!row) throw new HttpError(401, 'This device isn\'t paired with Glassine any more. Pair it again from Settings on your computer.');
     this.db.prepare('UPDATE sync_device SET last_seen = CURRENT_TIMESTAMP WHERE id = ?').run(row.id);
     return row;
   }
 
   build() {
-    const { db, app, config } = this;
+    const { db, app, config, previews } = this;
     const s = Fastify({ https: { key: this.identity.key, cert: this.identity.cert, minVersion: 'TLSv1.2' }, logger: false, bodyLimit: 2 * 1024 * 1024, forceCloseConnections: true });
     s.addContentTypeParser('image/jpeg', { parseAs: 'buffer', bodyLimit: 12 * 1024 * 1024 }, (_r, body, done) => done(null, body));
     s.setErrorHandler((err, _req, reply) => {
@@ -111,11 +113,20 @@ export class PhoneSync {
 
     s.register(async (r) => {
       r.addHook('onRequest', async (req) => { this.device(req); });
-      r.get('/sync/state', async () => ({ ...phoneState(db), relay: this.relay.settings }));
+      r.get('/sync/state', async () => ({ ...phoneState(db), relay: this.relay.settings, sheets: 1 })); // sheets: this version sends contact sheets
       r.post('/sync/push', async (req) => {
         const ops = req.body?.ops;
         if (!Array.isArray(ops) || ops.length > 500) throw badRequest('Expected up to 500 changes');
         return { results: await applyOps(app, db, ops) };
+      });
+      // Contact sheets, for the iPad. Only smaller copies of the scans are sent, and only on this network.
+      r.get('/sync/sheets', async () => ({ sheets: sheets(db) }));
+      r.get('/sync/sheets/:id', async (req) => sheet(db, previews, req.params.id));
+      r.get('/sync/scans/:id', async (req, reply) => {
+        const gone = () => reply.raw.destroyed;
+        const file = await sheetPicture(db, previews, req.params.id, req.query.size, gone);
+        if (!file) throw new HttpError(503, 'No longer needed');
+        return reply.type('image/jpeg').send(fs.createReadStream(file));
       });
       r.put('/sync/photos/:cid', async (req, reply) => {
         await savePhoto(db, config, req.params.cid, req.body);

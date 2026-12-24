@@ -255,4 +255,12 @@ ALTER TABLE sync_op ADD COLUMN client_id TEXT;
     // The Map and search look up each frame's scan. Without this, that reads every scan for every frame.
     sql: 'CREATE INDEX scan_file_frame ON scan_file(frame_id);',
   },
+  {
+    // Marks drawn on the contact sheet with an iPad, one JSON list per frame. See sync/marks.js.
+    version: 11,
+    sql: `
+ALTER TABLE frame ADD COLUMN marks TEXT;
+ALTER TABLE frame ADD COLUMN marks_at INTEGER; -- when they were drawn, in milliseconds
+`,
+  },
 ];

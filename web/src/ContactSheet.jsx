@@ -5,6 +5,7 @@ import { filedAt, isAssumed, stockName } from './format.js';
 import { Settings as Exposure } from './pages/Logger.jsx';
 import { Stars } from './rating.jsx';
 import { FrameDate } from './EditDate.jsx';
+import { MarkedImage, marksOf } from './Marks.jsx';
 import Icon from './icons.jsx';
 import { useOwnFormats } from './formats.js';
 import { ExtraExposures, exposureExtras } from './Exposures.jsx';
@@ -20,6 +21,8 @@ const FILM = {
 export default function ContactSheet({ roll }) {
   const [open, setOpen] = useState(null);
   const [ref, width] = useWidth();
+  const [shown, setShown] = useState(() => localStorage.getItem('hideMarks') !== '1');
+  const show = (on) => { setShown(on); if (on) localStorage.removeItem('hideMarks'); else localStorage.setItem('hideMarks', '1'); };
   const frames = new Map(roll.frames.map((f) => [f.id, f]));
   if (!roll.scans.length) {
     return <div className="card"><Empty action={<a className="btn primary" href={`#/rolls/${roll.id}?tab=scans`}>Add scans</a>}>No scans yet. Pick the folder they're in and Glassine lays them out here.</Empty></div>;
@@ -33,11 +36,12 @@ export default function ContactSheet({ roll }) {
   const edge = stockName(roll).toUpperCase();
   const pic = (s, ratio) => (
     <button key={s.id} type="button" onClick={() => setOpen(s)} aria-label={`Frame ${frames.get(s.frame_id)?.number ?? 'not matched'}`}>
-      <img loading="lazy" src={`/api/files/${s.id}/preview`} alt="" style={{ aspectRatio: ratio }} />
+      <MarkedImage loading="lazy" src={`/api/files/${s.id}/preview`} alt="" style={{ aspectRatio: ratio }} marks={shown ? marksOf(frames.get(s.frame_id)) : []} />
     </button>
   );
   return (
     <>
+      {roll.frames.some((f) => f.marks) && <label className="check marks-switch"><input type="checkbox" checked={shown} onChange={(e) => show(e.target.checked)} /> Show marks from the iPad</label>}
       <section className="sleeve" aria-label="Contact sheet" ref={ref}>
         {width > 0 && film && strips.map((strip) => {
           const grid = { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` };
@@ -61,7 +65,7 @@ export default function ContactSheet({ roll }) {
           </div>
         )}
       </section>
-      {open && <ScanModal roll={roll} scan={open} frame={frames.get(open.frame_id)} onClose={() => setOpen(null)} />}
+      {open && <ScanModal roll={roll} scan={open} frame={frames.get(open.frame_id)} marks={shown ? marksOf(frames.get(open.frame_id)) : []} onClose={() => setOpen(null)} />}
     </>
   );
 }
@@ -95,12 +99,12 @@ const FrameLine = ({ f }) => (f ? (
   </div>
 ) : null);
 
-function ScanModal({ roll, scan, frame, onClose }) {
+function ScanModal({ roll, scan, frame, marks, onClose }) {
   const [exif, setExif] = useState(null);
   return (
     <Modal title={`Frame ${frame?.number ?? '?'}`} onClose={onClose}>
       <div className="stack">
-        <img src={`/api/files/${scan.id}/preview?size=large`} alt="" style={{ display: 'block', width: '100%', background: 'var(--photo-bg)', borderRadius: 4 }} />
+        <div className="marked"><MarkedImage src={`/api/files/${scan.id}/preview?size=large`} alt="" style={{ display: 'block', width: '100%', background: 'var(--photo-bg)', borderRadius: 4 }} marks={marks} /></div>
         <div className="row spread"><Stars value={frame?.rating} /><span className="mono small muted">{scan.path.split('/').pop()}</span></div>
         <FrameLine f={frame} />
         <div className="small row"><Icon name="binder" size={18} />{filedAt(roll) ? <span>Negative: <strong>{filedAt(roll)}, frame {frame?.number ?? '?'}</strong> {roll.binder_note}</span> : <span className="muted">No binder set for this roll. Add it under <a href={`#/rolls/${roll.id}?tab=details`}>Details</a>.</span>}</div>

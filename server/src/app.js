@@ -46,10 +46,10 @@ export async function buildApp(config, { db, exiftool, logger = true } = {}) {
 
   const backups = new Backups(db, config, app.log);
   app.decorate('backups', backups);
-  const phone = new PhoneSync(app, { db, config });
+  const previews = { prepare: async () => {} }; // filled in by the file routes
+  const phone = new PhoneSync(app, { db, config, previews });
   app.decorate('phone', phone);
   const activity = new Activity();
-  const previews = { prepare: async () => {} }; // filled in by the file routes
   const deps = { db, config, exiftool, backups, phone, activity, previews };
   app.get('/api/health', async () => ({ ok: true, exiftool: await exiftool.version().catch(() => null) }));
   for (const r of [gearRoutes, rollRoutes, frameRoutes, fsRoutes, scanRoutes, exifRoutes, fileRoutes, libraryRoutes, searchRoutes, settingsRoutes, insightRoutes, backupRoutes, renameRoutes, placeRoutes, barcodeRoutes, phoneRoutes, activityRoutes, recipeRoutes, formatRoutes]) {

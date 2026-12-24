@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { get } from '../api.js';
 import { useLoad, Modal, ErrorBox } from '../ui.jsx';
 import { exposureExtras, exposureLine } from '../Exposures.jsx';
+import { MarkedImage, marksOf } from '../Marks.jsx';
 import { stockName, isoLabel, date, dateTime, filedAt, isAssumed, formatLabel } from '../format.js';
 import { match } from '../router.js';
 import { Qr, rollLink } from '../qr.jsx';
@@ -15,6 +16,7 @@ function useReady(ready, ref) {
     if (!ready) return;
     const imgs = [...ref.current.querySelectorAll('img')];
     Promise.all(imgs.map((i) => (i.complete ? null : new Promise((r) => { i.onload = r; i.onerror = r; }))))
+      .then(() => new Promise((r) => { setTimeout(r, 100); })) // marks are drawn once their image has loaded
       .then(() => document.fonts.ready).then(() => { window.__printReady = true; });
   }, [ready, ref]);
 }
@@ -55,12 +57,12 @@ function ContactPage({ id, query }) {
   return (
     <div ref={ref} className={`contact ${query.as === 'image' ? 'as-image' : ''}`}>
       <style>{'@page { size: A4; margin: 10mm }'}</style>
-      {state.data && <Contact roll={state.data} cols={Number(query.cols) || 4} settings={query.settings !== '0'} notes={query.notes !== '0'} />}
+      {state.data && <Contact roll={state.data} cols={Number(query.cols) || 4} settings={query.settings !== '0'} notes={query.notes !== '0'} marks={query.marks !== '0'} />}
     </div>
   );
 }
 
-function Contact({ roll, cols, settings, notes }) {
+function Contact({ roll, cols, settings, notes, marks }) {
   // One scan per frame, the finished version if there is one.
   const order = { final: 0, inverted: 1, raw_scan: 2 };
   const scans = new Map();
@@ -85,7 +87,7 @@ function Contact({ roll, cols, settings, notes }) {
           const s = scans.get(f.id);
           return (
             <figure key={f.id}>
-              {scans.size > 0 && <div className="contact-img">{s ? <img src={`/api/files/${s.id}/preview?size=print`} alt="" /> : <span>No scan</span>}</div>}
+              {scans.size > 0 && <div className="contact-img">{s ? <MarkedImage src={`/api/files/${s.id}/preview?size=print`} alt="" marks={marks ? marksOf(f) : []} paper /> : <span>No scan</span>}</div>}
               <figcaption>
                 <div className="contact-n"><strong>{f.number}</strong>{f.flag === 1 && ' ⚑'} {f.rating > 0 && '★'.repeat(f.rating)}</div>
                 {settings && (
@@ -114,7 +116,7 @@ export async function exportPage(path, { name, format = 'pdf' }) {
 const fileSafe = (s) => s.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, '-');
 
 export function ExportSheet({ roll, onClose }) {
-  const [v, setV] = useState(() => ({ cols: '4', settings: true, notes: true, ...JSON.parse(localStorage.getItem('contactSheet') || '{}') }));
+  const [v, setV] = useState(() => ({ cols: '4', settings: true, notes: true, marks: true, ...JSON.parse(localStorage.getItem('contactSheet') || '{}') }));
   const [busy, setBusy] = useState(null);
   const [saved, setSaved] = useState(null);
   const [error, setError] = useState(null);
@@ -122,7 +124,7 @@ export function ExportSheet({ roll, onClose }) {
   const run = async (format) => {
     setBusy(format); setError(null); setSaved(null);
     try {
-      const p = await exportPage(`/print/contact/${roll.id}?cols=${v.cols}&settings=${v.settings ? 1 : 0}&notes=${v.notes ? 1 : 0}${format === 'jpg' ? '&as=image' : ''}`,
+      const p = await exportPage(`/print/contact/${roll.id}?cols=${v.cols}&settings=${v.settings ? 1 : 0}&notes=${v.notes ? 1 : 0}&marks=${v.marks ? 1 : 0}${format === 'jpg' ? '&as=image' : ''}`,
         { name: fileSafe(`${roll.code || 'roll'}_${roll.stock_name}_contact-sheet`), format });
       setSaved(p);
     } catch (e) { setError(new Error(e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))); }
@@ -140,6 +142,7 @@ export function ExportSheet({ roll, onClose }) {
         </label>
         <label className="check"><input type="checkbox" checked={v.notes} onChange={(e) => set({ notes: e.target.checked })} /> Shot notes under each frame</label>
         <label className="check"><input type="checkbox" checked={v.settings} onChange={(e) => set({ settings: e.target.checked })} /> Lens, aperture, shutter, place and date</label>
+        {roll.frames?.some((f) => f.marks) && <label className="check"><input type="checkbox" checked={v.marks} onChange={(e) => set({ marks: e.target.checked })} /> Marks from the iPad</label>}
         <p className="muted small" style={{ margin: 0 }}>The top of the sheet has the roll's film, camera, development and binder details, and a QR code that opens the roll in Glassine.</p>
         <ErrorBox error={error} />
         {saved && <div className="row"><span className="badge green">Saved</span><span className="mono small">{saved}</span><button className="small" onClick={() => window.glassine.reveal(saved)}>Show in folder</button></div>}
