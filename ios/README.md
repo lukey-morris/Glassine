@@ -10,6 +10,9 @@ Logs shots in the field. It works on its own, or syncs with the desktop app over
 - **Lab**: send finished rolls to the lab and mark them developed. Without a computer, open them to see their frames and mark them scanned.
 - **Stats**: yearly stats, from the desktop app as of the last sync, or worked out on the phone without one.
 - **Frame map**: open a frame to see where it was taken, whether it was logged on the phone or the computer. The map is Apple's, so Apple sees which area you look at.
+- **Widgets**, for the Home and Lock Screen: the roll in the camera and how many frames are shot. The medium one has a button that logs the next frame. **Siri**, Shortcuts, the Action button and, from iOS 18, a control for Control Center and the Lock Screen log a shot too. These shots have no location.
+- **Long exposure**: the time a film needs once the meter says a second or more, from the maker's own data sheet, with a timer that logs the frame. Films without published figures say so.
+- **Shot log**: share a roll, or every roll on the phone, as a CSV spreadsheet.
 - **Settings**: whether shots save your location, vibration, keeping the screen on, light or dark, and which tab opens first.
 - Every change is saved on the phone first and stays there until the computer confirms it.
 
@@ -38,9 +41,17 @@ Pair later, and it all goes across. From then on the phone is the computer's com
 - Stock changes, Lab and Stats need desktop version 0.5.0 or later. With an older one the app says so, and logging still works. Focus distance, exposure mode and double exposures appear once the desktop app supports them.
 - Anything added to `Library` or `Roll` in `Core/` has to be optional. The phone reads back copies saved by earlier versions, and one it can't read may hold unsent shots.
 
+## How widgets log a shot
+
+The app and its widgets share a folder, the App Group `group.com.lukeymorris.glassine` (`Core/…/Glance.swift`). The notebook isn't in it. The app writes a short summary of the loaded rolls there. A shot logged from a widget or by Siri is a small file of its own, which the app adds to the notebook the next time it opens and then deletes. Its id becomes the frame's id, so taking it in twice is still one frame. Until then the shot isn't synced.
+
+With your own Apple Developer account, change the bundle ids of both targets, and the App Group in `Glassine.entitlements` and `Shared/LogShot.swift`.
+
 ## Code
 
 - `Core/`: the data, the offline queue and the messages. No iPhone needed: `swift test --package-path ios/Core`.
+- `Widgets/`: the widgets and the control. `Shared/` is in both the app and the widgets: the actions behind their buttons and Siri.
 - `Glassine/`: the screens, camera, location and network.
 - `GlassineUITests/`: logs a roll on a simulated iPhone against a real desktop server (`scripts/ios-test-server.js`). See `.github/workflows/ios.yml`.
+- `GlassineUITests/WidgetTests.swift`: puts the widget on the simulator's Home Screen and logs a shot with it. Skipped unless `TEST_RUNNER_WIDGETS=1` is set.
 - `GlassineUITests/StoreScreenshots.swift`: takes the App Store screenshots from a made-up library (`Glassine/Demo.swift`, debug builds only). Skipped unless `TEST_RUNNER_STORE_SHOTS=1` is set.

@@ -50,6 +50,9 @@ Log shots in the field with the Glassine iPhone app (iOS 17 or later), then sync
 - **Quick Shot** saves the frame number, time, location and the settings carried over from the frame before in one tap. It works with no signal and never waits for GPS.
 - Load and finish rolls, edit any frame, take a **reference photo** for each frame, and scan film boxes into stock. Reference photos show beside your scans when you match them to frames.
 - **Stock**, **Lab**, **Gear** and **Stats** tabs, and a map of where each frame was taken.
+- **Widgets** for the Home and Lock Screen show how far through the roll you are. Log a shot from the medium one, with Siri or with the Action button.
+- **Long exposures**: the corrected time for your film from its maker's own figures, with a timer.
+- **Export** the shot log as a CSV spreadsheet.
 - Everything is saved on the phone first and kept until the computer confirms it.
 
 **Syncing:** turn on **Settings → iPhone** on the computer, choose **Pair an iPhone** and scan the code with the phone. They sync over your own Wi-Fi, and **Sync iPhone** in the sidebar shows how many changes are waiting. For syncing from anywhere, **cloud sync** is optional and off by default. It works through one small file on a website of your own, and messages are encrypted with a key only your phone and computer have. There's no Glassine account, and scans never leave your computer. See [`relay/`](relay/README.md).
@@ -143,12 +146,15 @@ What gets written:
 
 The scanning camera's leftovers are **removed** so they can't mislead: maker notes, lens make, serial numbers, 35mm-equivalent focal length, flash, exposure program, metering mode and similar. If a value is unknown (a Bulb exposure, say), the old value is cleared rather than left behind.
 
+**Raw files are never changed.** For a raw scan (`.raf`, `.cr3`, `.nef`, `.arw` and others) the same details go into an `.xmp` file beside it, which Lightroom and most raw editors read. Anything an editor already keeps in that file stays. When a raw file and a JPEG, TIFF or DNG have the same name, Glassine shows the finished one and keeps the raw with it when you rename.
+
 **Your original EXIF is never lost.** Before the first write to any file, Glassine saves the file's full original metadata in its database. You can view it at any time from the scan's detail view.
 
 ![Scan detail with frame data and the saved original EXIF](docs/screenshots/scan-detail.png)
 
 ### Browse and search
-- Filter rolls by status, film, camera, year and type.
+- Filter rolls by status, film, camera, year and type, and click a heading to sort. From a roll, the trail at the top goes back to the list as you left it.
+- **Export CSV** saves the shot log as a spreadsheet, one line for each exposure: the rolls you've filtered, or a single roll from its **⋯** menu.
 - Full history of every status change.
 - Click a date to correct it: on a roll, in its history, in the lists, or on a frame. **Undo** puts the old date back.
 - Search across roll notes, frame notes, dev notes, labs and film names.
@@ -205,7 +211,7 @@ Your rolls carry over between versions. On Linux, updating the `.deb` may ask fo
 Glassine never moves or deletes your folders or images. It changes your files in three ways only, and only when you ask:
 
 - **Import** copies images into a new folder inside your photos folder. It never overwrites a file, and the folder or `.zip` you imported from is left as it is.
-- **Write** updates the metadata of the original files, after saving their original EXIF in the database.
+- **Write** updates the metadata of the original files, after saving their original EXIF in the database. For raw files it writes an `.xmp` file beside them instead.
 - **Rename** (optional) names a roll's scans after the roll and frame. It never overwrites a file, and it can be undone.
 
 ### Your data

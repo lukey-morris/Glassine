@@ -55,6 +55,6 @@ if (mode === 'serve') {
   const alone = (await get('/api/rolls?status=scanned')).find((r) => r.camera_name === 'Mamiya 7');
   const first = await get(`/api/rolls/${alone?.id}`);
   assert.deepEqual([first.camera_name, first.stock_name, first.format, first.lab], ['Mamiya 7', 'Gold 200', '120', 'home']);
-  assert.deepEqual(first.frames.map((f) => f.number), [1, 2]);
+  assert.deepEqual(first.frames.map((f) => [f.number, f.shutter]), [[1, null], [2, null], [3, '1']], 'the last one timed as a long exposure');
   console.log('Shots arrived:', roll.frames.map((f) => [f.number, f.taken_at, f.lat, f.lng]));
 }

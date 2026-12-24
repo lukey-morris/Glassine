@@ -53,7 +53,7 @@ struct ExposureEditor: View {
                     }
                     Picker("Shutter", selection: $draft.shutter) {
                         Text("Not recorded").tag(String?.none)
-                        ForEach(Scales.shutters + [before.shutter].compactMap { $0 }.filter { !Scales.shutters.contains($0) }, id: \.self) { Text($0).tag(String?.some($0)) }
+                        ForEach(Scales.shutters + [before.shutter].compactMap { $0 }.filter { !Scales.shutters.contains($0) }, id: \.self) { Text(Scales.shown($0)).tag(String?.some($0)) }
                     }
                     FocusAndMode(focus: $focus, mode: $draft.exposureMode)
                     TextField("Filter", text: $draft.filter.orEmpty)

@@ -1,6 +1,6 @@
 # Privacy policy: Glassine for iPhone
 
-Last updated: 23 December 2026
+Last updated: 24 December 2026
 
 Glassine doesn't collect your data. There's no Glassine account, no advertising, no analytics and no tracking, and nothing you record is sent to the people who make it.
 
@@ -18,11 +18,13 @@ The app works without location, and without a computer.
 
 ## Where your data goes
 
-Nowhere, unless you use one of these:
+Nowhere, unless you use one of these or share an export yourself:
 
 - **Your computer.** Pairing is optional. If you pair the app with Glassine on your computer, they send each other your log over your own Wi-Fi. The connection is encrypted.
 - **Your website, if you turn on cloud sync.** This is off by default. Your phone and computer then leave encrypted messages on a website you choose. Only your phone and computer have the key. The website's host can see your internet address and how much data is stored, but not what's in it.
 - **Apple Maps.** When you look at the map for a shot, Apple provides the map, so Apple receives the area being shown. See [Apple's privacy policy](https://www.apple.com/legal/privacy/).
+
+If you export your shot log, the file goes only where you send it.
 
 If you share app diagnostics with developers in iPhone Settings, Apple may pass on crash reports. They don't contain your log.
 

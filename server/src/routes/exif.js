@@ -1,6 +1,8 @@
 import fsp from 'node:fs/promises';
-import { safeResolve, photosRoot } from '../paths.js';
-import { buildTags, ratingTags, ratingKey, writeArgs } from '../tags.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { safeResolve, photosRoot, isRaw, stemOf } from '../paths.js';
+import { buildTags, ratingTags, ratingKey, writeArgs, sidecarTags } from '../tags.js';
 import { notFound, badRequest } from '../util.js';
 import { cameraSegments, cameraIdFor } from '../cameras.js';
 import { attachExposures } from './frames.js';
@@ -28,13 +30,18 @@ function loadContext(db, rollId, scanIds) {
   });
 }
 
+/** The .xmp file beside a raw scan, named as Lightroom does: DSCF1.xmp for DSCF1.RAF. */
+const sidecarOf = (abs) => { const s = stemOf(abs); return !fs.existsSync(`${s}.xmp`) && fs.existsSync(`${s}.XMP`) ? `${s}.XMP` : `${s}.xmp`; };
+
 export default async function exifRoutes(app, { db, config, exiftool, backups, activity }) {
   /** Write tags into one scan, saving the file's original EXIF first. Never throws. */
   async function writeScan(scan, tags, frame, { full }) {
     const r = { scan_id: scan.id, path: scan.path, ok: false };
     try {
       const abs = safeResolve(photosRoot(config), scan.path);
-      await fsp.access(abs, fsp.constants.R_OK | fsp.constants.W_OK);
+      const raw = isRaw(abs);
+      await fsp.access(abs, raw ? fsp.constants.R_OK : fsp.constants.R_OK | fsp.constants.W_OK);
+      if (raw) r.sidecar = path.basename(sidecarOf(abs));
       // Capture the camera-scan EXIF once, before the first write. Never overwritten afterwards.
       if (scan.original_exif == null) {
         const original = db.prepare('SELECT original_exif FROM original_exif_archive WHERE path = ?').pluck().get(scan.path)
@@ -42,10 +49,10 @@ export default async function exifRoutes(app, { db, config, exiftool, backups, a
         db.prepare('UPDATE scan_file SET original_exif = ? WHERE id = ? AND original_exif IS NULL').run(original, scan.id);
         r.original_saved = true;
       }
-      const { stdout, stderr } = await exiftool.run(writeArgs(tags, abs));
+      const { stdout, stderr } = await exiftool.run(raw ? writeArgs(sidecarTags(tags), sidecarOf(abs)) : writeArgs(tags, abs));
       const errors = stderr.split('\n').filter((l) => /^Error/i.test(l.trim()));
       const warnings = stderr.split('\n').map((l) => l.trim()).filter((l) => /^Warning/i.test(l));
-      if (errors.length || !/1 image files? updated/.test(stdout)) {
+      if (errors.length || !/1 image files? (updated|created|unchanged)/.test(stdout)) {
         r.error = errors.join('; ') || stdout.trim() || stderr.trim() || 'not updated';
       } else {
         r.ok = true;
@@ -75,6 +82,7 @@ export default async function exifRoutes(app, { db, config, exiftool, backups, a
     return items.map(({ scan, tags, frame }) => ({
       scan_id: scan.id,
       path: scan.path,
+      sidecar: isRaw(scan.path) ? `${stemOf(scan.path).split('/').pop()}.xmp` : null,
       frame_number: frame?.number ?? null,
       assumed: frame?.assumed ?? null,
       already_written: scan.exif_written_at,
@@ -113,6 +121,8 @@ export default async function exifRoutes(app, { db, config, exiftool, backups, a
   app.get('/api/scans/:id/exif', async (req) => {
     const s = db.prepare('SELECT path FROM scan_file WHERE id = ?').get(req.params.id);
     if (!s) throw notFound('Scan not found');
-    return exiftool.readJson(safeResolve(photosRoot(config), s.path));
+    const abs = safeResolve(photosRoot(config), s.path);
+    const side = isRaw(abs) && sidecarOf(abs);
+    return { ...await exiftool.readJson(abs), ...(side && fs.existsSync(side) && await exiftool.readJson(side)) };
   });
 }

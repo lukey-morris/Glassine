@@ -27,6 +27,6 @@ struct GlassineApp: App {
                 #endif
             }
         }
-        .onChange(of: phase) { _, now in if now == .active { store.syncSoon() } }
+        .onChange(of: phase) { _, now in if now == .active { store.takeIn(); store.syncSoon() } }
     }
 }

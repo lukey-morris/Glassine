@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { get, post, put, patch, del, enqueue, clientId } from '../api.js';
 import { useLoad, DateTime, Loading, Skeleton, Modal, Fields, ErrorBox, ExpiryBadge, PageHead, Menu, Empty, clean } from '../ui.jsx';
 import { STATUSES, STATUS_LABEL, formatLabel, TYPE_LABEL, stockName, isoLabel, money, toCents, fromCents, todayLocal, nowLocal, filedAt, isAssumed, day, when, plural, focusLabel, MODE_LABEL } from '../format.js';
-import { go } from '../router.js';
+import { go, trailTo, toQuery } from '../router.js';
 import { useFormats } from '../formats.js';
 import ScanSetup from '../ScanSetup.jsx';
 import ExposureList, { FOCUS_FIELD, MODE_FIELD, focusText } from '../Exposures.jsx';
@@ -50,6 +50,19 @@ function Timeline({ roll }) {
   );
 }
 
+/** Back to the Rolls list as it was: "Leica M4, 2026" keeps the filters and sorting, "Rolls" only the sorting. */
+function Crumbs({ roll }) {
+  const t = trailTo(roll.id);
+  const to = (q) => { const s = toQuery(q); return `#/rolls${s ? `?${s}` : ''}`; };
+  return (
+    <nav className="crumbs" aria-label="Breadcrumb">
+      <a href={to(t ? { sort: t.query.sort, dir: t.query.dir } : {})}>Rolls</a>
+      {t?.label && <><i aria-hidden="true">/</i><a href={to(t.query)}>{t.label}</a></>}
+      <i aria-hidden="true">/</i><span aria-current="page">{roll.code || 'No code yet'}</span>
+    </nav>
+  );
+}
+
 const stepLabel = (roll, s) => (s === 'loaded' ? 'Load into camera' : s === 'developed' && roll.status === 'exposed' ? 'Developed at home' : s === 'at_lab' ? 'Send to lab' : `Mark ${STATUS_LABEL[s].toLowerCase()}`);
 
 function RollView({ roll, tab, reload }) {
@@ -77,6 +90,8 @@ function RollView({ roll, tab, reload }) {
   ].filter(([, v]) => v);
   return (
     <div className="page">
+      <div className="with-crumbs">
+      <Crumbs roll={roll} />
       <PageHead title={stockName(roll)} sub={<><span className="mono">{roll.code || 'No code yet'}</span> · {formatLabel(roll.format)}{roll.exposures ? ` · ${plural(roll.exposures, 'frame')}` : ''}{roll.cost_per_frame_cents != null ? ` · ${money(roll.cost_per_frame_cents)} a frame` : ''}</>}>
         {['expired', 'expiring'].includes(roll.expiry_state) && <ExpiryBadge state={roll.expiry_state} date={roll.expires_on} />}
         {steps.slice(1).map(([l, act]) => <button key={l} onClick={act}>{l}</button>)}
@@ -85,11 +100,13 @@ function RollView({ roll, tab, reload }) {
           <Menu label="More for this roll">
             {roll.status === 'loaded' && roll.camera_id && <button onClick={() => setMoving(true)}>Move or take out</button>}
             {roll.status !== 'scanned' && <button onClick={() => setExporting(true)}>Export contact sheet</button>}
+            <a className="btn" href={`/api/export/shots.csv?id=${roll.id}`} download>Export shot log (CSV)</a>
             {roll.code && <a className="btn" href={`#/labels?ids=${roll.id}`}>Print a sleeve label</a>}
             {roll.folder && <a className="btn" href={`#/library?path=${encodeURIComponent(roll.folder)}`}>Open in Library</a>}
           </Menu>
         )}
       </PageHead>
+      </div>
       <section className="card" style={{ display: 'grid', gap: 24 }}>
         <Timeline roll={roll} />
         <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt className="lbl">{k}</dt><dd>{v}</dd></div>)}</dl>

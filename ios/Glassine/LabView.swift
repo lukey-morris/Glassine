@@ -92,6 +92,7 @@ private struct FinishedRollView: View {
                 if store.computer == nil && roll.id < 0 { Section { Button("Delete this roll", role: .destructive) { deleting = true }.frame(minHeight: 44) } }
             }
             .navigationTitle(roll.film).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { ShotLogLink(title: "Export shot log (CSV)", roll: roll) } }
             .sheet(item: $editing) { FrameEditor(frame: $0, roll: roll) }
             .confirmationDialog("Delete this roll?", isPresented: $deleting, titleVisibility: .visible) {
                 Button("Delete roll", role: .destructive) { dismiss(); store.delete(roll) }

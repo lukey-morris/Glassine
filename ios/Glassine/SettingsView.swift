@@ -1,3 +1,4 @@
+import GlassineCore
 import SwiftUI
 
 /// What can be changed in Settings. Kept on this iPhone only.
@@ -43,6 +44,11 @@ struct SettingsView: View {
                 Section("App") {
                     Picker("Appearance", selection: $appearance) { ForEach(Appearance.allCases, id: \.self) { Text($0.name).tag($0) } }
                     Picker("Open on", selection: $startPage) { ForEach(MainView.Page.allCases, id: \.self) { Text($0.name).tag($0) } }
+                }
+                Section {
+                    ShotLogLink(title: "Export as a spreadsheet (CSV)").disabled(ShotLog.rolls(in: store.library).isEmpty)
+                } header: { Text("Shot log") } footer: {
+                    Text(store.canAdd ? "One line for each shot, for Numbers, Excel or Google Sheets." : "The rolls on this iPhone, one line for each shot. Glassine on your computer can export every roll.")
                 }
                 Section("Sync") {
                     NavigationLink { SyncDetails() } label: { LabeledContent("Computer", value: store.computer?.name ?? "Not paired") }

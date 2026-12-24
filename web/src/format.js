@@ -53,6 +53,13 @@ export function isoLabel(roll) {
 /** Where a roll's negatives are filed: "Binder 3, page 14". */
 export const filedAt = (r) => [r?.binder && `Binder ${String(r.binder).replace(/^binder\s+/i, '')}`, r?.binder_page && `page ${r.binder_page}`].filter(Boolean).join(', ');
 
+/** Focal length and widest aperture, "35mm f/2", leaving out what the lens's name already says. */
+export function lensSpec(l) {
+  const said = [...(l?.name || '').matchAll(/(\d+(?:[.,]\d+)?)\s*mm|(?:f\/?\s*|1:)(\d+(?:[.,]\d+)?)/gi)];
+  const has = (n, group) => said.some((m) => m[group] && Number(m[group].replace(',', '.')) === n);
+  return [l?.focal_mm && !has(l.focal_mm, 1) && `${l.focal_mm}mm`, l?.max_aperture && !has(l.max_aperture, 2) && `f/${l.max_aperture}`].filter(Boolean).join(' ');
+}
+
 /** Values Quick Shot carried over and nobody confirmed. */
 export const isAssumed = (f, k) => !!f?.assumed && f.assumed.split(',').includes(k);
 
