@@ -12,9 +12,9 @@ struct WelcomeView: View {
             Text("Glassine").font(.largeTitle.bold())
             Text("Keep track of your film, and log every frame as you shoot it.").multilineTextAlignment(.center)
             Spacer()
-            Text("Use it on its own, or as a companion to Glassine on your computer. You can start on your iPhone and pair later.").font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text("Use it on its own, or as a companion to Glassine on your computer. You can start on your \(device) and pair later.").font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
             VStack(spacing: 8) {
-                Button("Use on this iPhone") { store.startAlone() }.buttonStyle(InkButton())
+                Button("Use on this \(device)") { store.startAlone() }.buttonStyle(InkButton())
                 Button { pairing = true } label: { Text("Pair with my computer").font(.headline).frame(maxWidth: .infinity, minHeight: 52).contentShape(.rect) }
             }
         }
@@ -40,7 +40,7 @@ struct PairSteps: View {
         VStack(alignment: .leading, spacing: 20) {
             VStack(alignment: .leading, spacing: 12) {
                 Label("Open Glassine on your computer and go to Settings.", systemImage: "1.circle")
-                Label("Turn on iPhone sync and choose Pair an iPhone.", systemImage: "2.circle")
+                Label("Turn on sync and choose Pair an iPhone or iPad.", systemImage: "2.circle")
                 Label("Scan the code it shows. Both need to be on the same Wi-Fi.", systemImage: "3.circle")
             }
             .font(.callout)

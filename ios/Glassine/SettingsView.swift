@@ -11,7 +11,7 @@ enum Setting {
 
 enum Appearance: String, CaseIterable {
     case system, light, dark
-    var name: String { switch self { case .system: "Same as iPhone"; case .light: "Light"; case .dark: "Dark" } }
+    var name: String { switch self { case .system: "Same as \(device)"; case .light: "Light"; case .dark: "Dark" } }
 
     /// Set on the windows, because preferredColorScheme doesn't reach a sheet that's already open.
     @MainActor func apply() {
@@ -36,19 +36,19 @@ struct SettingsView: View {
                 Section {
                     Toggle("Save location with shots", isOn: $saveLocation).tint(Color.amber)
                     if saveLocation && store.location.denied {
-                        Button("Allow location in iPhone Settings") { if let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) } }
+                        Button("Allow location in \(device) Settings") { if let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) } }
                     }
                     Toggle("Vibrate when you log a shot", isOn: $vibrate).tint(Color.amber)
                     Toggle("Keep the screen on", isOn: $keepAwake).tint(Color.amber)
                 } header: { Text("Logging") } footer: { Text("The screen stays on only while a roll is open. That uses more battery.") }
                 Section("App") {
                     Picker("Appearance", selection: $appearance) { ForEach(Appearance.allCases, id: \.self) { Text($0.name).tag($0) } }
-                    Picker("Open on", selection: $startPage) { ForEach(MainView.Page.allCases, id: \.self) { Text($0.name).tag($0) } }
+                    Picker("Open on", selection: $startPage) { ForEach(MainView.Page.shown, id: \.self) { Text($0.name).tag($0) } }
                 }
                 Section {
                     ShotLogLink(title: "Export as a spreadsheet (CSV)").disabled(ShotLog.rolls(in: store.library).isEmpty)
                 } header: { Text("Shot log") } footer: {
-                    Text(store.canAdd ? "One line for each shot, for Numbers, Excel or Google Sheets." : "The rolls on this iPhone, one line for each shot. Glassine on your computer can export every roll.")
+                    Text(store.canAdd ? "One line for each shot, for Numbers, Excel or Google Sheets." : "The rolls on this \(device), one line for each shot. Glassine on your computer can export every roll.")
                 }
                 Section("Sync") {
                     NavigationLink { SyncDetails() } label: { LabeledContent("Computer", value: store.computer?.name ?? "Not paired") }
@@ -58,7 +58,7 @@ struct SettingsView: View {
                     Link("Privacy policy", destination: URL(string: "https://lukeymorris.com/glassine-privacy.html")!)
                 }
                 Section { LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") }
-                    footer: { if store.computer != nil { Text("These settings are for this iPhone. Your library's settings are in Glassine on your computer.") } }
+                    footer: { if store.computer != nil { Text("These settings are for this \(device). Your library's settings are in Glassine on your computer.") } }
             }
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }

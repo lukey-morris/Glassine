@@ -132,6 +132,13 @@ export default async function fileRoutes(app, { db, config, exiftool, activity, 
   // Preview any image under /photos by path (used by the ingest screen before commit).
   app.get('/api/fs/preview', async (req, reply) => preview(String(req.query.path || ''), req.query.size, reply));
 
+  previews.make = make;
+  /** Changes when the file does. null if it isn't there. */
+  previews.version = async (rel) => {
+    const st = await fsp.stat(safeResolve(photosRoot(config), rel)).catch(() => null);
+    return st && crypto.createHash('sha1').update(`${rel}|${st.mtimeMs}|${st.size}`).digest('hex').slice(0, 16);
+  };
+
   /** Make the Library's previews ahead of time, so new folders open quickly. */
   previews.prepare = async (paths) => {
     if (!paths.length) return;

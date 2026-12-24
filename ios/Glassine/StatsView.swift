@@ -4,14 +4,25 @@ import SwiftUI
 /// The computer's stats as of the last sync, or this phone's own without a computer.
 struct StatsView: View {
     @Environment(Store.self) private var store
+    @Environment(\.isWide) private var wide
     @State private var chosen: String?
 
     var body: some View {
         let all = store.library.stats ?? []
+        let s = all.first { $0.id == chosen } ?? all.first
         NavigationStack {
-            List {
-                if !store.library.canManageStock && store.notebook.syncedAt != nil { Section { UpdateNote(what: "see your stats here") } }
-                if let s = all.first(where: { $0.id == chosen }) ?? all.first { content(s, all) }
+            Group {
+                if wide, let s {
+                    HStack(spacing: 0) {
+                        List { update; content(s, all) }
+                        List { meters(s) }
+                    }
+                } else {
+                    List {
+                        update
+                        if let s { content(s, all); meters(s) }
+                    }
+                }
             }
             .overlay { if all.isEmpty && store.library.canManageStock { ContentUnavailableView("No stats yet", systemImage: "chart.bar", description: Text(store.computer == nil ? "They appear once you've loaded a roll." : "They appear once you've loaded a roll and synced.")) } }
             .navigationTitle("Stats")
@@ -25,6 +36,9 @@ struct StatsView: View {
             }
         }
     }
+
+    @ViewBuilder
+    private var update: some View { if !store.library.canManageStock && store.notebook.syncedAt != nil { Section { UpdateNote(what: "see your stats here") } } }
 
     @ViewBuilder
     private func content(_ s: Stats, _ all: [Stats]) -> some View {
@@ -45,6 +59,10 @@ struct StatsView: View {
             if store.notebook.syncedAt != nil && store.computer == nil { Text("From the computer you used before. Rolls since then are counted once you pair again.") }
             else if let d = store.notebook.syncedAt { Text("As of the last sync, \(Text(d, format: .relative(presentation: .named))).") }
         }
+    }
+
+    @ViewBuilder
+    private func meters(_ s: Stats) -> some View {
         Meters(title: "Film", unit: "roll", rows: s.films)
         Meters(title: "Cameras", unit: "roll", rows: s.cameras)
         Meters(title: "Lenses", unit: "frame", rows: s.lenses)

@@ -1,4 +1,4 @@
-# Privacy policy: Glassine for iPhone
+# Privacy policy: Glassine for iPhone and iPad
 
 Last updated: 24 December 2026
 
@@ -6,7 +6,9 @@ Glassine doesn't collect your data. There's no Glassine account, no advertising,
 
 ## What the app keeps
 
-The app keeps what you enter: your rolls, shots, film stock, cameras, lenses and notes. If you allow it, it also keeps where each shot was taken and the reference photos you take. All of this is stored on your iPhone, and is included in your iPhone's backups if you have those turned on.
+The app keeps what you enter: your rolls, shots, film stock, cameras, lenses and notes. If you allow it, it also keeps where each shot was taken and the reference photos you take. All of this is stored on your iPhone or iPad, and is included in its backups if you have those turned on.
+
+On an iPad paired with your computer, opening a contact sheet gets smaller copies of that roll's scans from your computer over your own Wi-Fi. They stay on the iPad and aren't in its backups. What you draw on them is kept on the iPad and sent to your computer the same way.
 
 ## Permissions
 

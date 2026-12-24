@@ -1,6 +1,7 @@
 // A desktop server with a little data, for the iPhone app's UI tests.
 //   node scripts/ios-test-server.js serve <dir>   starts it and writes a pairing link to <dir>/pair-url
 //   node scripts/ios-test-server.js check         fails unless the test's shots arrived
+//   node scripts/ios-test-server.js check-sheet   fails unless the iPad test's marks arrived
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -31,8 +32,27 @@ if (mode === 'serve') {
     await call('PATCH', `/api/rolls/${r.id}`, { status: 'scanned', loaded_on: i ? `${year}-0${i * 2}-10T10:00:00` : `${year - 1}-05-10T10:00:00`, lab: 'Hillvale', sent_on: `${year - 1}-12-01`, dev_cost_cents: 1500 });
     for (let n = 1; n <= 6 + i * 2; n++) await call('POST', `/api/rolls/${r.id}/frames`, { number: n, lens_id: lens.id });
   }
+  // A roll with scans, for the iPad's contact sheets. The fourth is upright.
+  const { default: sharp } = await import('sharp');
+  const photos = path.join(dir, 'photos');
+  fs.mkdirSync(path.join(photos, 'scans'), { recursive: true });
+  for (let n = 1; n <= 8; n++) {
+    const [w, h] = n === 4 ? [1200, 1800] : [1800, 1200];
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="hsl(${n * 40} 45% 70%)"/><stop offset="1" stop-color="hsl(${n * 40 + 60} 35% 25%)"/></linearGradient></defs>
+      <rect width="100%" height="100%" fill="url(#g)"/><circle cx="${w * 0.7}" cy="${w * 0.2}" r="${w * 0.07}" fill="#fff8e0"/><path d="M0 ${h * 0.8}L${w * 0.35} ${h * 0.45}L${w * 0.6} ${h * 0.75}L${w} ${h * 0.6}V${h}H0Z" fill="#1a1a1a" opacity=".8"/></svg>`;
+    await sharp(Buffer.from(svg)).jpeg().toFile(path.join(photos, 'scans', `${n}.jpg`));
+  }
+  await call('PUT', '/api/settings', { photos_dir: photos });
+  await call('POST', `/api/rolls/${old[1].id}/scans/commit`, { folder: 'scans' });
   await call('PUT', '/api/phone', { enabled: true });
   fs.writeFileSync(path.join(dir, 'pair-url'), (await call('POST', '/api/phone/pair')).url);
+} else if (mode === 'check-sheet') {
+  const get = async (url) => (await fetch(base + url)).json();
+  const roll = (await Promise.all((await get('/api/rolls?status=scanned')).map((r) => get(`/api/rolls/${r.id}`)))).find((r) => r.scans.length);
+  const marked = roll.frames.filter((f) => f.marks).map((f) => [f.number, JSON.parse(f.marks)]);
+  console.log('Marks arrived:', marked.map(([n, m]) => `frame ${n}: ${m.map((x) => `${x.c} ${x.t}, ${x.p.length} points`).join('; ')}`));
+  assert.ok(marked.length, 'a frame was marked');
+  assert.ok(roll.frames.some((f) => f.flag === 1 && f.rating === 4), 'a pick with four stars');
 } else {
   const get = async (url) => (await fetch(base + url)).json();
   const [found] = await get('/api/rolls?status=at_lab');

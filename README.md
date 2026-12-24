@@ -55,7 +55,9 @@ Log shots in the field with the Glassine iPhone app (iOS 17 or later), then sync
 - **Export** the shot log as a CSV spreadsheet.
 - Everything is saved on the phone first and kept until the computer confirms it.
 
-**Syncing:** turn on **Settings → iPhone** on the computer, choose **Pair an iPhone** and scan the code with the phone. They sync over your own Wi-Fi, and **Sync iPhone** in the sidebar shows how many changes are waiting. For syncing from anywhere, **cloud sync** is optional and off by default. It works through one small file on a website of your own, and messages are encrypted with a key only your phone and computer have. There's no Glassine account, and scans never leave your computer. See [`relay/`](relay/README.md).
+On an **iPad**, there's room for lists and details side by side, and **Contact sheets** shows your scanned rolls to mark up with an Apple Pencil: red, white and yellow grease pencil, crops, picks and stars. The marks show on the computer's contact sheet and in its PDF, and your scans are never changed. Contact sheets need the computer on the same Wi-Fi.
+
+**Syncing:** turn on **Settings → iPhone and iPad** on the computer, choose **Pair an iPhone or iPad** and scan the code with the phone. They sync over your own Wi-Fi, and **Sync iPhone** in the sidebar shows how many changes are waiting. For syncing from anywhere, **cloud sync** is optional and off by default. It works through one small file on a website of your own, and messages are encrypted with a key only your phone and computer have. There's no Glassine account, and cloud sync never sends your scans. See [`relay/`](relay/README.md).
 
 The app isn't on the App Store yet. For now you install it from Xcode on a Mac: see [`ios/`](ios/README.md).
 
