@@ -5,6 +5,7 @@ struct MainView: View {
         case cameras, stock, lab, stats
         var name: String { rawValue.capitalized }
     }
+    @Environment(Store.self) private var store
     @State private var page = Page(rawValue: UserDefaults.standard.string(forKey: Setting.startPage) ?? "") ?? .cameras
 
     var body: some View {
@@ -14,6 +15,7 @@ struct MainView: View {
             LabView().tabItem { Label("Lab", systemImage: "testtube.2") }.tag(Page.lab)
             StatsView().tabItem { Label("Stats", systemImage: "chart.bar") }.tag(Page.stats)
         }
+        .onChange(of: store.opened, initial: true) { _, n in if n > 0 { page = .cameras } }
     }
 }
 

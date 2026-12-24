@@ -4,14 +4,14 @@ import SwiftUI
 /// Home: what's in each camera.
 struct CamerasView: View {
     @Environment(Store.self) private var store
-    @State private var path: [Int] = [] // roll ids
     @State private var loading: Camera?
     @State private var showGear = false
     @State private var adding = false
 
     var body: some View {
+        @Bindable var store = store
         let lib = store.library
-        NavigationStack(path: $path) {
+        NavigationStack(path: $store.path) {
             List {
                 if let e = store.saveError { Section { Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
                 Section {
@@ -46,7 +46,7 @@ struct CamerasView: View {
             .toolbar { if lib.canManageStock { ToolbarItem(placement: .topBarTrailing) { Button("Gear", systemImage: "camera.badge.ellipsis") { showGear = true } } } }
             .sheet(isPresented: $showGear) { GearView() }
             .sheet(isPresented: $adding) { NewGear(kind: .cameras) }
-            .sheet(item: $loading) { cam in LoadView(camera: cam) { path = [$0] } }
+            .sheet(item: $loading) { cam in LoadView(camera: cam) { store.path = [$0] } }
         }
     }
 }

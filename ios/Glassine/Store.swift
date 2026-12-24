@@ -1,13 +1,14 @@
 import GlassineCore
 import SwiftUI
 import UIKit
+import WidgetKit
 
 /// The app's state: the notebook, saved after every change, and the connection to the computer.
 @MainActor @Observable
 final class Store {
     enum SyncState: Equatable { case idle, syncing, offline, left, busy, failed(String) }
 
-    private(set) var notebook = Notebook() { didSet { if notebook != oldValue { library = notebook.library; save() } } }
+    private(set) var notebook = Notebook() { didSet { if notebook != oldValue { library = notebook.library; save(); showOnWidgets() } } }
     private(set) var library = Library()
     private(set) var computer: Computer?
     private(set) var sync = SyncState.idle
@@ -16,6 +17,10 @@ final class Store {
     private(set) var alone = UserDefaults.standard.bool(forKey: "alone") { didSet { UserDefaults.standard.set(alone, forKey: "alone") } }
     var pairingError: String?
     let location = LocationFinder()
+    /// The roll open on the Cameras tab, if any.
+    var path: [Int] = []
+    /// Goes up each time a widget opens a roll.
+    private(set) var opened = 0
 
     @ObservationIgnored private var token: String?
     @ObservationIgnored private var cloud: CloudClient?
@@ -49,6 +54,27 @@ final class Store {
         if token != nil, let data = try? Data(contentsOf: Self.computerFile) { computer = try? JSONDecoder().decode(Computer.self, from: data) }
         if let computer, notebook.home == nil { notebook.paired(with: computer.fingerprint) } // paired by an earlier version
         location.onFix = { [weak self] in self?.placeFound() }
+        NotificationCenter.default.addObserver(forName: .shotLogged, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.takeIn() } }
+        showOnWidgets()
+        takeIn()
+    }
+
+    // MARK: Widgets and Siri
+
+    private func showOnWidgets() { if Shelf.shared?.save(library.glance) == true { WidgetCenter.shared.reloadAllTimelines() } }
+
+    /// Shots logged outside the app. Each stays on the shelf until it's saved here.
+    func takeIn() {
+        guard let shelf = Shelf.shared else { return }
+        let shots = shelf.waiting
+        guard !shots.isEmpty else { return }
+        var n = notebook
+        let taken = shots.filter { n.take($0) }
+        notebook = n
+        guard saveError == nil else { return }
+        taken.forEach(shelf.remove)
+        WidgetCenter.shared.reloadAllTimelines()
+        syncSoon()
     }
 
     private func save() {
@@ -77,7 +103,13 @@ final class Store {
 
     // MARK: Pairing
 
-    func open(_ url: URL) { Task { await pair(url.absoluteString) } }
+    func open(_ url: URL) {
+        if url.host() == "roll" {
+            if let id = Int(url.lastPathComponent), let roll = roll(id), roll.status == "loaded" { path = [roll.id]; opened += 1 }
+            return
+        }
+        Task { await pair(url.absoluteString) }
+    }
 
     @discardableResult
     func pair(_ text: String) async -> Bool {

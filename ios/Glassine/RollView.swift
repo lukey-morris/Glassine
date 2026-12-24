@@ -13,6 +13,7 @@ struct RollView: View {
     @State private var doubling: Frame?
     @State private var finishing = false
     @State private var takingOut = false
+    @State private var timing = false
     @State private var taps = 0
     @AppStorage(Setting.saveLocation) private var saveLocation = true
     @AppStorage(Setting.vibrate) private var vibrate = true
@@ -47,11 +48,21 @@ struct RollView: View {
         .toolbar(.hidden, for: .tabBar) // room for the big button
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { Button("Finish roll") { finishing = true } }
-            if store.library.canManageStock {
-                ToolbarItem(placement: .topBarTrailing) { Menu("More", systemImage: "ellipsis.circle") { Button("Take out of the camera", systemImage: "eject") { takingOut = true } } }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu("More", systemImage: "ellipsis.circle") {
+                    Button("Long exposure", systemImage: "timer") { timing = true }
+                    ShotLogLink(title: "Export shot log (CSV)", roll: roll)
+                    if store.library.canManageStock { Button("Take out of the camera", systemImage: "eject") { takingOut = true } }
+                }
             }
         }
         .sheet(isPresented: $takingOut) { TakeOutView(roll: roll) { dismiss() } }
+        .sheet(isPresented: $timing) {
+            LongExposureView(roll: roll, metered: Reciprocity.seconds(next["shutter"]?.string)) { shutter in
+                next["shutter"] = .string(shutter)
+                shoot()
+            }
+        }
         .confirmationDialog("Finish this roll?", isPresented: $finishing, titleVisibility: .visible) {
             Button("Finish roll") { store.finish(roll); dismiss() }
         } message: { Text("\(counted(roll.shots.count, "frame")) logged. The roll moves to the Lab tab, ready to develop.") }
@@ -69,6 +80,32 @@ struct RollView: View {
         }
     }
 
+    private func shoot() {
+        undo = store.quickShot(rollId, set: next)
+        next = [:]
+        taps += 1
+    }
+
+    /// Only for a time chosen for this shot. One carried over may be corrected already.
+    @ViewBuilder
+    private func longExposure(_ roll: Roll) -> some View {
+        if let t = Reciprocity.seconds(next["shutter"]?.string), t >= 1 {
+            Button { timing = true } label: {
+                HStack(spacing: 12) {
+                    Text(switch Reciprocity.answer(roll.film, metered: t) {
+                    case .time(let s) where s > t: "\(exposureText(t)) needs about \(exposureText(s)) on this film"
+                    case .open: "This film needs a correction at \(exposureText(t))"
+                    default: "Long exposure"
+                    }).font(.callout).multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    Label("Timer", systemImage: "timer").font(.callout.weight(.semibold))
+                }
+                .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 48).background(.fill.tertiary, in: .rect(cornerRadius: 16)).contentShape(.rect)
+            }
+            .buttonStyle(.plain).accessibilityIdentifier("longExposure")
+        }
+    }
+
     private func controls(_ roll: Roll) -> some View {
         let lib = store.library
         let c = Notebook.carried(roll, in: lib)
@@ -76,6 +113,7 @@ struct RollView: View {
         let aperture = next["aperture"].map(\.double) ?? c.aperture
         let shutter = next["shutter"].map(\.string) ?? c.shutter
         return VStack(spacing: 12) {
+            longExposure(roll)
             HStack(spacing: 8) {
                 Chip(title: lens?.name ?? "Lens", chosen: next["lens_id"] != nil) {
                     ForEach(lib.lensesInUse()) { l in Button(lib.title(l)) { next["lens_id"] = .int(l.id) } }
@@ -88,9 +126,7 @@ struct RollView: View {
                 }
             }
             Button {
-                undo = store.quickShot(rollId, set: next)
-                next = [:]
-                taps += 1
+                shoot()
             } label: { Text("Log shot \(roll.nextNumber)").font(.title2.bold()).frame(maxWidth: .infinity, minHeight: 76) }
                 .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: 20)).tint(Color.amber).foregroundStyle(.black)
                 .accessibilityIdentifier("logShot")
