@@ -55,6 +55,12 @@ final class WidgetTests: XCTestCase {
         XCUIDevice.shared.press(.home)
         sleep(3)
         shot("w6-after")
+        // Anywhere else on the widget opens the roll.
+        home.descendants(matching: .any)["15 of 36 shot"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["logShot"].waitForExistence(timeout: 10), app.debugDescription)
+        shot("w7-opened-the-roll")
+        XCUIDevice.shared.press(.home)
+        sleep(2)
         XCTAssertFalse(undo.exists, "the app has the shot now")
         XCTAssertTrue(log.label.contains("16"), log.label)
     }

@@ -46,7 +46,7 @@ struct RollWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "roll", intent: ChooseCamera.self, provider: RollProvider()) { RollWidgetView(entry: $0) }
             .configurationDisplayName("Roll in the camera")
-            .description("How far through the roll you are, and a button to log a shot.")
+            .description("How far through the roll you are. The medium and round ones also log a shot.")
             .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
     }
 }
@@ -125,7 +125,7 @@ private struct RollWidgetView: View {
                     Button(intent: WidgetUndoIntent(rollId: r.id)) { Label("Undo \(r.shots)", systemImage: "arrow.uturn.backward").frame(minHeight: 28).contentShape(.rect) }
                         .buttonStyle(.plain).font(.footnote.weight(.semibold))
                 } else {
-                    Text([aperture(r), r.shutter, r.lens].compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary).lineLimit(1).frame(minHeight: 28)
+                    Text([aperture(r), r.shutter.map(Scales.shown), lens(r)].compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary).lineLimit(1).frame(minHeight: 28)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -164,6 +164,10 @@ private struct RollWidgetView: View {
     }
 
     private func aperture(_ r: GlanceRoll) -> String? { r.aperture.map { "f/" + (Int(exactly: $0).map(String.init) ?? String($0)) } }
+    /// "35mm" when that's in the name, as the whole name doesn't fit.
+    private func lens(_ r: GlanceRoll) -> String? {
+        r.lens.map { name in name.range(of: #"\d+([-–]\d+)? ?mm"#, options: .regularExpression).map { String(name[$0]) } ?? name }
+    }
     private var amber: Color { Color(red: 0xFA / 255, green: 0xB6 / 255, blue: 0x17 / 255) }
 }
 

@@ -109,17 +109,21 @@ struct RollView: View {
         if let t = Reciprocity.seconds(next["shutter"]?.string), t >= 1 {
             Button { timing = true } label: {
                 HStack(spacing: 12) {
-                    Text(switch Reciprocity.answer(roll.film, metered: t) {
-                    case .time(let s) where s > t: "\(exposureText(t)) needs about \(exposureText(s)) on this film"
-                    case .open: "This film needs a correction at \(exposureText(t))"
-                    default: "Long exposure"
-                    }).font(.callout).multilineTextAlignment(.leading)
+                    Text(offer(roll, metered: t)).font(.callout).multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                     Label("Timer", systemImage: "timer").font(.callout.weight(.semibold))
                 }
-                .padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 48).background(.fill.tertiary, in: .rect(cornerRadius: 16)).contentShape(.rect)
+                .padding(.horizontal, 16).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 48).background(.fill.tertiary, in: .rect(cornerRadius: 16)).contentShape(.rect)
             }
             .buttonStyle(.plain).accessibilityIdentifier("longExposure")
+        }
+    }
+
+    private func offer(_ roll: Roll, metered t: Double) -> String {
+        switch Reciprocity.answer(roll.film, metered: t) {
+        case .time(let s) where s > t: "\(exposureText(t)) needs about \(exposureText(s)) on this film"
+        case .open: "This film needs a correction at \(exposureText(t))"
+        default: "Long exposure"
         }
     }
 
@@ -138,8 +142,8 @@ struct RollView: View {
                 Chip(title: apertureText(aperture) ?? "Aperture", chosen: next["aperture"] != nil) {
                     ForEach(Scales.apertures(for: lens, including: aperture), id: \.self) { a in Button(apertureText(a)!) { next["aperture"] = .double(a) } }
                 }
-                Chip(title: shutter ?? "Shutter", chosen: next["shutter"] != nil) {
-                    ForEach(Scales.shutters, id: \.self) { s in Button(s) { next["shutter"] = .string(s) } }
+                Chip(title: shutter.map(Scales.shown) ?? "Shutter", chosen: next["shutter"] != nil) {
+                    ForEach(Scales.shutters, id: \.self) { s in Button(Scales.shown(s)) { next["shutter"] = .string(s) } }
                 }
             }
             Button {
@@ -241,7 +245,7 @@ struct FrameRow: View {
     }
     /// Assumed values are grey and in italics, so a guess never looks like a record.
     private var settings: Text {
-        let parts = [("aperture", apertureText(frame.aperture)), ("shutter", frame.shutter), ("lens_id", lens)].compactMap { k, v in v.map { (k, $0) } }
+        let parts = [("aperture", apertureText(frame.aperture)), ("shutter", frame.shutter.map(Scales.shown)), ("lens_id", lens)].compactMap { k, v in v.map { (k, $0) } }
         guard !parts.isEmpty else { return Text("No settings").foregroundStyle(.secondary) }
         return parts.enumerated().reduce(Text("")) { out, p in
             let t = Text(p.element.1)
