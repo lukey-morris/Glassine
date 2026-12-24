@@ -231,6 +231,8 @@ public struct Library: Codable, Equatable, Sendable {
     public var at: Double?
     /// Set when the computer takes cameras, lenses and film added on the phone.
     public var adds: Int?
+    /// Set when the computer sends contact sheets.
+    public var sheets: Int?
 
     public init() {}
 

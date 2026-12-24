@@ -21,7 +21,7 @@ export async function sheet(db, previews, id) {
       ORDER BY CASE kind WHEN 'final' THEN 0 WHEN 'inverted' THEN 1 ELSE 2 END, path LIMIT 1)
     LEFT JOIN lens l ON l.id = f.lens_id WHERE f.roll_id = ? ORDER BY f.number`).all(roll.id);
   const frames = await Promise.all(rows.map(async ({ path, marks, ...f }) => ({ ...f, marks: marks ? JSON.parse(marks) : [], version: await previews.version(path) })));
-  return { ...roll, frames };
+  return { roll, frames };
 }
 
 /** The file of a smaller copy of a scan. null if the iPad has stopped waiting for it. */
