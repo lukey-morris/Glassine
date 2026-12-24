@@ -1,15 +1,38 @@
 import { useEffect, useState } from 'react';
 
-function parse() {
-  const h = location.hash.replace(/^#/, '') || '/';
+function parse(hash = location.hash) {
+  const h = hash.replace(/^#/, '') || '/';
   const [p, qs] = h.split('?');
   return { path: p, query: Object.fromEntries(new URLSearchParams(qs || '')) };
+}
+
+/**
+ * How a roll was reached from the Rolls list, so its page can lead back to the same filters, sorting and place.
+ * Kept while the roll or its shot logger is open. Reached from anywhere else, there's no trail.
+ */
+let trail = null; // { roll, query, label, scroll }
+let list = { label: '' }; // what the Rolls page last said it was showing
+let back = null; // { query, scroll }: the list being returned to
+export const describeList = (label) => { list = { label }; };
+export const trailTo = (rollId) => (trail?.roll === String(rollId) ? trail : null);
+/** Once, how far down the list was when it was left. */
+export function scrollBack(query) { const b = back; back = null; return b && same(b.query, query) ? b.scroll : 0; }
+const same = (a, b) => toQuery(a) === toQuery(b);
+export const toQuery = (q) => new URLSearchParams(Object.entries(q).filter(([, v]) => v).sort()).toString();
+function follow({ oldURL, newURL }) {
+  const hashOf = (u) => { const i = u.indexOf('#'); return i < 0 ? '' : u.slice(i); };
+  const from = parse(hashOf(oldURL)), to = parse(hashOf(newURL));
+  const roll = (match('/rolls/:id', to.path) || match('/log/:id', to.path))?.id;
+  back = null;
+  if (roll && from.path === '/rolls') trail = { roll, query: from.query, label: list.label, scroll: window.scrollY };
+  else if (to.path === '/rolls' && trail && same(trail.query, to.query)) { back = trail; trail = null; }
+  else if (roll !== trail?.roll) trail = null;
 }
 
 export function useRoute() {
   const [route, setRoute] = useState(parse);
   useEffect(() => {
-    const on = () => { setRoute(parse()); window.scrollTo(0, 0); };
+    const on = (e) => { follow(e); setRoute(parse()); window.scrollTo(0, 0); };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);

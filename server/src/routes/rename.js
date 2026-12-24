@@ -2,7 +2,7 @@
 // Previewed first, never overwrites a file, and can be undone.
 import fs from 'node:fs';
 import path from 'node:path';
-import { safeResolve, photosRoot } from '../paths.js';
+import { safeResolve, photosRoot, isRaw } from '../paths.js';
 import { notFound, badRequest, HttpError } from '../util.js';
 
 const SUFFIX = { final: '', inverted: '_inverted', raw_scan: '_raw' };
@@ -10,7 +10,7 @@ const dirOf = (p) => p.split('/').slice(0, -1).join('/');
 const baseOf = (p) => p.split('/').pop();
 const join = (dir, name) => (dir ? `${dir}/${name}` : name);
 const stem = (name) => name.slice(0, name.length - path.extname(name).length);
-const isRaw = (name) => /\.dng$/i.test(name);
+const isOriginal = (name) => isRaw(name) || /\.dng$/i.test(name);
 
 export default async function renameRoutes(app, { db, config, backups }) {
   /** Turn [{ scan, name }] into a checked plan. `ok: false` items say why they can't be renamed. */
@@ -50,7 +50,10 @@ export default async function renameRoutes(app, { db, config, backups }) {
     }));
   }
 
-  /** Sidecars have to keep matching their image: DSCF1.xmp from Lightroom, DSCF1.jpg.xmp from darktable. */
+  /**
+   * Files that have to keep matching their image: sidecars (DSCF1.xmp from Lightroom, DSCF1.jpg.xmp from darktable),
+   * and the raw file a JPEG was made from, which would otherwise look like another scan.
+   */
   function sidecars(items, abs) {
     const out = [];
     const byStem = new Map();
@@ -63,9 +66,20 @@ export default async function renameRoutes(app, { db, config, backups }) {
     for (const i of items) {
       for (const ext of ['.xmp', '.XMP']) if (has(i.from + ext)) out.push({ from: i.from + ext, to: i.to + ext });
       const k = stem(i.from);
-      if (!byStem.has(k) || isRaw(i.from)) byStem.set(k, i); // a shared sidecar belongs to the raw file
+      if (!byStem.has(k) || isOriginal(i.from)) byStem.set(k, i); // a shared sidecar belongs to the raw file
     }
+    const listed = new Set(items.map((i) => i.from));
     for (const [k, i] of byStem) {
+      if (!isRaw(i.from)) {
+        has(i.from); // reads the folder
+        for (const name of names.get(path.dirname(abs(i.from)))) {
+          const raw = join(dirOf(i.from), name);
+          if (isRaw(name) && stem(raw) === k && !listed.has(raw)) {
+            out.push({ from: raw, to: stem(i.to) + path.extname(name) });
+            for (const ext of ['.xmp', '.XMP']) if (has(raw + ext)) out.push({ from: raw + ext, to: stem(i.to) + path.extname(name) + ext });
+          }
+        }
+      }
       for (const ext of ['.xmp', '.XMP']) {
         if (has(k + ext)) out.push({ from: k + ext, to: stem(i.to) + ext });
       }

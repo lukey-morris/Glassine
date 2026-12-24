@@ -1,4 +1,6 @@
+import { useEffect, useRef } from 'react';
 import { get } from '../api.js';
+import { describeList, scrollBack, toQuery } from '../router.js';
 import { useLoad, Loading, StatusBadge, ExpiryBadge, PageHead, Empty } from '../ui.jsx';
 import { ScanLabelButton } from '../QrScanner.jsx';
 import { RollDate } from '../EditDate.jsx';
@@ -17,6 +19,14 @@ export default function Rolls({ query }) {
     const next = new URLSearchParams(Object.entries({ ...query, ...o }).filter(([, x]) => x));
     location.hash = '/rolls' + (next.toString() ? '?' + next : '');
   };
+  const sort = Object.hasOwn(SORT, query.sort) ? query.sort : '', desc = query.dir === 'desc';
+  // Up, down, then back to the usual order.
+  const sortBy = (k) => setQ(sort !== k ? { sort: k, dir: '' } : desc ? { sort: '', dir: '' } : { sort: k, dir: 'desc' });
+  const th = (k, label, cls) => (
+    <th className={cls} aria-sort={sort === k ? (desc ? 'descending' : 'ascending') : undefined}>
+      <button className="th-sort" onClick={() => sortBy(k)}>{label}<Icon name="down" size={16} /></button>
+    </th>
+  );
   const sel = (k, label, opts) => (
     <select className={`pill-select ${query[k] ? 'set' : ''}`} aria-label={label} value={query[k] || ''} onChange={(e) => setQ({ [k]: e.target.value })}>
       <option value="">{label}</option>
@@ -27,16 +37,24 @@ export default function Rolls({ query }) {
   const is = (s) => (r) => (s ? r.status === s : r.status !== 'in_stock');
   const count = (s) => rolls.data?.filter(is(s)).length ?? 0;
   const chips = ['', ...STATUSES.slice(1), 'in_stock'].filter((s) => s === '' || s === status || count(s));
+  const named = (all, id, name) => { const x = all.data?.find((o) => String(o.id) === id); return x && name(x); };
+  const label = [status && STATUS_LABEL[status], query.stock && named(stocks, query.stock, (s) => `${s.manufacturer} ${s.name}`), query.camera && named(cameras, query.camera, (c) => c.name), query.year, TYPE_LABEL[query.type]].filter(Boolean).join(', ');
+  useEffect(() => { describeList(label); }, [label]);
+  // Back from a roll: to where the list was, once it's there again.
+  const scroll = useRef(null);
+  scroll.current ??= scrollBack(query);
+  useEffect(() => { if (rolls.data && scroll.current) { window.scrollTo(0, scroll.current); scroll.current = 0; } }, [rolls.data]);
   return (
     <div className="page">
       <PageHead title="Rolls" sub={rolls.data ? `${count('')} shot, ${count('in_stock')} in stock` : ' '}>
+        {rolls.data?.some(is(status)) && <a className="btn" href={`/api/export/shots.csv?${toQuery({ ...query, status, sort: '', dir: '' })}`} download title="Every frame of the rolls below, as a spreadsheet">Export CSV</a>}
         <ScanLabelButton /><a className="btn" href="#/labels"><Icon name="tag" size={18} />Print sleeve labels</a>
       </PageHead>
       <div className="row spread">
         <div className="chips" role="group" aria-label="Status">
           {chips.map((s) => <button key={s} className={s === status ? 'on' : ''} aria-pressed={s === status} onClick={() => setQ({ status: s })}>{s ? STATUS_LABEL[s] : 'Shot'} <span>{count(s)}</span></button>)}
         </div>
-        <div className="row" style={{ gap: 0 }}>
+        <div className="row" style={{ gap: 8 }}>
           {sel('stock', 'Film', (stocks.data || []).filter((s) => s.rolls || String(s.id) === query.stock).map((s) => [s.id, `${s.manufacturer} ${s.name}`]))}
           {sel('camera', 'Camera', (cameras.data || []).map((c) => [c.id, c.name]))}
           {sel('year', 'Year', (years.data || []).map((y) => [y, y]))}
@@ -45,7 +63,7 @@ export default function Rolls({ query }) {
       </div>
       <Loading state={rolls}>
         {(all) => {
-          const list = all.filter(is(status));
+          const list = sorted(all.filter(is(status)), sort, desc);
           if (!list.length) {
             return <div className="card">{qs || status ? <Empty action={<button onClick={() => { location.hash = '/rolls'; }}>Clear filters</button>}>No rolls match these filters.</Empty>
               : <Empty action={<a className="btn primary" href="#/">Load a roll</a>}>Rolls show up here once you load them into a camera.</Empty>}</div>;
@@ -53,7 +71,7 @@ export default function Rolls({ query }) {
           return (
             <section className="card table-wrap">
               <table>
-                <thead><tr><th>Film</th><th className="least">Camera</th><th>Status</th><th className="least">Frames</th><th className="less">Loaded</th><th className="less">Per frame</th><th className="end">Next step</th></tr></thead>
+                <thead><tr>{th('film', 'Film')}{th('camera', 'Camera', 'least')}{th('status', 'Status')}{th('frames', 'Frames', 'least')}{th('loaded', 'Loaded', 'less')}{th('cost', 'Per frame', 'less')}{th('next', 'Next step', 'end')}</tr></thead>
                 <tbody>
                   {list.map((r) => (
                     <tr key={r.id} className="click" onClick={() => { location.hash = `/rolls/${r.id}`; }}>
@@ -78,6 +96,23 @@ export default function Rolls({ query }) {
       </Loading>
     </div>
   );
+}
+
+// What each heading sorts by. Status and next step follow a roll's life, not the alphabet.
+const step = (r) => STATUSES.indexOf(r.status);
+const SORT = {
+  film: stockName, camera: (r) => r.camera_names || r.camera_name, status: step, frames: (r) => r.frame_count || r.scan_count || null,
+  loaded: (r) => r.loaded_on, cost: (r) => r.cost_per_frame_cents, next: (r) => step(r) + (r.status === 'loaded' && !r.camera_id ? 0.5 : 0),
+};
+/** Rolls with nothing to sort by stay at the end, either way up. Equal ones keep the usual order. */
+function sorted(list, by, desc) {
+  const value = SORT[by];
+  if (!value) return list;
+  return [...list].sort((a, b) => {
+    const x = value(a) ?? null, y = value(b) ?? null;
+    if (x === null || y === null) return (x === null) - (y === null);
+    return (typeof x === 'string' ? x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' }) : x - y) * (desc ? -1 : 1);
+  });
 }
 
 const frames = (r) => {
