@@ -127,7 +127,7 @@ final class MarkScroller: UIView, UIScrollViewDelegate, UIGestureRecognizerDeleg
             frames = wanted.map { FrameView(cell: bounds.insetBy(dx: bounds.width * 0.04, dy: bounds.height * 0.03), id: $0.id) }
             return place(height: bounds.height, from: keep)
         }
-        let film = Strips(roll), margin = 20.0, gap = 8.0, edge = 26.0, caption = 24.0, between = 12.0, bar = 90.0 // for the floating tools
+        let film = Strips(roll), margin = 20.0, gap = 8.0, edge = 26.0, caption = 24.0, between = 12.0, bar = bounds.width < 500 ? 134.0 : 90.0 // for the floating tools, on two rows in a narrow window
         let inner = max(bounds.width - margin * 2, 1), cols = film.columns(in: inner)
         let w = (inner - gap * Double(cols + 1)) / Double(cols), h = w / film.ratio
         var y = margin
@@ -245,7 +245,8 @@ final class MarkScroller: UIView, UIScrollViewDelegate, UIGestureRecognizerDeleg
     func pencilInteractionDidTap(_ i: UIPencilInteraction) { if UIPencilInteraction.preferredTapAction != .ignore { picked(tool == .eraser ? before : .eraser) } }
 
     /// Two fingers scroll while one draws, so both are let through until a second finger lands.
-    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    /// Nothing outside the sheet is: a line to the right would also swipe back to the list in a narrow window.
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { other.view === scroll }
 }
 
 /// Follows one touch from the moment it lands, with everything the Pencil measured in between.

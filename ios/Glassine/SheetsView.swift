@@ -70,6 +70,7 @@ struct MarkHistory {
 
 private struct SheetView: View {
     @Environment(Store.self) private var store
+    @Environment(\.isWide) private var wide
     let rollId: Int
     @State private var tool = MarkTool.pen(.red)
     @AppStorage("drawWithFinger") private var finger = false
@@ -101,6 +102,7 @@ private struct SheetView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { Button("Share", systemImage: "square.and.arrow.up") { sharing = true }.disabled(sheets.book.sheets[rollId] == nil) }
         }
+        .toolbar(wide ? .automatic : .hidden, for: .tabBar) // room for the tools
         .task(id: store.notebook.syncedAt) { await sheets.open(rollId) }
     }
 
@@ -139,31 +141,33 @@ struct MarkTools: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            row(short: false)
-            row(short: true)
-            ScrollView(.horizontal) { row(short: true) }.scrollIndicators(.hidden).fixedSize(horizontal: false, vertical: true)
-        }
-        .background(.regularMaterial, in: .capsule).clipShape(.capsule).shadow(color: .black.opacity(0.2), radius: 12, y: 2)
-        .buttonStyle(.plain)
-    }
-    /// The short one has only pictures, for beside the list on an upright iPad.
-    private func row(short: Bool) -> some View {
-        HStack(spacing: short ? 0 : 2) {
-            ForEach(Mark.Colour.allCases, id: \.self) { c in
-                choice(.pen(c), "\(c.rawValue.capitalized) pencil") { Circle().fill(Color(c.ink)).overlay { Circle().strokeBorder(.secondary, lineWidth: 1) }.frame(width: 22, height: 22) }
-            }
-            choice(.crop(colour), "Crop") { Image(systemName: "crop") }
-            choice(.eraser, "Eraser") { Image(systemName: "eraser") }
-            Divider().frame(height: 28).padding(.horizontal, short ? 3 : 6)
-            button("Undo", "arrow.uturn.backward", undo).disabled(history.past.isEmpty)
-            button("Redo", "arrow.uturn.forward", redo).disabled(history.future.isEmpty)
-            if let clear { button("Clear marks", "trash", clear).disabled(!hasMarks) }
-            Divider().frame(height: 28).padding(.horizontal, short ? 3 : 6)
-            button(showing ? "Hide marks" : "Show marks", showing ? "eye" : "eye.slash") { showing.toggle() }
-            Button { finger.toggle() } label: { HStack(spacing: 6) { Image(systemName: "hand.draw"); if !short { Text("Finger") } }.padding(.horizontal, short ? 0 : 12).frame(minWidth: 44).frame(height: 44).background(finger ? AnyShapeStyle(.fill) : AnyShapeStyle(.clear), in: .capsule) }
-                .accessibilityLabel("Draw with a finger").accessibilityAddTraits(finger ? .isSelected : [])
+            HStack(spacing: 2) { drawing; line(6); editing(short: false) }
+            HStack(spacing: 0) { drawing; line(3); editing(short: true) } // beside the list on an upright iPad
+            VStack(spacing: 0) { HStack(spacing: 0) { drawing }; HStack(spacing: 0) { editing(short: true) } } // in a narrow window
         }
         .padding(6)
+        .background(.regularMaterial, in: .rect(cornerRadius: 28)).clipShape(.rect(cornerRadius: 28)).shadow(color: .black.opacity(0.2), radius: 12, y: 2)
+        .buttonStyle(.plain)
+    }
+    private func line(_ room: Double) -> some View { Divider().frame(height: 28).padding(.horizontal, room) }
+    @ViewBuilder
+    private var drawing: some View {
+        ForEach(Mark.Colour.allCases, id: \.self) { c in
+            choice(.pen(c), "\(c.rawValue.capitalized) pencil") { Circle().fill(Color(c.ink)).overlay { Circle().strokeBorder(.secondary, lineWidth: 1) }.frame(width: 22, height: 22) }
+        }
+        choice(.crop(colour), "Crop") { Image(systemName: "crop") }
+        choice(.eraser, "Eraser") { Image(systemName: "eraser") }
+    }
+    /// The short one has only pictures.
+    @ViewBuilder
+    private func editing(short: Bool) -> some View {
+        button("Undo", "arrow.uturn.backward", undo).disabled(history.past.isEmpty)
+        button("Redo", "arrow.uturn.forward", redo).disabled(history.future.isEmpty)
+        if let clear { button("Clear marks", "trash", clear).disabled(!hasMarks) }
+        if !short { line(6) }
+        button(showing ? "Hide marks" : "Show marks", showing ? "eye" : "eye.slash") { showing.toggle() }
+        Button { finger.toggle() } label: { HStack(spacing: 6) { Image(systemName: "hand.draw"); if !short { Text("Finger") } }.padding(.horizontal, short ? 0 : 12).frame(minWidth: 44).frame(height: 44).background(finger ? AnyShapeStyle(.fill) : AnyShapeStyle(.clear), in: .capsule) }
+            .accessibilityLabel("Draw with a finger").accessibilityAddTraits(finger ? .isSelected : [])
     }
     /// A crop is drawn in the last pencil's colour.
     private var colour: Mark.Colour { switch tool { case .pen(let c), .crop(let c): c; case .eraser: .red } }
@@ -201,8 +205,8 @@ private struct FrameSheet: View {
                     FrameCanvas(frame: f, picture: store.sheets.picture(f, roll: rollId, large: true), tool: $tool, finger: finger, showMarks: showing, changed: changed).id(f.id)
                     details(f)
                     ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 12) { rating(f); Spacer(minLength: 12); steps(i, frames) }
-                        VStack(spacing: 8) { rating(f); steps(i, frames) }
+                        HStack(spacing: 8) { flags(f); stars(f); Spacer(minLength: 12); steps(i, frames) }
+                        VStack(spacing: 8) { stars(f); HStack(spacing: 8) { flags(f); Spacer(minLength: 8); steps(i, frames) } }
                     }
                     MarkTools(tool: $tool, finger: $finger, showing: $showing, history: history, hasMarks: !f.marks.isEmpty, undo: undo, redo: redo)
                 }
@@ -226,21 +230,23 @@ private struct FrameSheet: View {
             }
         }
     }
-    private func rating(_ f: SheetFrame) -> some View {
+    private func flags(_ f: SheetFrame) -> some View {
         HStack(spacing: 8) {
             toggle("Pick", "flag.fill", on: f.flag == 1) { store.sheets.flag(rollId, f.id, f.flag == 1 ? 0 : 1) }
             toggle("Reject", "xmark", on: f.flag == -1) { store.sheets.flag(rollId, f.id, f.flag == -1 ? 0 : -1) }
-            HStack(spacing: 0) {
-                ForEach(1...5, id: \.self) { n in
-                    let on = n <= (f.rating ?? 0)
-                    Button { store.sheets.rate(rollId, f.id, stars: f.rating == n ? 0 : n) } label: { Image(systemName: on ? "star.fill" : "star").frame(width: 40, height: 44).contentShape(.rect) }
-                        .buttonStyle(.plain).accessibilityLabel(counted(n, "star")).accessibilityAddTraits(on ? .isSelected : [])
-                }
+        }
+    }
+    private func stars(_ f: SheetFrame) -> some View {
+        HStack(spacing: 0) {
+            ForEach(1...5, id: \.self) { n in
+                let on = n <= (f.rating ?? 0)
+                Button { store.sheets.rate(rollId, f.id, stars: f.rating == n ? 0 : n) } label: { Image(systemName: on ? "star.fill" : "star").frame(width: 40, height: 44).contentShape(.rect) }
+                    .buttonStyle(.plain).accessibilityLabel(counted(n, "star")).accessibilityAddTraits(on ? .isSelected : [])
             }
         }
     }
     private func toggle(_ name: String, _ icon: String, on: Bool, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Label(name, systemImage: icon).padding(.horizontal, 16).frame(minHeight: 44).foregroundStyle(on ? Color.black : .primary).background(on ? AnyShapeStyle(Color.amber) : AnyShapeStyle(.fill.tertiary), in: .capsule) }
+        Button(action: action) { Label(name, systemImage: icon).lineLimit(1).fixedSize().padding(.horizontal, 16).frame(minHeight: 44).foregroundStyle(on ? Color.black : .primary).background(on ? AnyShapeStyle(Color.amber) : AnyShapeStyle(.fill.tertiary), in: .capsule) }
             .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
     private func steps(_ i: Int, _ frames: [SheetFrame]) -> some View {

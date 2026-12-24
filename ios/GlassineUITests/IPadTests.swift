@@ -87,4 +87,76 @@ final class IPadTests: XCTestCase {
         sleep(2)
         shot("ipad-10-portrait-sheet")
     }
+
+    /// Drags the window's bottom right corner to a place on the screen, 0 to 1 each way.
+    private func resize(_ app: XCUIApplication, to x: Double, _ y: Double) {
+        let screen = XCUIApplication(bundleIdentifier: "com.apple.springboard").coordinate(withNormalizedOffset: .zero), size = XCUIScreen.main.screenshot().image.size, w = app.windows.firstMatch.frame
+        screen.withOffset(CGVector(dx: w.maxX - 6, dy: w.maxY - 6)).press(forDuration: 0.4, thenDragTo: screen.withOffset(CGVector(dx: size.width * x, dy: size.height * y)), withVelocity: .slow, thenHoldForDuration: 0.5)
+        sleep(2)
+    }
+
+    /// In a narrow window everything is laid out as on an iPhone, and what's open stays open when it's wide again.
+    func testNarrowWindow() throws {
+        let link = try XCTUnwrap(ProcessInfo.processInfo.environment["PAIR_URL"], "Start scripts/ios-test-server.js first")
+        let app = XCUIApplication()
+        app.launchEnvironment["PAIR_URL"] = link
+        app.launch()
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        if system.alerts.buttons["Allow"].waitForExistence(timeout: 5) { system.alerts.buttons["Allow"].tap() }
+        XCTAssertTrue(app.staticTexts["Leica M4"].waitForExistence(timeout: 40), app.debugDescription)
+        let full = app.windows.firstMatch.frame.width
+        resize(app, to: 0.36, 0.95)
+        shot("narrow-1-cameras")
+        XCTAssertLessThan(app.windows.firstMatch.frame.width, full * 0.5, "the window got narrow")
+        for (i, tab) in ["Stock", "Lab", "Stats", "Contact sheets"].enumerated() { open(tab, in: app); sleep(1); shot("narrow-\(i + 2)-\(tab.lowercased())") }
+
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sheet-'")).firstMatch
+        if row.waitForExistence(timeout: 5) { row.tap() }
+        let finger = app.buttons["Draw with a finger"], canvas = app.descendants(matching: .any)["markCanvas"].firstMatch
+        XCTAssertTrue(canvas.waitForExistence(timeout: 20), app.debugDescription)
+        sleep(4)
+        shot("narrow-6-sheet")
+        XCTAssertTrue(finger.isHittable, "every tool fits: " + app.debugDescription)
+        finger.tap()
+        let frame = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Frame 1' OR label BEGINSWITH 'Frame 1,'")).firstMatch
+        frame.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.2)).press(forDuration: 0.05, thenDragTo: frame.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.7)))
+        XCTAssertTrue(app.buttons["Undo"].isEnabled, "something was drawn")
+        finger.tap()
+        frame.tap()
+        XCTAssertTrue(app.buttons["Pick"].waitForExistence(timeout: 8), app.debugDescription)
+        sleep(2)
+        shot("narrow-7-frame")
+        app.buttons["Done"].tap()
+        sleep(1)
+        resize(app, to: 0.998, 0.998)
+        shot("narrow-8-wide-again")
+        XCTAssertTrue(canvas.exists, "the sheet is still open")
+        XCTAssertTrue(app.buttons["Undo"].isEnabled, "and can still be undone")
+        resize(app, to: 0.36, 0.95)
+        XCTAssertTrue(canvas.exists, "still open when narrow again")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 8), app.debugDescription)
+        shot("narrow-9-closed")
+    }
+
+    func testNarrowWindowKeepsTheRoll() {
+        let app = XCUIApplication()
+        app.launchEnvironment["DEMO"] = "1"
+        app.launch()
+        let camera = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nikon FM2'")).firstMatch
+        XCTAssertTrue(camera.waitForExistence(timeout: 20), app.debugDescription)
+        camera.tap()
+        XCTAssertTrue(app.buttons["logShot"].waitForExistence(timeout: 10), app.debugDescription)
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow While Using App"]
+        if allow.waitForExistence(timeout: 5) { allow.tap(); sleep(1) }
+        shot("roll-1-wide")
+        let full = app.windows.firstMatch.frame.width
+        resize(app, to: 0.36, 0.95)
+        shot("roll-2-narrow")
+        XCTAssertLessThan(app.windows.firstMatch.frame.width, full * 0.5, "the window got narrow")
+        XCTAssertTrue(app.buttons["logShot"].isHittable, app.debugDescription)
+        resize(app, to: 0.998, 0.998)
+        shot("roll-3-wide-again")
+        XCTAssertTrue(app.buttons["logShot"].isHittable, app.debugDescription)
+    }
 }
