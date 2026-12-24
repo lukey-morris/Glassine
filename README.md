@@ -143,12 +143,15 @@ What gets written:
 
 The scanning camera's leftovers are **removed** so they can't mislead: maker notes, lens make, serial numbers, 35mm-equivalent focal length, flash, exposure program, metering mode and similar. If a value is unknown (a Bulb exposure, say), the old value is cleared rather than left behind.
 
+**Raw files are never changed.** For a raw scan (`.raf`, `.cr3`, `.nef`, `.arw` and others) the same details go into an `.xmp` file beside it, which Lightroom and most raw editors read. Anything an editor already keeps in that file stays. When a raw file and a JPEG, TIFF or DNG have the same name, Glassine shows the finished one and keeps the raw with it when you rename.
+
 **Your original EXIF is never lost.** Before the first write to any file, Glassine saves the file's full original metadata in its database. You can view it at any time from the scan's detail view.
 
 ![Scan detail with frame data and the saved original EXIF](docs/screenshots/scan-detail.png)
 
 ### Browse and search
-- Filter rolls by status, film, camera, year and type.
+- Filter rolls by status, film, camera, year and type, and click a heading to sort. From a roll, the trail at the top goes back to the list as you left it.
+- **Export CSV** saves the shot log as a spreadsheet, one line for each exposure: the rolls you've filtered, or a single roll from its **⋯** menu.
 - Full history of every status change.
 - Click a date to correct it: on a roll, in its history, in the lists, or on a frame. **Undo** puts the old date back.
 - Search across roll notes, frame notes, dev notes, labs and film names.
