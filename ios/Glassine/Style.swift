@@ -32,6 +32,14 @@ struct ScannerSheet: View {
     }
 }
 
+/// Room for a list with something beside it: an iPad, unless its window is narrow. Set by MainView, because
+/// a column of its own reports itself as narrow.
+private struct IsWide: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues { var isWide: Bool { get { self[IsWide.self] } set { self[IsWide.self] = newValue } } }
+
+/// What to call this device.
+let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+
 func apertureText(_ a: Double?) -> String? { a.map { "f/" + $0.formatted(.number.precision(.fractionLength(0...1)).grouping(.never).locale(Locale(identifier: "en_US_POSIX"))) } }
 let formatNames = ["35mm": "35mm", "120": "120", "sheet": "Sheet", "half_frame": "Half frame"]
 func counted(_ n: Int, _ one: String) -> String { "\(n) \(one)\(n == 1 ? "" : "s")" }

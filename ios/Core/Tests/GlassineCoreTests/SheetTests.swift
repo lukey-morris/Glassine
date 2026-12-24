@@ -57,6 +57,14 @@ final class SheetTests: XCTestCase {
         XCTAssertEqual(again.waiting.count, 2)
     }
 
+    func testMarksAreSentInPartsThatFit() throws {
+        var b = try book()
+        let long = Mark(.red, width: 0.01, line: (0..<20000).map { Mark.Point(Double($0 % 2), 0) })
+        for f in [11, 12] { b.mark(7, frame: f, [long], at: .now) }
+        XCTAssertEqual(b.outgoing().map(\.frameId), [11])
+        XCTAssertLessThan(try SheetBook.message(b.outgoing()).count, 1_000_000)
+    }
+
     func testARollWithChangesWaitingIsKept() throws {
         var b = try book()
         b.mark(7, frame: 11, [line], at: .now)

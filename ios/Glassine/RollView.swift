@@ -5,7 +5,11 @@ import SwiftUI
 struct RollView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.isWide) private var wide
     let rollId: Int
+    /// Closes the roll where it's shown beside the cameras.
+    var close: (() -> Void)?
+    @State private var width: CGFloat = 0
     @State private var next: [String: Value] = [:] // chosen for the next shot, not carried over
     @State private var undo: Frame?
     @State private var editing: Frame?
@@ -25,27 +29,40 @@ struct RollView: View {
         }
     }
 
+    /// Room for a frame's details beside the frames.
+    private var beside: Bool { wide && width >= 700 }
+    private func leave() { if let close { close() } else { dismiss() } }
+
     private func content(_ roll: Roll) -> some View {
-        List {
-            Section {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(roll.film).font(.title2.bold())
-                    Text([store.library.camera(roll.cameraId)?.name, "ISO \(roll.shotIso ?? roll.boxIso)", roll.code].compactMap { $0 }.joined(separator: " · ")).foregroundStyle(.secondary)
-                    if saveLocation && store.location.denied { Label("Location is off, so shots won't be on your map.", systemImage: "location.slash").font(.footnote).foregroundStyle(.secondary).padding(.top, 4) }
+        HStack(spacing: 0) {
+            List {
+                Section {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(roll.film).font(.title2.bold())
+                        Text([store.library.camera(roll.cameraId)?.name, "ISO \(roll.shotIso ?? roll.boxIso)", roll.code].compactMap { $0 }.joined(separator: " · ")).foregroundStyle(.secondary)
+                        if saveLocation && store.location.denied { Label("Location is off, so shots won't be on your map.", systemImage: "location.slash").font(.footnote).foregroundStyle(.secondary).padding(.top, 4) }
+                    }
+                }
+                Section(roll.shots.isEmpty ? "" : "Frames") {
+                    ForEach(roll.shots.reversed()) { f in
+                        Button { editing = f } label: { FrameRow(frame: f, lens: store.library.lens(f.lensId)?.name, photo: store.photo(f)) }.buttonStyle(.plain)
+                            .listRowBackground(beside && editing?.id == f.id ? Color(.tertiarySystemFill) : nil)
+                            .accessibilityIdentifier("frame-\(f.number)")
+                            .swipeActions { Button("Delete", role: .destructive) { store.delete(f, in: roll); if undo?.id == f.id { undo = nil }; if editing?.id == f.id { editing = nil } } }
+                    }
                 }
             }
-            Section(roll.shots.isEmpty ? "" : "Frames") {
-                ForEach(roll.shots.reversed()) { f in
-                    Button { editing = f } label: { FrameRow(frame: f, lens: store.library.lens(f.lensId)?.name, photo: store.photo(f)) }.buttonStyle(.plain)
-                        .accessibilityIdentifier("frame-\(f.number)")
-                        .swipeActions { Button("Delete", role: .destructive) { store.delete(f, in: roll); if undo?.id == f.id { undo = nil } } }
-                }
+            .overlay { if roll.shots.isEmpty { ContentUnavailableView("No frames yet", systemImage: "camera.aperture", description: Text("Tap Log shot each time you press the shutter.")) } }
+            .safeAreaInset(edge: .bottom) { controls(roll) }
+            if beside, let f = editing {
+                Divider()
+                FrameEditor(frame: f, roll: roll) { if editing?.id == f.id { editing = nil } }.id(f.id).frame(width: min(400, width * 0.45))
             }
         }
-        .overlay { if roll.shots.isEmpty { ContentUnavailableView("No frames yet", systemImage: "camera.aperture", description: Text("Tap Log shot each time you press the shutter.")) } }
-        .safeAreaInset(edge: .bottom) { controls(roll) }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .onChange(of: beside) { editing = nil } // the editor saves itself
         .navigationTitle(store.library.camera(roll.cameraId)?.name ?? "Roll").navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar) // room for the big button
+        .toolbar(wide ? .automatic : .hidden, for: .tabBar) // on a phone, room for the big button
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { Button("Finish roll") { finishing = true } }
             ToolbarItem(placement: .topBarTrailing) {
@@ -56,7 +73,7 @@ struct RollView: View {
                 }
             }
         }
-        .sheet(isPresented: $takingOut) { TakeOutView(roll: roll) { dismiss() } }
+        .sheet(isPresented: $takingOut) { TakeOutView(roll: roll) { leave() } }
         .sheet(isPresented: $timing) {
             LongExposureView(roll: roll, metered: Reciprocity.seconds(next["shutter"]?.string)) { shutter in
                 next["shutter"] = .string(shutter)
@@ -64,9 +81,9 @@ struct RollView: View {
             }
         }
         .confirmationDialog("Finish this roll?", isPresented: $finishing, titleVisibility: .visible) {
-            Button("Finish roll") { store.finish(roll); dismiss() }
+            Button("Finish roll") { store.finish(roll); leave() }
         } message: { Text("\(counted(roll.shots.count, "frame")) logged. The roll moves to the Lab tab, ready to develop.") }
-        .sheet(item: $editing) { FrameEditor(frame: $0, roll: roll) }
+        .sheet(item: Binding(get: { beside ? nil : editing }, set: { if !beside { editing = $0 } })) { FrameEditor(frame: $0, roll: roll) }
         .sheet(item: $doubling) { f in ExposureEditor(ExtraExposure(lensId: f.lensId, aperture: f.aperture, shutter: f.shutter), frame: f, roll: roll, isNew: true) }
         .fullScreenCover(item: $photoFor) { f in CameraPicker { store.setPhoto($0, for: f) }.ignoresSafeArea() }
         .sensoryFeedback(.impact, trigger: taps) { _, _ in vibrate }
@@ -132,7 +149,7 @@ struct RollView: View {
                 .accessibilityIdentifier("logShot")
             HStack {
                 Button("Undo", systemImage: "arrow.uturn.backward") {
-                    if let u = undo { store.delete(u, in: roll) }
+                    if let u = undo { if editing?.id == u.id { editing = nil }; store.delete(u, in: roll) }
                     undo = nil
                 }
                 .disabled(undo == nil)

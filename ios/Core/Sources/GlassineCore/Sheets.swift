@@ -127,8 +127,14 @@ public struct SheetBook: Codable, Equatable, Sendable {
         changes.append(c)
     }
 
-    /// The next changes to send. Few at a time, as marks can be large.
-    public func outgoing() -> [SheetChange] { Array(waiting.prefix(20)) }
+    /// The next changes to send. Few at a time, as marks can be large and the computer takes up to 2 MB.
+    public func outgoing() -> [SheetChange] {
+        var points = 0
+        return Array(waiting.prefix(100).enumerated().prefix { i, c in
+            points += (c.marks ?? []).reduce(0) { $0 + $1.points.count }
+            return i == 0 || points < 30000
+        }.map(\.element))
+    }
     public static func message(_ changes: [SheetChange]) throws -> Data {
         let e = JSONEncoder()
         e.keyEncodingStrategy = .convertToSnakeCase
