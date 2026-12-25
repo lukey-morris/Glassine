@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { STATUS_LABEL, month, day, date } from './format.js';
 import Icon from './icons.jsx';
+import { grow, useDialogMotion, usePresence } from './motion.js';
 import PlaceInput from './PlaceInput.jsx';
 import GearPicker from './picker.jsx';
 
@@ -61,10 +62,11 @@ export function Ticks({ done, total }) {
 /** Actions behind a "…" button. Children are buttons or links. */
 export function Menu({ label, children }) {
   const [open, setOpen] = useState(false);
+  const [shown, ref] = usePresence(open, grow);
   return (
     <div className="menu" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }} onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
       <button type="button" className="icon-btn" aria-label={label} aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="more" /></button>
-      {open && <div className="menu-list" onClick={() => setOpen(false)}>{children}</div>}
+      {shown && <div className="menu-list" ref={ref} onClick={() => setOpen(false)}>{children}</div>}
     </div>
   );
 }
@@ -77,9 +79,10 @@ export function Modal({ title, onClose, wide, children }) {
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [onClose]);
+  const back = useDialogMotion(title);
   // On the body, so a dialog opened from a table row or card isn't styled or clipped by it.
   return createPortal(
-    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="modal-back" ref={back} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-label={title}>
         <div className="row spread" style={{ marginBottom: 12, flexWrap: 'nowrap' }}>
           <h2 style={{ margin: 0 }}>{title}</h2>

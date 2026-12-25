@@ -120,7 +120,7 @@ function RollView({ roll, tab, reload }) {
       </div>
 
       <div>
-        {tab === 'sheet' && <ContactSheet roll={roll} />}
+        {tab === 'sheet' && <ContactSheet roll={roll} reload={reload} />}
         {tab === 'frames' && <Frames roll={roll} reload={reload} />}
         {tab === 'scans' && <ScanIngest roll={roll} onDone={() => { reload(); setTab('metadata'); }} onRenamed={reload} />}
         {tab === 'metadata' && <ExifWrite roll={roll} onDone={reload} />}

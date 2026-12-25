@@ -12,6 +12,8 @@ import PlaceInput from '../PlaceInput.jsx';
 import GearPicker from '../picker.jsx';
 import BulkEdit from '../BulkEdit.jsx';
 import { Stars, FlagButtons, ratingKey } from '../rating.jsx';
+import Viewer from '../Viewer.jsx';
+import { dialogOpen } from '../motion.js';
 
 const desktop = typeof window !== 'undefined' && !!window.glassine?.desktop;
 const thumb = (p, size = 'thumb') => `/api/fs/preview?size=${size}&path=${encodeURIComponent(p)}`;
@@ -298,10 +300,10 @@ function Folder({ path, lib, notes, onAdd, onRename }) {
 
   useEffect(() => {
     const k = (e) => {
-      if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName) || document.querySelector('.modal')) return;
+      if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName) || loupe != null || dialogOpen()) return; // the viewer has its own keys
       const change = ratingKey(e);
-      if (change && (loupe != null || sel.length)) { e.preventDefault(); rate(loupe != null ? [images[loupe].path] : sel, change); return; }
-      if (loupe != null || !images.length || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) return;
+      if (change && sel.length) { e.preventDefault(); rate(sel, change); return; }
+      if (!images.length) return;
       if ((e.metaKey || e.ctrlKey) && e.key === 'a') { e.preventDefault(); setSel(images.map((x) => x.path)); }
       const i = images.findIndex((x) => x.path === sel.at(-1));
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
@@ -318,6 +320,7 @@ function Folder({ path, lib, notes, onAdd, onRename }) {
   if (!data) return <section className="lib-main span"><Skeleton /></section>;
   const uncatalogued = all.filter((i) => !i.scan).length;
   const selected = images.filter((i) => sel.includes(i.path));
+  const open = loupe != null && images[loupe];
 
   return (
     <>
@@ -365,7 +368,7 @@ function Folder({ path, lib, notes, onAdd, onRename }) {
         {!all.length && <Empty icon="folder">No images directly in this folder{node?.dirs.length ? '. Pick a subfolder on the left.' : '.'}</Empty>}
         <div className="lib-thumbs" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(${size}px, 100%), 1fr))` }}>
           {images.map((img, i) => (
-            <figure key={img.path} title={img.name} className={`${sel.includes(img.path) ? 'on' : ''} ${img.scan?.flag === -1 ? 'rejected' : ''}`} onClick={(e) => click(e, i)} onDoubleClick={() => setLoupe(i)}>
+            <figure key={img.path} data-i={i} title={img.name} className={`${sel.includes(img.path) ? 'on' : ''} ${img.scan?.flag === -1 ? 'rejected' : ''}`} onClick={(e) => click(e, i)} onDoubleClick={() => setLoupe(i)}>
               <img loading="lazy" src={thumb(img.path)} alt={img.name} draggable={false} />
               {img.scan?.flag === 1 && <span className="pick-mark"><Icon name="flag" size={14} label="Pick" /></span>}
               <figcaption>
@@ -380,33 +383,13 @@ function Folder({ path, lib, notes, onAdd, onRename }) {
       <aside className="lib-panel">
         <Inspector key={sel.join('|')} selected={selected} rolls={data.rolls} reload={state.reload} onRate={(c) => rate(sel, c)} />
       </aside>
-      {loupe != null && images[loupe] && <Loupe onRate={(c) => rate([images[loupe].path], c)} images={images} index={loupe} onIndex={(i) => { setLoupe(i); setSel([images[i].path]); setAnchor(i); }} onClose={() => setLoupe(null)} />}
+      {open && (
+        <Viewer items={images.map((i) => ({ key: i.path, src: thumb(i.path, 'large'), thumb: thumb(i.path), alt: i.name }))} index={loupe} onIndex={setLoupe}
+          onLeave={(i) => { setSel([images[i].path]); setAnchor(i); }} onClose={() => setLoupe(null)} thumbOf={(i) => document.querySelector(`.lib-thumbs figure[data-i="${i}"] img`)}
+          title={open.scan?.frame_number != null ? `Frame ${open.scan.frame_number}` : 'Not in a roll'} caption={open.name}
+          rating={open.scan?.rating} flag={open.scan?.flag} onRate={open.scan?.frame_id ? (c) => rate([open.path], c) : null} error={error} />
+      )}
     </>
-  );
-}
-
-function Loupe({ images, index, onIndex, onClose, onRate }) {
-  useEffect(() => {
-    const k = (e) => {
-      if (e.key === 'ArrowRight' && index < images.length - 1) onIndex(index + 1);
-      if (e.key === 'ArrowLeft' && index > 0) onIndex(index - 1);
-      if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onClose(); }
-    };
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [index, images.length, onIndex, onClose]);
-  const img = images[index];
-  // The images either side are made ready, so the arrow keys don't have to wait.
-  useEffect(() => {
-    const t = setTimeout(() => [index + 1, index - 1].forEach((i) => { if (images[i]) new Image().src = thumb(images[i].path, 'large'); }), 150);
-    return () => clearTimeout(t);
-  }, [index, images]);
-  return (
-    <div className="loupe" onClick={onClose}>
-      <img src={thumb(img.path, 'large')} alt={img.name} />
-      <div className="loupe-cap">{img.scan?.frame_number != null ? `Frame ${img.scan.frame_number} · ` : ''}{img.name} · {index + 1} of {images.length}</div>
-      {img.scan?.frame_id && <div className="row loupe-rate" onClick={(e) => e.stopPropagation()}><Stars value={img.scan.rating} onChange={(rating) => onRate({ rating })} /><FlagButtons value={img.scan.flag} onChange={(flag) => onRate({ flag })} /></div>}
-    </div>
   );
 }
 
