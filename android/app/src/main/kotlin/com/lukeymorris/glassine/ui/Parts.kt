@@ -16,11 +16,16 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -38,15 +43,15 @@ import java.time.ZoneOffset
 inline fun <reified T> kept() = Saver<T, String>({ Wire.json.encodeToString(it) }, { Wire.json.decodeFromString(it) })
 val keptDay = Saver<LocalDate, String>({ it.toString() }, { LocalDate.parse(it) })
 
-/** A screen above the tabs. [close] is for something that can be cancelled. */
+/** A screen above the tabs, or beside them without a way back. [close] is for something that can be cancelled. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Page(title: String, onBack: () -> Unit, close: Boolean = false, actions: @Composable RowScope.() -> Unit = {}, bottom: @Composable () -> Unit = {}, content: @Composable (PaddingValues) -> Unit) {
+fun Page(title: String, onBack: (() -> Unit)?, close: Boolean = false, actions: @Composable RowScope.() -> Unit = {}, bottom: @Composable () -> Unit = {}, content: @Composable (PaddingValues) -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() }) },
-                navigationIcon = { IconButton(onBack) { Icon(if (close) Icons.Close else Icons.Left, if (close) "Cancel" else "Back") } },
+                navigationIcon = { if (onBack != null) IconButton(onBack) { Icon(if (close) Icons.Close else Icons.Left, if (close) "Cancel" else "Back") } },
                 actions = actions,
                 colors = TopAppBarDefaults.topAppBarColors(scrolledContainerColor = MaterialTheme.colorScheme.surface),
             )
@@ -56,11 +61,11 @@ fun Page(title: String, onBack: () -> Unit, close: Boolean = false, actions: @Co
     )
 }
 
-/** The screens' scrolling body, clear of the keyboard. */
+/** The screens' scrolling body, clear of the keyboard. In a wide window it stays an easy width to read, unless it's laid out to be [full]. */
 @Composable
-fun Body(inside: PaddingValues, content: LazyListScope.() -> Unit) = LazyColumn(
+fun Body(inside: PaddingValues, full: Boolean = false, content: LazyListScope.() -> Unit) = LazyColumn(
     Modifier.fillMaxSize().padding(inside).consumeWindowInsets(inside).imePadding(),
-    contentPadding = PaddingValues(16.dp),
+    contentPadding = PaddingValues(horizontal = if (full || LocalPane.current) 16.dp else maxOf(16.dp, (LocalWidth.current - 640.dp) / 2), vertical = 16.dp),
     verticalArrangement = Arrangement.spacedBy(24.dp),
     content = content,
 )
@@ -90,6 +95,12 @@ fun Item(title: String, detail: String? = null, modifier: Modifier = Modifier, o
         below?.invoke(this)
     }
     end()
+}
+
+/** The row that's open beside its list. */
+fun Modifier.chosen(on: Boolean) = if (!on) this else semantics { selected = true }.drawBehind {
+    val edge = 4.dp.toPx()
+    drawRoundRect(Amber.copy(alpha = 0.2f), Offset(edge, 0f), Size(size.width - edge * 2, size.height), CornerRadius(16.dp.toPx()))
 }
 
 @Composable

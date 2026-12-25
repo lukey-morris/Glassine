@@ -47,7 +47,7 @@ fun rememberPhotoTaker(): ((clientId: String) -> Unit)? {
     fun open(id: String) = take.launch(FileProvider.getUriForFile(context, "${context.packageName}.files", file(id)))
     // Android wants this for the camera app too, because the scanner asks for it.
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) frame?.let(::open) else denied = true }
-    if (denied) Confirm("Glassine can't use the camera", "Allow the camera for Glassine in your phone's Settings to take reference photos.", "Open Settings", danger = false, { denied = false }) { openAppSettings(context) }
+    if (denied) Confirm("Glassine can't use the camera", "Allow the camera for Glassine in your $device's Settings to take reference photos.", "Open Settings", danger = false, { denied = false }) { openAppSettings(context) }
     if (!available) return null
     return { id ->
         frame = id

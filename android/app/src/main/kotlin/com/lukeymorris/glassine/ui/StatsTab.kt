@@ -26,7 +26,8 @@ fun StatsTab(inside: PaddingValues) {
     val all = store.library.stats ?: emptyList()
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     val s = all.firstOrNull { it.id == chosen } ?: all.firstOrNull()
-    Body(inside) {
+    val wide = LocalWidth.current >= 680.dp && s != null
+    Body(inside, full = wide) {
         if (!store.library.canManageStock && store.notebook.syncedAt != null) item { UpdateNote("see your stats here") }
         else if (s == null) item { Empty(Icons.Chart, "No stats yet", if (store.canAdd) "They appear once you've loaded a roll." else "They appear once you've loaded a roll and synced.") }
         if (s == null) return@Body
@@ -35,7 +36,7 @@ fun StatsTab(inside: PaddingValues) {
         val n = if (frames) s.totals.frames else s.totals.rolls
         val unit = if (frames) "frame" else "roll"
         val synced = store.notebook.syncedAt
-        item {
+        val totals = @Composable {
             Group(note = if (synced == null) null else if (store.computer == null) "From the computer you used before. Rolls since then are counted once you pair again." else "As of the last sync, ${ago(synced)}.") {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) {}) {
                     Text("$n", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
@@ -47,7 +48,16 @@ fun StatsTab(inside: PaddingValues) {
                 s.totals.costPerFrameCents?.let { Fact("Cost per frame", money(it)) }
             }
         }
-        for ((title, u, rows) in listOf(Triple("Film", "roll", s.films), Triple("Cameras", "roll", s.cameras), Triple("Lenses", "frame", s.lenses))) if (rows.isNotEmpty()) item { Meters(title, u, rows) }
+        val counts = listOf(Triple("Film", "roll", s.films), Triple("Cameras", "roll", s.cameras), Triple("Lenses", "frame", s.lenses)).filter { it.third.isNotEmpty() }
+        if (wide) item {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.weight(1f)) { totals() }
+                Column(Modifier.weight(1f), Arrangement.spacedBy(24.dp)) { for ((title, u, rows) in counts) Meters(title, u, rows) }
+            }
+        } else {
+            item { totals() }
+            for ((title, u, rows) in counts) item { Meters(title, u, rows) }
+        }
     }
 }
 

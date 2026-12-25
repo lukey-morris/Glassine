@@ -9,6 +9,7 @@ import android.location.Location
 import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Bundle
 import android.os.Looper
 import android.os.SystemClock
 import androidx.compose.ui.semantics.SemanticsActions
@@ -34,6 +35,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetworkCapabilities
 import java.io.File
 import java.net.HttpURLConnection
@@ -41,6 +43,7 @@ import java.net.URI
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * Taps through the real app against a real desktop server (scripts/ios-test-server.js), over the real encrypted
@@ -83,13 +86,15 @@ class AppTest {
     private fun type(field: String, text: String) { ui.onNode(hasText(field) and hasSetTextAction()).performTextReplacement(text); ui.waitForIdle() }
     private fun choose(label: String, option: String) { tapRow(label); tap(option) }
     private fun back() { ui.runOnUiThread { activity.get().onBackPressedDispatcher.onBackPressed() }; ui.waitForIdle() }
+    /** Goes before the name when the same steps are pictured on something else. */
+    private var on = ""
     private fun picture(name: String) {
         ui.waitForIdle()
         ui.runOnUiThread {
             val view = activity.get().window.decorView
             val b = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(b))
-            File("build/screens").apply { mkdirs() }.resolve("$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            File("build/screens").apply { mkdirs() }.resolve("$on$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }
 
@@ -121,8 +126,8 @@ class AppTest {
     private fun synced() = wait("synced") { sync == SyncState.Idle && notebook.unsent == 0 && notebook.syncedAt != null }
 
     /** A first roll with no computer: add a camera and film, shoot, finish, develop and scan it. */
-    private fun useAlone() {
-        tap("Use on this phone")
+    private fun useAlone(device: String = "phone") {
+        tap("Use on this $device")
         picture("02-no-cameras")
         tap("Add a camera")
         type("Name", "Mamiya 7")
@@ -311,6 +316,139 @@ class AppTest {
         picture("30-roll-dark")
         back()
         see("2 to sync")
+    }
+
+    // Tablets
+
+    private fun gone(text: String) = assertEquals(0, ui.onAllNodesWithText(text).fetchSemanticsNodes().size, "\"$text\" isn't on screen")
+    private fun there(label: String) = ui.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty()
+    private fun tapFrame(n: Int) = press(ui.onNode(SemanticsMatcher("edits frame $n") { it.config.getOrElseNullable(SemanticsActions.OnClick) { null }?.label == "Edit frame $n" }))
+    /** As if the tablet was turned, or its window made narrower. */
+    private fun resize(size: String) {
+        val kept = Bundle()
+        activity.pause().stop().saveInstanceState(kept).destroy()
+        RuntimeEnvironment.setQualifiers(size)
+        activity = Robolectric.buildActivity(MainActivity::class.java).setup(kept)
+        ui.waitForIdle()
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-xhdpi") fun `uses a tablet's width`() {
+        startDesktop()
+        launch()
+        picture("40-tablet-welcome")
+        open(pairingLink())
+        see("No film loaded")
+        picture("41-tablet-empty")
+        tapLabel("Load film in Leica M4")
+        tapRow("HP5 Plus")
+        picture("42-tablet-load")
+        tap("Load")
+        see("No frame chosen")
+        for (n in 1..3) tap("Log shot $n")
+        // The latest frame is beside the roll, and each new one takes its place.
+        see("Frame 3")
+        gone("Save")
+        type("Notes", "Typed and left")
+        see("Save")
+        picture("43-tablet-cameras")
+        // Choosing another frame keeps what was typed.
+        tapFrame(1)
+        see("Frame 1")
+        gone("Frame 3")
+        see("Typed and left") // in the list
+        type("Notes", "A mistake")
+        tapLabel("Cancel")
+        gone("A mistake")
+        choose("Exposure compensation", "+1")
+        tap("Save")
+        gone("Save")
+        see("Frame 1")
+        type("Notes", "Half typed")
+
+        // Turning it saves that too. Turned upright, then beside another app, and back.
+        resize("w800dp-h1280dp-xhdpi")
+        see("Frame 1")
+        see("Half typed")
+        picture("44-tablet-upright")
+        resize("w600dp-h960dp-xhdpi")
+        see("Frame 1")
+        gone("Log shot 4") // the frame covers the roll
+        picture("45-small-tablet-frame")
+        tapLabel("Cancel")
+        see("Log shot 4")
+        gone("Frame 1")
+        picture("46-small-tablet-roll")
+        resize("w411dp-h891dp-xhdpi")
+        see("Log shot 4")
+        gone("Stock") // the phone's layout: a roll covers the tabs
+        back()
+        see("Stock")
+        resize("w1280dp-h800dp-xhdpi")
+        tap("Log shot 4")
+        see("Frame 4")
+
+        // An exposure covers everything, then comes back to where it was.
+        tapLabel("Another exposure on frame 4")
+        see("Another exposure")
+        gone("Log shot 5")
+        tap("Add")
+        see("Frame 4")
+        see("2 exposures", true)
+
+        tap("Stock")
+        see("Move or edit")
+        picture("47-tablet-stock")
+        tapRow("Portra 400")
+        assertEquals(3, ui.onAllNodesWithText("Kodak Portra 400").fetchSemanticsNodes().size, "running low, in the list and open beside it")
+        tap("Load in camera")
+        see("Load Kodak Portra 400")
+        back()
+        see("Move or edit")
+        tap("Cameras")
+        see("Log shot 5") // still the same roll
+        tap("Finish roll")
+        tap("Finish")
+        see("No film loaded")
+        tap("Lab")
+        see("At the lab")
+        picture("48-tablet-lab")
+        tap("Send to lab")
+        picture("49-tablet-send")
+        tap("Save")
+        see("Mark developed")
+        tap("Stats")
+        see("Cost per frame", true)
+        picture("50-tablet-stats")
+        resize("w800dp-h1280dp-xhdpi")
+        picture("51-tablet-stats-upright")
+        tap("Lab")
+        picture("52-tablet-lab-upright")
+        tap("Stock")
+        picture("53-tablet-stock-upright")
+        tapLabel("Settings")
+        picture("54-tablet-settings")
+        choose("Appearance", "Dark")
+        back()
+        resize("w600dp-h960dp-xhdpi")
+        picture("55-small-tablet-stock-dark")
+        synced()
+        val shots = frames(list("/api/rolls?status=at_lab").single())
+        assertEquals(listOf<String?>("Half typed", null, "Typed and left", null), shots.map { it.of("notes")?.asText })
+        assertEquals(1.0, shots[0].of("exposure_comp")?.asDouble)
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-xhdpi") fun `works on a tablet without a computer`() {
+        on = "tablet-"
+        launch()
+        useAlone("tablet")
+        assertEquals(listOf(1, 2), context.store.library.developing!!.single().shots.map { it.number })
+    }
+
+    @Test @Config(qualifiers = "w891dp-h411dp-xhdpi") fun `keeps the phone's layout on its side`() {
+        launch()
+        tap("Use on this phone")
+        val stock = ui.onNodeWithText("Stock").fetchSemanticsNode()
+        assertTrue(stock.boundsInRoot.top > activity.get().window.decorView.height / 2, "the tabs are along the bottom")
     }
 
     @Test fun `refuses a computer with another certificate`() {

@@ -1,5 +1,8 @@
 package com.lukeymorris.glassine.ui
 
+import android.content.res.Configuration
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalConfiguration
 import com.lukeymorris.glassine.core.LocalTime
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -40,3 +43,7 @@ fun ago(millis: Long): String {
     }
 }
 fun List<String?>.dotted() = filterNotNull().joinToString(" · ")
+
+/** What to call what this runs on. */
+val Configuration.device get() = if (smallestScreenWidthDp >= 600) "tablet" else "phone"
+val device @Composable get() = LocalConfiguration.current.device

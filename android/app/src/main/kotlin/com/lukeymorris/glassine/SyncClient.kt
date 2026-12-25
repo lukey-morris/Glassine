@@ -82,7 +82,7 @@ class SyncClient(private val computer: Computer, private val token: String?, pri
             if (reply.status in 200..299) return@withContext reply.text
             val why = Wire.error(reply.text) ?: "Your computer answered with an error (${reply.status})."
             throw when {
-                reply.status == 401 -> SyncError.Failed("This phone isn't paired with Glassine any more. Forget the computer here, then pair again.")
+                reply.status == 401 -> SyncError.Failed("This device isn't paired with Glassine any more. Forget the computer here, then pair again.")
                 reply.status < 500 -> SyncError.Refused(why)
                 else -> SyncError.Failed(why)
             }

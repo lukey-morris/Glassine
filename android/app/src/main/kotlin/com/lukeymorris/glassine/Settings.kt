@@ -8,7 +8,7 @@ import androidx.core.content.edit
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
-enum class Appearance(val label: String) { SYSTEM("Same as phone"), LIGHT("Light"), DARK("Dark") }
+enum class Appearance(val label: String) { SYSTEM("Same as Android"), LIGHT("Light"), DARK("Dark") }
 enum class Tab(val label: String) { CAMERAS("Cameras"), STOCK("Stock"), LAB("Lab"), STATS("Stats") }
 
 /** What can be changed in Settings, and small things worth remembering. Kept on this phone only. */

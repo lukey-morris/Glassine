@@ -39,8 +39,9 @@ private fun FocusAndMode(focus: String, onFocus: (String) -> Unit, mode: String?
     Choice("Exposure mode", mode, modeChoices, onChange = onMode)
 }
 
+/** [beside] its roll there's nothing to close, so Save and Cancel only appear once something's changed. */
 @Composable
-fun FrameScreen(rollId: Int, clientId: String, back: () -> Unit) {
+fun FrameScreen(rollId: Int, clientId: String, beside: Boolean = false, back: () -> Unit) {
     val store = LocalStore.current
     val nav = LocalNav.current
     val lib = store.library
@@ -48,7 +49,7 @@ fun FrameScreen(rollId: Int, clientId: String, back: () -> Unit) {
     val now = roll?.shots?.firstOrNull { it.clientId == clientId }
     if (roll == null || now == null) { LaunchedEffect(Unit) { back() }; return }
     // Only what's changed from this is saved, so an edit made on the computer meanwhile isn't undone.
-    val before by rememberSaveable(stateSaver = kept<Frame>()) { mutableStateOf(now) }
+    var before by rememberSaveable(stateSaver = kept<Frame>()) { mutableStateOf(now) }
     var draft by rememberSaveable(stateSaver = kept<Frame>()) { mutableStateOf(now) }
     var focus by rememberSaveable { mutableStateOf(Focus.shown(now.focus)) }
     var deleting by rememberSaveable { mutableStateOf(false) }
@@ -66,14 +67,32 @@ fun FrameScreen(rollId: Int, clientId: String, back: () -> Unit) {
         if (focus != Focus.shown(before.focus)) put("focus", value(Focus.stored(focus)))
         if (draft.exposureMode != before.exposureMode) put("exposure_mode", value(draft.exposureMode))
     }
+    var settled by remember { mutableStateOf(false) } // saved, or cancelled
+    fun startAgain(from: Frame) { before = from; draft = from; focus = Focus.shown(from.focus) }
+    fun done() { if (beside) store.roll(rollId)?.shots?.firstOrNull { it.clientId == clientId }?.let(::startAgain) else { settled = true; back() } }
+    fun save(more: Fields = emptyMap()) { store.edit(now, roll, changes() + more); done() }
+    val changed = changes().isNotEmpty()
+    // Beside a list, choosing something else closes this one. That saves it, so nothing typed is lost.
+    if (LocalPane.current) {
+        val keep by rememberUpdatedState {
+            val r = store.roll(rollId)
+            val f = r?.shots?.firstOrNull { it.clientId == clientId }
+            if (!settled && f != null && Focus.isValid(focus) && changes().isNotEmpty()) store.edit(f, r, changes())
+        }
+        DisposableEffect(Unit) { onDispose { keep() } }
+        // Kept while another screen was over this one.
+        LaunchedEffect(Unit) { if (changes().all { (k, v) -> fields(now)[k] == v }) startAgain(now) }
+        // Beside the roll it stays open, so it follows what changes elsewhere.
+        LaunchedEffect(now) { if (!changed) startAgain(now) }
+    }
     fun label(name: String, field: String) = if (now.isAssumed(field)) "$name?" else name
     val steps = (listOf(-3.0, -2.0, -1.5, -1.0, -0.5, 0.5, 1.0, 1.5, 2.0, 3.0) + listOfNotNull(before.exposureComp)).distinct().sorted()
 
-    Page("Frame ${now.number}", back, close = true, actions = { BarAction("Save", Focus.isValid(focus)) { store.edit(now, roll, changes()); back() } }) { inside ->
+    Page("Frame ${now.number}", { done() }.takeIf { !beside || changed }, close = true, actions = { if (!beside || changed) BarAction("Save", Focus.isValid(focus)) { save() } }) { inside ->
         Body(inside) {
             if (now.assumed != null) item {
                 Group(note = "Settings marked with a question mark were carried over from the frame before.") {
-                    RowButton("Yes, they're right", Icons.Check, enabled = Focus.isValid(focus)) { store.edit(now, roll, changes() + ("assumed" to JsonNull)); back() }
+                    RowButton("Yes, they're right", Icons.Check, enabled = Focus.isValid(focus)) { save(mapOf("assumed" to JsonNull)) }
                 }
             }
             item {
@@ -101,7 +120,7 @@ fun FrameScreen(rollId: Int, clientId: String, back: () -> Unit) {
             }
             item {
                 val file = store.photo(now)
-                Group("Reference photo", if (file == null && now.hasPhoto == 1) "It's on your computer." else if (photo == null && file == null) "This phone has no camera app." else null) {
+                Group("Reference photo", if (file == null && now.hasPhoto == 1) "It's on your computer." else if (photo == null && file == null) "This $device has no camera app." else null) {
                     if (file != null) Box(Modifier.fillMaxWidth().padding(12.dp), Alignment.Center) { Picture(file, 260.dp, crop = false) }
                     if (photo != null) RowButton(if (file == null && now.hasPhoto != 1) "Take a photo" else "Replace the photo", Icons.Camera) { photo(clientId) }
                 }
@@ -112,11 +131,16 @@ fun FrameScreen(rollId: Int, clientId: String, back: () -> Unit) {
     if (deleting) Confirm("Delete frame ${now.number}?", "Its settings, notes and reference photo are deleted.", "Delete", onClose = { deleting = false }) { back(); store.delete(now, roll) }
 }
 
+private fun fields(f: Frame): Fields = mapOf(
+    "lens_id" to value(f.lensId), "aperture" to value(f.aperture), "shutter" to value(f.shutter), "exposure_comp" to value(f.exposureComp),
+    "filter" to value(f.filter), "notes" to value(f.notes), "focus" to value(f.focus), "exposure_mode" to value(f.exposureMode),
+)
+
 @Composable
 private fun Location(f: Frame, lat: Double, lng: Double) {
     val context = LocalContext.current
     var none by remember { mutableStateOf(false) }
-    Group("Location", if (none) "There's no maps app on this phone." else if (f.placePoint == 1 && !f.location.isNullOrEmpty()) "Somewhere in ${f.location}. The point is the middle of it." else null) {
+    Group("Location", if (none) "There's no maps app on this $device." else if (f.placePoint == 1 && !f.location.isNullOrEmpty()) "Somewhere in ${f.location}. The point is the middle of it." else null) {
         Fact(if (f.location.isNullOrEmpty()) "Point" else f.location!!, "%.5f, %.5f".format(java.util.Locale.ROOT, lat, lng))
         RowButton("Open in Maps", Icons.Pin) {
             try { context.startActivity(Intent(Intent.ACTION_VIEW, "geo:$lat,$lng?q=$lat,$lng(Frame ${f.number})".toUri())) } catch (_: ActivityNotFoundException) { none = true }

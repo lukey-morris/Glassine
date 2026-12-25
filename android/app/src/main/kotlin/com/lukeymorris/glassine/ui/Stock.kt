@@ -28,7 +28,7 @@ private fun matches(name: String, find: String) = find.split(" ").all { name.con
 
 /** Film waiting to be shot: what there is, where it's kept and what expires first. */
 @Composable
-fun StockTab(inside: PaddingValues) {
+fun StockTab(inside: PaddingValues, chosen: Screen.Film? = null) {
     val store = LocalStore.current
     val nav = LocalNav.current
     val lib = store.library
@@ -45,7 +45,7 @@ fun StockTab(inside: PaddingValues) {
     Body(inside) {
         if (!lib.canManageStock && store.notebook.syncedAt != null) item { UpdateNote("move and correct stock") }
         if (lib.inStock.isEmpty() && arriving.isEmpty() && parked.isEmpty() && low.isEmpty()) {
-            if (lib.canManageStock) item { Empty(Icons.Film, "No film in stock", "Add film you've bought to keep track of it.", "Add film") { nav.open(Screen.AddFilm()) } }
+            if (lib.canManageStock) item { Empty(Icons.Film, "No film in stock", "Add film you've bought to keep track of it.", "Add film") { nav.choose(Screen.AddFilm()) } }
             return@Body
         }
         if (lib.inStock.isNotEmpty()) item {
@@ -60,12 +60,12 @@ fun StockTab(inside: PaddingValues) {
             Group("Running low") {
                 low.forEachIndexed { i, l ->
                     if (i > 0) Line()
-                    Item(l.stock, "${if (l.left == 0) "None" else counted(l.left, "roll")} left · ${formatName(l.format)}") { Pill("Add", "Add ${l.stock}") { nav.open(Screen.AddFilm(l.stockId, l.format)) } }
+                    Item(l.stock, "${if (l.left == 0) "None" else counted(l.left, "roll")} left · ${formatName(l.format)}") { Pill("Add", "Add ${l.stock}") { nav.choose(Screen.AddFilm(l.stockId, l.format)) } }
                 }
             }
         }
         if (everything && parked.isNotEmpty()) item {
-            Group("Part-shot, not in a camera") { parked.forEachIndexed { i, r -> if (i > 0) Line(); Item(r.film, partShot(r)) { Pill("Load", "Load ${r.film} again") { nav.open(Screen.LoadRoll(r.id)) } } } }
+            Group("Part-shot, not in a camera") { parked.forEachIndexed { i, r -> if (i > 0) Line(); Item(r.film, partShot(r)) { Pill("Load", "Load ${r.film} again") { nav.choose(Screen.LoadRoll(r.id)) } } } }
         }
         if (arriving.isNotEmpty()) item {
             Group("Just added", "You can move and load these once they've synced with your computer.") {
@@ -76,9 +76,9 @@ fun StockTab(inside: PaddingValues) {
             Group("${counted(shown.size, "roll")} in stock") {
                 StockGroup.all(shown).forEachIndexed { i, g ->
                     if (i > 0) Line()
-                    Item(g.first.film, (listOf(formatName(g.first.format)) + g.places.map(::sentence)).dotted(), onClick = { nav.open(Screen.Film(g.first.stockId, g.first.format)) }, below = { ExpiryText(g.first.expiresOn) }) {
+                    Item(g.first.film, (listOf(formatName(g.first.format)) + g.places.map(::sentence)).dotted(), Modifier.chosen(chosen != null && store.notebook.current(chosen.stockId) == g.first.stockId && chosen.format == g.first.format), { nav.choose(Screen.Film(g.first.stockId, g.first.format)) }, below = { ExpiryText(g.first.expiresOn) }) {
                         Text("${g.rolls.size}", Modifier.semantics { contentDescription = counted(g.rolls.size, "roll") }, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Icon(Icons.Right, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (!LocalPane.current) Icon(Icons.Right, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -114,7 +114,7 @@ fun FilmScreen(stockId: Int, format: String, back: () -> Unit) {
     val lib = store.library
     val id = store.notebook.current(stockId)
     val g = StockGroup.all(lib.inStock.filter { it.stockId == id && it.format == format }).firstOrNull()
-    Page(g?.first?.film ?: lib.stocks.firstOrNull { it.id == id }?.name ?: "Film", back) { inside ->
+    Page(g?.first?.film ?: lib.stocks.firstOrNull { it.id == id }?.name ?: "Film", back.takeUnless { LocalPane.current }) { inside ->
         Body(inside) {
             if (g == null) { item { Empty(Icons.Film, "None left in stock", "Add more when you buy some.", "Add more") { nav.open(Screen.AddFilm(id, format)) } }; return@Body }
             if (!lib.canManageStock) item { UpdateNote("move and correct stock") }
