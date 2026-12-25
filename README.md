@@ -1,23 +1,25 @@
 <h1 align="center">Glassine</h1>
 
 <p align="center">
-  <strong>Film inventory, shot log and scan catalogue for your desktop.</strong><br>
-  Track every roll from the shop to the archive, then write the real camera, lens and exposure data into your scans.
+  <strong>Everything you need for shooting film, in one app.</strong><br>
+  Track every roll from purchase to scan, log your shots as you take them, and put the real camera, film and settings into your scans.
 </p>
 
 <p align="center">
-  macOS · Windows · Linux · iPhone &nbsp;|&nbsp; runs locally, no account
+  macOS · Windows · Linux · iPhone · iPad &nbsp;|&nbsp; free, open source, no ads, no account
 </p>
 
-![Contact sheet of a scanned roll, with the logged settings and note under each frame](docs/screenshots/contact-sheet.png)
+![Contact sheet of a scanned roll, with marks from an iPad and the logged settings and note under each frame](docs/screenshots/contact-sheet.png)
 
 ---
 
-## Why
+## Why I built it
 
-If you scan film with a digital camera, every scan says it was taken with that camera: wrong make and model, wrong lens, wrong shutter speed, wrong date. Lightroom, digiKam and Apple Photos then show the scanner, not the photo.
+I'm Luke, an electrician who loves to tinker and make things that solve everyday problems. I'm particular about how my scans are organised, so every roll went into a folder named after the camera, film and lab. I sometimes kept notes in another app and never looked at them again. My Leica M4 has no film memo holder either, so if I hadn't shot for a while I'd forget what was loaded.
 
-Glassine fixes that. It also keeps track of the rolls themselves, which are usually spread across a spreadsheet, a notes app and a shoebox.
+I tried a few apps, and none of them covered a film's whole life, from the rolls in stock through to the finished scans. I also wanted something my mates on Windows and Android could use. So I made it.
+
+Glassine logs your shots as you take them, records where you shot a roll and who developed it, and writes all of it into the scans. You can search your photos instead of decoding folder names. It also fixes camera scans, which otherwise say they were taken with the camera you scanned them with.
 
 **One record per physical roll.** A roll is created when you buy it and moves through its life. Nothing is typed twice.
 
@@ -44,8 +46,8 @@ One card per camera: the roll inside it, the shot ISO (with push/pull noted), ho
 
 ![Inventory](docs/screenshots/inventory.png)
 
-### iPhone app
-Log shots in the field with the Glassine iPhone app (iOS 17 or later), then sync them to your computer.
+### iPhone and iPad app
+Log shots in the field with the Glassine iPhone app (iOS 17 or later), then sync them to your computer. You can also use it without a computer, and pair it later if you want to.
 
 - **Quick Shot** saves the frame number, time, location and the settings carried over from the frame before in one tap. It works with no signal and never waits for GPS.
 - Load and finish rolls, edit any frame, take a **reference photo** for each frame, and scan film boxes into stock. Reference photos show beside your scans when you match them to frames.
@@ -61,7 +63,7 @@ On an **iPad**, there's room for lists and details side by side, and **Contact s
 
 The app isn't on the App Store yet. For now you install it from Xcode on a Mac: see [`ios/`](ios/README.md).
 
-An **Android app** that does the same is being tested. To try it, build it from [`android/`](android/README.md).
+An **Android app** with the same shot logger and sync is being tested. To try it, build it from [`android/`](android/README.md).
 
 ### Expired film helper
 When you load an expired roll, Glassine works out how many years past expiry it is and suggests a shot ISO using the usual rule of thumb (about one stop over per decade). The suggestion is pre-filled and you can change it.
@@ -94,7 +96,7 @@ Point a roll at its folder. Glassine lists the images in natural order (`DSCF2.j
 ![Matching scans to frames](docs/screenshots/scan-ingest.png)
 
 ### Library
-A Lightroom-style view of your photos folder: the folder tree on the left (with each roll's code), thumbnails in the middle and an info panel on the right. Double-click (or press Space) for a full-size view, and use the arrow keys to move through the roll.
+A Lightroom-style view of your photos folder: the folder tree on the left (with each roll's code), thumbnails in the middle and an info panel on the right. Double-click (or press Space) to fill the window with a frame, then swipe or use the arrow keys to move through the roll.
 
 - **Edit metadata** from the panel: camera, lens, location, film stock, developed by and scanned by for the whole roll, plus a lens and location for just the selected frames (shift- or ⌘-click to select several). **Save & write** puts it straight into the files.
 - **Ratings and picks**: press 1 to 5 for stars, P to pick and X to reject, then filter by them. **Write ratings** puts them into the files for Lightroom.
@@ -112,7 +114,8 @@ A Lightroom-style view of your photos folder: the folder tree on the left (with 
 ![Stats](docs/screenshots/stats.png)
 
 ### Contact sheets and sleeve labels
-- **Export contact sheet** saves a roll as a PDF or an image, with your settings and notes under each frame.
+- **Click a frame** on a roll's contact sheet to fill the window with it. Swipe or use the arrow keys for the next one, rate it, and choose **Details** for its settings and metadata.
+- **Export contact sheet** saves a roll as a PDF or an image, with your settings and notes under each frame. Marks drawn on an iPad are included, and you can turn them off.
 - **Sleeve labels** print on common label sheets with a QR code. Use **Scan a label** with your computer's camera to open the roll, or scan it with another device that has Glassine installed.
 - **Negative finder**: give a roll a binder and page, and it shows on the roll, its label and its contact sheet.
 
@@ -152,9 +155,9 @@ The scanning camera's leftovers are **removed** so they can't mislead: maker not
 
 **Raw files are never changed.** For a raw scan (`.raf`, `.cr3`, `.nef`, `.arw` and others) the same details go into an `.xmp` file beside it, which Lightroom and most raw editors read. Anything an editor already keeps in that file stays. When a raw file and a JPEG, TIFF or DNG have the same name, Glassine shows the finished one and keeps the raw with it when you rename.
 
-**Your original EXIF is never lost.** Before the first write to any file, Glassine saves the file's full original metadata in its database. You can view it at any time from the scan's detail view.
+**Your original EXIF is never lost.** Before the first write to any file, Glassine saves the file's full original metadata in its database. To see it, open the frame and choose **Details**, then **Original EXIF**.
 
-![Scan detail with frame data and the saved original EXIF](docs/screenshots/scan-detail.png)
+![A frame filling the window, with its details and the saved original EXIF](docs/screenshots/scan-detail.png)
 
 ### Browse and search
 - Filter rolls by status, film, camera, year and type, and click a heading to sort. From a roll, the trail at the top goes back to the list as you left it.
@@ -232,8 +235,7 @@ Glassine backs this file up every day it's open and keeps the last 30 days. **Se
 ## Roadmap
 
 **Coming next**
-- **iPhone app on its own**: use the app without a computer, and pair it later if you want to. Being tested now.
-- **iPhone app on the App Store**, so you don't need Xcode to install it. In progress, no date yet.
+- **iPhone and iPad app on the App Store**, so you don't need Xcode to install it. In progress, no date yet.
 - **Android app**: the same shot logger and sync for Android phones. Being tested now.
 
 **Later**
@@ -268,7 +270,7 @@ desktop/   Electron shell: starts the API on 127.0.0.1, opens the window, native
 server/    Fastify API, SQLite (built-in node:sqlite), migrations + film stock seed,
            ExifTool wrapper (one long-lived -stay_open process, argfile per file)
 web/       React + Vite UI
-ios/       iPhone app (SwiftUI); see ios/README.md
+ios/       iPhone and iPad app (SwiftUI); see ios/README.md
 android/   Android app (Kotlin, Jetpack Compose); see android/README.md
 relay/     The optional cloud sync file for your own website
 scripts/   Build helpers, e.g. fetch-exiftool.js bundles ExifTool for each platform
@@ -291,9 +293,19 @@ To rebuild an existing tag, run the Release workflow from the Actions tab and en
 
 Mac builds are signed and notarized automatically once the Apple secrets are added to the repository. [docs/mac-signing.md](docs/mac-signing.md) walks through the one-time setup.
 
-## Support Glassine
+## Free, open source and ad-free
 
-Everything in Glassine is free, whether you tip or not. If it has saved you some time, you can [leave a tip on Ko-fi](https://ko-fi.com/lukeymorris) to help with its upkeep.
+I got tired of needing a subscription for everything, or putting up with ads and limited features. Glassine is free, and I'm hoping to keep it that way forever. If anything ever costs money, it would be an optional extra that costs money to run, such as cloud hosting.
+
+## How it's made
+
+I didn't hand-code this. AI tools have been integral to building Glassine. I decide what it should do, cross-check the work and test it myself. If something looks wrong, please say so.
+
+## How you can help
+
+Test it, use it, share it, and try to break it. [Open an issue](https://github.com/lukey-morris/Glassine/issues) for a bug, or to tell me what you'd like to see next.
+
+Donations are always welcome too. If Glassine has saved you some time, you can [leave a tip on Ko-fi](https://ko-fi.com/lukeymorris).
 
 ## License
 
