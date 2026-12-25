@@ -131,8 +131,8 @@ private fun PairScreen(back: () -> Unit) {
     Page("Pair with a computer", back) { inside ->
         Body(inside) {
             item {
-                Group(note = "Android isn't named in Glassine's Settings yet, but the iPhone code works here too.") {
-                    listOf("Open Glassine on your computer and go to Settings.", "Turn on iPhone sync and choose Pair an iPhone.", "Scan the code it shows. Both need to be on the same Wi-Fi.").forEachIndexed { i, step ->
+                Group(note = "Android isn't named in Glassine's Settings yet, but the same code works here.") {
+                    listOf("Open Glassine on your computer and go to Settings.", "Turn on sync and choose Pair an iPhone or iPad.", "Scan the code it shows. Both need to be on the same Wi-Fi.").forEachIndexed { i, step ->
                         Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(16.dp)) { Text("${i + 1}", fontWeight = FontWeight.Bold); Text(step) }
                     }
                 }

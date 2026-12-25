@@ -115,7 +115,7 @@ private fun Controls(rollId: Int, roll: Roll, lib: Library) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Lens", lens?.name, "lens_id" in next, lens?.id, lib.lensesInUse().map { it.id to lib.title(it) }) { next = next + ("lens_id" to value(it)) }
                 Chip("Aperture", apertureText(aperture), "aperture" in next, aperture, Scales.apertures(lens, aperture).map { it to apertureText(it)!! }) { next = next + ("aperture" to value(it)) }
-                Chip("Shutter", shutter, "shutter" in next, shutter, Scales.shutters.map { it to it }) { next = next + ("shutter" to value(it)) }
+                Chip("Shutter", shutter?.let(Scales::shown), "shutter" in next, shutter, Scales.shutters.map { it to Scales.shown(it) }) { next = next + ("shutter" to value(it)) }
             }
             Button(
                 {
@@ -178,7 +178,7 @@ fun FrameRow(f: Frame, lib: Library, onClick: () -> Unit) {
 @Composable
 private fun settings(f: Frame, lens: String?) = buildAnnotatedString {
     val faint = SpanStyle(MaterialTheme.colorScheme.onSurfaceVariant)
-    val parts = listOf("aperture" to apertureText(f.aperture), "shutter" to f.shutter, "lens_id" to lens).filter { it.second != null }
+    val parts = listOf("aperture" to apertureText(f.aperture), "shutter" to f.shutter?.let(Scales::shown), "lens_id" to lens).filter { it.second != null }
     if (parts.isEmpty()) withStyle(faint) { append("No settings") }
     parts.forEachIndexed { i, (field, text) ->
         if (i > 0) append(" · ")

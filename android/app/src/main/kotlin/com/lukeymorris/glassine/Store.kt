@@ -133,7 +133,7 @@ class Store(private val context: Context) {
         if (pairing) return
         val link = PairingLink.parse(text)
         if (link == null) {
-            pairingError = "That isn't a Glassine pairing code. On your computer, open Settings and choose Pair an iPhone."
+            pairingError = "That isn't a Glassine pairing code. On your computer, open Settings and choose Pair an iPhone or iPad."
             return
         }
         pairing = true

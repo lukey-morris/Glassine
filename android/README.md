@@ -12,7 +12,7 @@ What differs from the iPhone app: a frame's location opens in your maps app, ins
 
 ## Pair it with your computer
 
-In Glassine on your computer, open **Settings**, turn on iPhone sync and choose **Pair an iPhone**. That code works for Android too. Scan it from the app.
+In Glassine on your computer, open **Settings**, turn on sync and choose **Pair an iPhone or iPad**. That code works for Android too. Scan it from the app.
 
 - Stock, Lab, Stats and Gear need desktop version 0.5.0 or later.
 - Taking a phone's own rolls across to the computer needs desktop version 0.6.4 or later. With an older one the app says so and keeps them.

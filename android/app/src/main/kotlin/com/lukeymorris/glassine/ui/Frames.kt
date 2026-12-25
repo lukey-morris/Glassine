@@ -26,7 +26,7 @@ import kotlinx.serialization.json.JsonNull
 
 private fun lensChoices(lib: Library, including: Int?) = listOf<Pair<Int?, String>>(null to "None") + lib.lensesInUse(including).map { it.id to lib.title(it) }
 private fun apertureChoices(lens: Lens?, including: Double?) = listOf<Pair<Double?, String>>(null to "Not recorded") + Scales.apertures(lens, including, true).map { it to apertureText(it)!! }
-private fun shutterChoices(including: String?) = listOf<Pair<String?, String>>(null to "Not recorded") + (Scales.shutters + listOfNotNull(including)).distinct().map { it to it }
+private fun shutterChoices(including: String?) = listOf<Pair<String?, String>>(null to "Not recorded") + (Scales.shutters + listOfNotNull(including)).distinct().map { it to Scales.shown(it) }
 private val modeChoices = listOf<Pair<String?, String>>(null to "Not recorded") + modeNames.toList()
 
 /** Focus distance and exposure mode, for a frame or one of its extra exposures. */
@@ -94,7 +94,7 @@ fun FrameScreen(rollId: Int, clientId: String, back: () -> Unit) {
             if (lib.canLogDetails) item {
                 Group("Double exposure") {
                     now.exposures?.forEachIndexed { i, e ->
-                        Item("Exposure ${i + 2}", listOf(apertureText(e.aperture), e.shutter).dotted(), onClick = { nav.open(Screen.EditExposure(rollId, clientId, e.clientId)) }) { Icon(Icons.Right, null) }
+                        Item("Exposure ${i + 2}", listOf(apertureText(e.aperture), e.shutter?.let(Scales::shown)).dotted(), onClick = { nav.open(Screen.EditExposure(rollId, clientId, e.clientId)) }) { Icon(Icons.Right, null) }
                     }
                     RowButton("Add another exposure", Icons.Plus) { nav.open(Screen.EditExposure(rollId, clientId)) }
                 }

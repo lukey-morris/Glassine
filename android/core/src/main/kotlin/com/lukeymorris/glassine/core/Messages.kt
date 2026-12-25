@@ -89,6 +89,8 @@ object Scales {
     private val full = listOf(1.0, 1.4, 2.0, 2.8, 4.0, 5.6, 8.0, 11.0, 16.0, 22.0, 32.0)
     private val half = listOf(1.2, 1.7, 2.4, 3.3, 4.8, 6.7, 9.5, 13.0, 19.0, 27.0)
     val shutters = listOf("B", "30", "15", "8", "4", "2", "1", "1/2", "1/4", "1/8", "1/15", "1/30", "1/60", "1/125", "1/250", "1/500", "1/1000", "1/2000", "1/4000")
+    /** "8 s" for whole seconds, which a frame keeps as "8". The rest as they are. */
+    fun shown(shutter: String) = if (shutter.toDoubleOrNull() == null) shutter else "$shutter s"
 
     /** The lens's own stops if it has them, or the usual ones it can do. */
     fun apertures(lens: Lens?, including: Double? = null, halfStops: Boolean = false): List<Double> {

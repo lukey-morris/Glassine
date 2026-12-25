@@ -339,4 +339,7 @@ class NotebookTest {
         assertFails { box.open(sealed, "phone") }
         assertEquals("hi", String(box.open(box.seal("hi".toByteArray(), "phone"), "phone")))
     }
+
+    @Test fun `shows whole seconds with their unit`() =
+        assertEquals(listOf("8 s", "1.5 s", "1/8", "B"), listOf("8", "1.5", "1/8", "B").map(Scales::shown))
 }

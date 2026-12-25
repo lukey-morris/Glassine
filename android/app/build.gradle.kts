@@ -11,7 +11,7 @@ android {
         applicationId = "com.lukeymorris.glassine"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
+        versionCode = 2
         versionName = "0.1.0"
     }
     // Test builds install beside a released app, and over an earlier test build if they're signed with the same key.
