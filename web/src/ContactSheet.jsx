@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { get } from './api.js';
-import { useWidth, Modal, Empty } from './ui.jsx';
+import { get, post } from './api.js';
+import { useWidth, Empty } from './ui.jsx';
 import { filedAt, isAssumed, stockName } from './format.js';
 import { Settings as Exposure } from './pages/Logger.jsx';
 import { Stars } from './rating.jsx';
 import { FrameDate } from './EditDate.jsx';
 import { MarkedImage, marksOf } from './Marks.jsx';
 import Icon from './icons.jsx';
+import Viewer from './Viewer.jsx';
 import { useOwnFormats } from './formats.js';
 import { ExtraExposures, exposureExtras } from './Exposures.jsx';
 
@@ -18,12 +19,14 @@ const FILM = {
 };
 
 /** The roll's scans laid out as cut film in a sleeve. Sheet film is a plain grid. */
-export default function ContactSheet({ roll }) {
-  const [open, setOpen] = useState(null);
+export default function ContactSheet({ roll, reload }) {
+  const [open, setOpen] = useState(null); // which scan the viewer shows
+  const [rated, setRated] = useState({}); // stars and flags just given, by frame id, ahead of the server
+  const [error, setError] = useState(null);
   const [ref, width] = useWidth();
   const [shown, setShown] = useState(() => localStorage.getItem('hideMarks') !== '1');
   const show = (on) => { setShown(on); if (on) localStorage.removeItem('hideMarks'); else localStorage.setItem('hideMarks', '1'); };
-  const frames = new Map(roll.frames.map((f) => [f.id, f]));
+  const frames = new Map(roll.frames.map((f) => [f.id, { ...f, ...rated[f.id] }]));
   if (!roll.scans.length) {
     return <div className="card"><Empty action={<a className="btn primary" href={`#/rolls/${roll.id}?tab=scans`}>Add scans</a>}>No scans yet. Pick the folder they're in and Glassine lays them out here.</Empty></div>;
   }
@@ -35,10 +38,18 @@ export default function ContactSheet({ roll }) {
   const strips = film ? Array.from({ length: Math.ceil(roll.scans.length / cols) }, (_, i) => roll.scans.slice(i * cols, (i + 1) * cols)) : [];
   const edge = stockName(roll).toUpperCase();
   const pic = (s, ratio) => (
-    <button key={s.id} type="button" onClick={() => setOpen(s)} aria-label={`Frame ${frames.get(s.frame_id)?.number ?? 'not matched'}`}>
+    <button key={s.id} type="button" data-scan={s.id} onClick={() => setOpen(roll.scans.indexOf(s))} aria-label={`Frame ${frames.get(s.frame_id)?.number ?? 'not matched'}`}>
       <MarkedImage loading="lazy" src={`/api/files/${s.id}/preview`} alt="" style={{ aspectRatio: ratio }} marks={shown ? marksOf(frames.get(s.frame_id)) : []} />
     </button>
   );
+  const scan = open != null && roll.scans[open], frame = scan && frames.get(scan.frame_id);
+  const rate = async (change) => {
+    setError(null);
+    setRated((r) => ({ ...r, [frame.id]: { ...r[frame.id], ...change } }));
+    try { await post('/api/frames/bulk', { frame_ids: [frame.id], set: change }); }
+    catch (e) { setError(e); setRated((r) => ({ ...r, [frame.id]: undefined })); }
+    reload();
+  };
   return (
     <>
       {roll.frames.some((f) => f.marks) && <label className="check marks-switch"><input type="checkbox" checked={shown} onChange={(e) => show(e.target.checked)} /> Show marks from the iPad</label>}
@@ -65,7 +76,14 @@ export default function ContactSheet({ roll }) {
           </div>
         )}
       </section>
-      {open && <ScanModal roll={roll} scan={open} frame={frames.get(open.frame_id)} marks={shown ? marksOf(frames.get(open.frame_id)) : []} onClose={() => setOpen(null)} />}
+      {scan && (
+        <Viewer items={roll.scans.map((s) => ({ key: s.id, src: `/api/files/${s.id}/preview?size=large`, thumb: `/api/files/${s.id}/preview`, alt: `Frame ${frames.get(s.frame_id)?.number ?? 'not matched'}`, marks: shown ? marksOf(frames.get(s.frame_id)) : [] }))}
+          index={open} onIndex={(i) => { setError(null); setOpen(i); }} onClose={() => setOpen(null)} thumbOf={(i) => document.querySelector(`[data-scan="${roll.scans[i].id}"] img`)}
+          title={`Frame ${frame?.number ?? '?'}`} caption={[frame?.aperture && `f/${frame.aperture}`, frame?.shutter, frame?.location].filter(Boolean).join(' · ')}
+          rating={frame?.rating} flag={frame?.flag} onRate={frame ? rate : null} error={error}>
+          <ScanDetails key={scan.id} roll={roll} scan={scan} frame={frame} />
+        </Viewer>
+      )}
     </>
   );
 }
@@ -99,26 +117,24 @@ const FrameLine = ({ f }) => (f ? (
   </div>
 ) : null);
 
-function ScanModal({ roll, scan, frame, marks, onClose }) {
+/** What the viewer keeps behind its Details button. */
+function ScanDetails({ roll, scan, frame }) {
   const [exif, setExif] = useState(null);
   return (
-    <Modal title={`Frame ${frame?.number ?? '?'}`} onClose={onClose}>
-      <div className="stack">
-        <div className="marked"><MarkedImage src={`/api/files/${scan.id}/preview?size=large`} alt="" style={{ display: 'block', width: '100%', background: 'var(--photo-bg)', borderRadius: 4 }} marks={marks} /></div>
-        <div className="row spread"><Stars value={frame?.rating} /><span className="mono small muted">{scan.path.split('/').pop()}</span></div>
-        <FrameLine f={frame} />
-        <div className="small row"><Icon name="binder" size={18} />{filedAt(roll) ? <span>Negative: <strong>{filedAt(roll)}, frame {frame?.number ?? '?'}</strong> {roll.binder_note}</span> : <span className="muted">No binder set for this roll. Add it under <a href={`#/rolls/${roll.id}?tab=details`}>Details</a>.</span>}</div>
-        {scan.original_name && <div className="muted small">Originally named <span className="mono">{scan.original_name}</span></div>}
-        <div className="row">
-          <button onClick={() => get(`/api/scans/${scan.id}/exif`, { cache: false }).then((d) => setExif({ label: 'Current file tags', d }))}>Current tags</button>
-          {window.glassine?.reveal && <button onClick={async () => {
-            const st = await get('/api/settings', { cache: false });
-            if (st.photos_dir) window.glassine.reveal(`${st.photos_dir}/${scan.path}`);
-          }}>Show in folder</button>}
-          {scan.has_original_exif ? <button onClick={() => get(`/api/scans/${scan.id}/original-exif`).then((d) => setExif({ label: 'Original EXIF (before write-back)', d }))}>Original EXIF</button> : null}
-        </div>
-        {exif && <><h3>{exif.label}</h3><pre className="tags">{JSON.stringify(exif.d, null, 1)}</pre></>}
+    <div className="stack">
+      <FrameLine f={frame} />
+      <div className="small row"><Icon name="binder" size={18} />{filedAt(roll) ? <span>Negative: <strong>{filedAt(roll)}, frame {frame?.number ?? '?'}</strong> {roll.binder_note}</span> : <span className="muted">No binder set for this roll. Add it under <a href={`#/rolls/${roll.id}?tab=details`}>Details</a>.</span>}</div>
+      <div className="muted small">File <span className="mono">{scan.path.split('/').pop()}</span></div>
+      {scan.original_name && <div className="muted small">Originally named <span className="mono">{scan.original_name}</span></div>}
+      <div className="row">
+        <button type="button" className="small" onClick={() => get(`/api/scans/${scan.id}/exif`, { cache: false }).then((d) => setExif({ label: 'Current file tags', d }))}>Current tags</button>
+        {scan.has_original_exif ? <button type="button" className="small" onClick={() => get(`/api/scans/${scan.id}/original-exif`).then((d) => setExif({ label: 'Original EXIF (before write-back)', d }))}>Original EXIF</button> : null}
+        {window.glassine?.reveal && <button type="button" className="small" onClick={async () => {
+          const st = await get('/api/settings', { cache: false });
+          if (st.photos_dir) window.glassine.reveal(`${st.photos_dir}/${scan.path}`);
+        }}>Show in folder</button>}
       </div>
-    </Modal>
+      {exif && <><h3>{exif.label}</h3><pre className="tags">{JSON.stringify(exif.d, null, 1)}</pre></>}
+    </div>
   );
 }
