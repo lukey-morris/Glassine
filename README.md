@@ -1,23 +1,25 @@
 <h1 align="center">Glassine</h1>
 
 <p align="center">
-  <strong>Film inventory, shot log and scan catalogue for your desktop.</strong><br>
-  Track every roll from the shop to the archive, then write the real camera, lens and exposure data into your scans.
+  <strong>Everything you need for shooting film, in one app.</strong><br>
+  Track every roll from purchase to scan, log your shots as you take them, and put the real camera, film and settings into your scans.
 </p>
 
 <p align="center">
-  macOS · Windows · Linux · iPhone &nbsp;|&nbsp; runs locally, no account
+  macOS · Windows · Linux · iPhone &nbsp;|&nbsp; free, open source, no ads, no account
 </p>
 
 ![Contact sheet of a scanned roll, with the logged settings and note under each frame](docs/screenshots/contact-sheet.png)
 
 ---
 
-## Why
+## Why I built it
 
-If you scan film with a digital camera, every scan says it was taken with that camera: wrong make and model, wrong lens, wrong shutter speed, wrong date. Lightroom, digiKam and Apple Photos then show the scanner, not the photo.
+I'm Luke, an electrician who loves to tinker and make things that solve everyday problems. I'm particular about how my scans are organised, so every roll went into a folder named after the camera, film and lab. I sometimes kept notes in another app and never looked at them again. My Leica M4 has no film memo holder either, so if I hadn't shot for a while I'd forget what was loaded.
 
-Glassine fixes that. It also keeps track of the rolls themselves, which are usually spread across a spreadsheet, a notes app and a shoebox.
+I tried a few apps, and none of them covered a film's whole life, from the rolls in stock through to the finished scans. I also wanted something my mates on Windows and Android could use. So I made it.
+
+Glassine logs your shots as you take them, records where you shot a roll and who developed it, and writes all of it into the scans. You can search your photos instead of decoding folder names. It also fixes camera scans, which otherwise say they were taken with the camera you scanned them with.
 
 **One record per physical roll.** A roll is created when you buy it and moves through its life. Nothing is typed twice.
 
@@ -288,9 +290,19 @@ To rebuild an existing tag, run the Release workflow from the Actions tab and en
 
 Mac builds are signed and notarized automatically once the Apple secrets are added to the repository. [docs/mac-signing.md](docs/mac-signing.md) walks through the one-time setup.
 
-## Support Glassine
+## Free, open source and ad-free
 
-Everything in Glassine is free, whether you tip or not. If it has saved you some time, you can [leave a tip on Ko-fi](https://ko-fi.com/lukeymorris) to help with its upkeep.
+I got tired of needing a subscription for everything, or putting up with ads and limited features. Glassine is free, and I'm hoping to keep it that way forever. If anything ever costs money, it would be an optional extra that costs money to run, such as cloud hosting.
+
+## How it's made
+
+I didn't hand-code this. AI tools have been integral to building Glassine. I decide what it should do, cross-check the work and test it myself. If something looks wrong, please say so.
+
+## How you can help
+
+Test it, use it, share it, and try to break it. [Open an issue](https://github.com/lukey-morris/Glassine/issues) for a bug, or to tell me what you'd like to see next.
+
+Donations are always welcome too. If Glassine has saved you some time, you can [leave a tip on Ko-fi](https://ko-fi.com/lukeymorris).
 
 ## License
 
