@@ -2,9 +2,13 @@ import SwiftUI
 
 struct MainView: View {
     enum Page: String, CaseIterable {
-        case cameras, stock, lab, stats
-        var name: String { rawValue.capitalized }
+        case cameras, stock, lab, sheets, stats
+        var name: String { self == .sheets ? "Contact sheets" : rawValue.capitalized }
+        /// Contact sheets are only on the iPad.
+        @MainActor static var shown: [Page] { allCases.filter { $0 != .sheets || Store.hasSheets } }
     }
+    @Environment(Store.self) private var store
+    @Environment(\.horizontalSizeClass) private var size
     @State private var page = Page(rawValue: UserDefaults.standard.string(forKey: Setting.startPage) ?? "") ?? .cameras
 
     var body: some View {
@@ -12,8 +16,12 @@ struct MainView: View {
             CamerasView().tabItem { Label("Cameras", systemImage: "camera") }.tag(Page.cameras)
             StockView().tabItem { Label("Stock", systemImage: "film.stack") }.tag(Page.stock)
             LabView().tabItem { Label("Lab", systemImage: "testtube.2") }.tag(Page.lab)
+            if Store.hasSheets { SheetsView().tabItem { Label("Contact sheets", systemImage: "rectangle.split.3x3") }.tag(Page.sheets) }
             StatsView().tabItem { Label("Stats", systemImage: "chart.bar") }.tag(Page.stats)
         }
+        .environment(\.isWide, size == .regular && UIDevice.current.userInterfaceIdiom == .pad)
+        .onChange(of: store.showedSheet) { page = .sheets } // from the Lab tab
+        .onChange(of: store.opened, initial: true) { _, n in if n > 0 { page = .cameras } }
     }
 }
 

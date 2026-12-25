@@ -5,6 +5,7 @@ import { attachExposures } from './frames.js';
 import { cameraSegments } from '../cameras.js';
 import { withRecipe } from './recipes.js';
 import { checkFormat } from './formats.js';
+import { shotLog } from '../csv.js';
 import { normaliseBarcode, rememberBarcode } from './barcodes.js';
 
 export const ROLL_SELECT = `
@@ -100,8 +101,8 @@ export default async function rollRoutes(app, { db }) {
     return ids.map((id) => getRoll(db, id));
   });
 
-  app.get('/api/rolls', async (req) => {
-    const q = req.query || {};
+  /** The rolls that match the Rolls page's filters. */
+  function findRolls(q) {
     const where = [];
     const p = {};
     if (q.status) { where.push(`r.status IN (${q.status.split(',').map((s, i) => { p['st' + i] = s; return '@st' + i; }).join(',')})`); }
@@ -114,6 +115,19 @@ export default async function rollRoutes(app, { db }) {
     const sql = `${ROLL_SELECT} ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
       ORDER BY (r.code IS NULL), r.code DESC, r.id DESC`;
     return db.prepare(sql).all(p).map(decorate);
+  }
+
+  app.get('/api/rolls', async (req) => findRolls(req.query || {}));
+
+  // The shot log as a file: one roll with `id`, or whatever the Rolls page is showing.
+  app.get('/api/export/shots.csv', async (req, reply) => {
+    const { id, ...q } = req.query || {};
+    const one = id && getRoll(db, id);
+    if (id && !one) throw notFound('Roll not found');
+    const rolls = one ? [one] : findRolls(q).filter((r) => q.status || r.status !== 'in_stock').reverse();
+    const name = `Glassine ${one ? one.code || 'roll' : 'shot log'} ${today()}`.replace(/[^\w .-]+/g, '-');
+    reply.type('text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="${name}.csv"`);
+    return shotLog(db, rolls);
   });
 
   app.get('/api/rolls/years', async () =>
@@ -149,6 +163,7 @@ export default async function rollRoutes(app, { db }) {
     try {
       db.transaction(() => {
         updateRow(db, 'film_roll', before.id, fields);
+        if ('loaded_on' in fields) db.prepare('UPDATE roll_camera SET loaded_on = ? WHERE roll_id = ? AND start_frame = 1').run(fields.loaded_on, before.id);
         // On a roll that moved between cameras, film_roll.camera_id mirrors the last one.
         if (fields.camera_id && fields.camera_id !== before.camera_id) {
           db.prepare(`UPDATE roll_camera SET camera_id = ? WHERE id =
@@ -164,6 +179,15 @@ export default async function rollRoutes(app, { db }) {
       throw e;
     }
     return getRoll(db, before.id);
+  });
+
+  // Correct when something in a roll's history happened.
+  app.patch('/api/rolls/:id/events/:event', async (req) => {
+    const at = String(req.body?.at ?? '');
+    if (!/^\d{4}-\d\d-\d\d([T ]\d\d:\d\d(:\d\d)?)?$/.test(at) || Number.isNaN(Date.parse(at))) throw badRequest('Enter a date');
+    const n = db.prepare('UPDATE roll_event SET at = ? WHERE id = ? AND roll_id = ?').run(at.replace('T', ' '), req.params.event, req.params.id).changes;
+    if (!n) throw notFound('Not in this roll\'s history');
+    return getRoll(db, req.params.id);
   });
 
   app.delete('/api/rolls/:id', async (req, reply) => {

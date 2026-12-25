@@ -4,85 +4,105 @@ import SwiftUI
 /// Film waiting to be shot: what there is, where it's kept and what expires first.
 struct StockView: View {
     @Environment(Store.self) private var store
+    @Environment(\.isWide) private var wide
+    @State private var chosen: String?
     @State private var find = ""
     @State private var place: String?
     @State private var adding: NewFilm?
     @State private var loading: Roll?
 
     var body: some View {
+        Group {
+            if wide {
+                NavigationSplitView { films.navigationSplitViewColumnWidth(360) } detail: {
+                    // The first film until one is chosen, or when the chosen one has run out.
+                    let groups = StockGroup.all(store.library.inStock)
+                    if let g = groups.first(where: { $0.id == chosen }) ?? groups.first { GroupView(id: g.id).id(g.id) }
+                    else { ContentUnavailableView("No film in stock", systemImage: "film.stack") }
+                }
+            } else {
+                NavigationStack { films.navigationDestination(for: String.self) { GroupView(id: $0) } }
+            }
+        }
+        .sheet(item: $adding) { AddFilmView(start: $0) }
+        .sheet(item: $loading) { ChooseCameraView(roll: $0) }
+    }
+
+    @ViewBuilder
+    private var films: some View {
         let lib = store.library
         let places = Array(Set(lib.inStock.compactMap(\.storage))).sorted()
         let words = find.split(separator: " ")
         let shown = lib.inStock.filter { r in (place == nil || r.storage == place) && words.allSatisfy { r.film.localizedStandardContains($0) } }
         let arriving = store.notebook.arriving
         let low = (lib.low ?? []).filter { l in !arriving.contains { $0.film == l.stock && $0.format == l.format } }
-        NavigationStack {
-            List {
-                if !lib.canManageStock && store.notebook.syncedAt != nil { Section { UpdateNote(what: "move and correct stock") } }
-                if places.count > 1 {
-                    Picker("Kept in", selection: $place) {
-                        Text("All").tag(String?.none)
-                        ForEach(places, id: \.self) { Text($0.capitalized).tag(String?.some($0)) }
-                    }
-                    .pickerStyle(.segmented).listRowInsets(.init()).listRowBackground(Color.clear)
+        List {
+            if !lib.canManageStock && store.notebook.syncedAt != nil { Section { UpdateNote(what: "move and correct stock") } }
+            if places.count > 1 {
+                Picker("Kept in", selection: $place) {
+                    Text("All").tag(String?.none)
+                    ForEach(places, id: \.self) { Text($0.capitalized).tag(String?.some($0)) }
                 }
-                if find.isEmpty && place == nil && !low.isEmpty {
-                    Section("Running low") {
-                        ForEach(low) { l in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                            Text(l.stock).font(.headline)
-                            Text("\(l.left == 0 ? "None" : counted(l.left, "roll")) left · \(formatNames[l.format] ?? l.format)").font(.subheadline).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Button("Add") { adding = NewFilm(stockId: l.stockId, format: l.format) }.buttonStyle(.bordered).buttonBorderShape(.capsule).accessibilityLabel("Add \(l.stock)")
-                            }
-                            .frame(minHeight: 52)
-                        }
-                    }
-                }
-                if find.isEmpty && place == nil, let parked = lib.parked, !parked.isEmpty {
-                    Section("Part-shot, not in a camera") {
-                        ForEach(parked) { r in
-                            HStack {
-                                PartShotText(roll: r)
-                                Spacer()
-                                Button("Load") { loading = r }.buttonStyle(.bordered).buttonBorderShape(.capsule).accessibilityLabel("Load \(r.film) again")
-                            }
-                            .frame(minHeight: 52)
-                        }
-                    }
-                }
-                if !arriving.isEmpty {
-                    Section {
-                        ForEach(arriving) { a in
+                .pickerStyle(.segmented).listRowInsets(.init()).listRowBackground(Color.clear)
+            }
+            if find.isEmpty && place == nil && !low.isEmpty {
+                Section("Running low") {
+                    ForEach(low) { l in
+                        HStack {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(a.film).font(.headline)
-                                Text([counted(a.rolls, "roll"), formatNames[a.format] ?? a.format, a.storage?.capitalized].compactMap { $0 }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+                        Text(l.stock).font(.headline)
+                        Text("\(l.left == 0 ? "None" : counted(l.left, "roll")) left · \(formatNames[l.format] ?? l.format)").font(.subheadline).foregroundStyle(.secondary)
                             }
-                            .frame(minHeight: 52)
+                            Spacer()
+                            Button("Add") { adding = NewFilm(stockId: l.stockId, format: l.format) }.buttonStyle(.bordered).buttonBorderShape(.capsule).accessibilityLabel("Add \(l.stock)")
                         }
-                    } header: { Text("Just added") } footer: { Text("You can move and load these once they've synced with your computer.") }
-                }
-                if !shown.isEmpty {
-                    Section(counted(shown.count, "roll") + " in stock") {
-                        ForEach(StockGroup.all(shown)) { g in NavigationLink(value: g.id) { GroupRow(group: g) }.accessibilityIdentifier("stock-\(g.id)") }
+                        .frame(minHeight: 52)
                     }
                 }
             }
-            .overlay {
-                if lib.inStock.isEmpty && arriving.isEmpty && (lib.parked ?? []).isEmpty && low.isEmpty && lib.canManageStock { ContentUnavailableView("No film in stock", systemImage: "film.stack", description: Text("Tap the plus to add film you've bought.")) }
-                else if shown.isEmpty && !find.isEmpty { ContentUnavailableView.search(text: find) }
+            if find.isEmpty && place == nil, let parked = lib.parked, !parked.isEmpty {
+                Section("Part-shot, not in a camera") {
+                    ForEach(parked) { r in
+                        HStack {
+                            PartShotText(roll: r)
+                            Spacer()
+                            Button("Load") { loading = r }.buttonStyle(.bordered).buttonBorderShape(.capsule).accessibilityLabel("Load \(r.film) again")
+                        }
+                        .frame(minHeight: 52)
+                    }
+                }
             }
-            .searchable(text: $find, prompt: "Find a film")
-            .navigationTitle("Stock")
-            .navigationDestination(for: String.self) { GroupView(id: $0) }
-            .syncing()
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Add film", systemImage: "plus") { adding = NewFilm() } } }
-            .sheet(item: $adding) { AddFilmView(start: $0) }
-            .sheet(item: $loading) { ChooseCameraView(roll: $0) }
-            .onChange(of: places) { _, p in if let at = place, !p.contains(at) { place = nil } } // the last roll left this place
+            if !arriving.isEmpty {
+                Section {
+                    ForEach(arriving) { a in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(a.film).font(.headline)
+                            Text([counted(a.rolls, "roll"), formatNames[a.format] ?? a.format, a.storage?.capitalized].compactMap { $0 }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        .frame(minHeight: 52)
+                    }
+                } header: { Text("Just added") } footer: { Text("You can move and load these once they've synced with your computer.") }
+            }
+            if !shown.isEmpty {
+                Section(counted(shown.count, "roll") + " in stock") {
+                    ForEach(StockGroup.all(shown)) { g in
+                        if wide {
+                            Button { chosen = g.id } label: { GroupRow(group: g).contentShape(.rect) }.buttonStyle(.plain).accessibilityIdentifier("stock-\(g.id)")
+                                .listRowBackground(chosen == g.id ? Color(.tertiarySystemFill) : nil)
+                        } else { NavigationLink(value: g.id) { GroupRow(group: g) }.accessibilityIdentifier("stock-\(g.id)") }
+                    }
+                }
+            }
         }
+        .overlay {
+            if lib.inStock.isEmpty && arriving.isEmpty && (lib.parked ?? []).isEmpty && low.isEmpty && lib.canManageStock { ContentUnavailableView("No film in stock", systemImage: "film.stack", description: Text("Tap the plus to add film you've bought.")) }
+            else if shown.isEmpty && !find.isEmpty { ContentUnavailableView.search(text: find) }
+        }
+        .searchable(text: $find, prompt: "Find a film")
+        .navigationTitle("Stock").navigationBarTitleDisplayMode(.large)
+        .syncing()
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Add film", systemImage: "plus") { adding = NewFilm() } } }
+        .onChange(of: places) { _, p in if let at = place, !p.contains(at) { place = nil } } // the last roll left this place
     }
 }
 

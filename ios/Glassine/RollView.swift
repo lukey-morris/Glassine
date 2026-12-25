@@ -5,7 +5,11 @@ import SwiftUI
 struct RollView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.isWide) private var wide
     let rollId: Int
+    /// Closes the roll where it's shown beside the cameras.
+    var close: (() -> Void)?
+    @State private var width: CGFloat = 0
     @State private var next: [String: Value] = [:] // chosen for the next shot, not carried over
     @State private var undo: Frame?
     @State private var editing: Frame?
@@ -13,6 +17,7 @@ struct RollView: View {
     @State private var doubling: Frame?
     @State private var finishing = false
     @State private var takingOut = false
+    @State private var timing = false
     @State private var taps = 0
     @AppStorage(Setting.saveLocation) private var saveLocation = true
     @AppStorage(Setting.vibrate) private var vibrate = true
@@ -24,38 +29,61 @@ struct RollView: View {
         }
     }
 
+    /// Room for a frame's details beside the frames.
+    private var beside: Bool { wide && width >= 700 }
+    private func leave() { if let close { close() } else { dismiss() } }
+
     private func content(_ roll: Roll) -> some View {
-        List {
-            Section {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(roll.film).font(.title2.bold())
-                    Text([store.library.camera(roll.cameraId)?.name, "ISO \(roll.shotIso ?? roll.boxIso)", roll.code].compactMap { $0 }.joined(separator: " · ")).foregroundStyle(.secondary)
-                    if saveLocation && store.location.denied { Label("Location is off, so shots won't be on your map.", systemImage: "location.slash").font(.footnote).foregroundStyle(.secondary).padding(.top, 4) }
+        HStack(spacing: 0) {
+            List {
+                Section {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(roll.film).font(.title2.bold())
+                        Text([store.library.camera(roll.cameraId)?.name, "ISO \(roll.shotIso ?? roll.boxIso)", roll.code].compactMap { $0 }.joined(separator: " · ")).foregroundStyle(.secondary)
+                        if saveLocation && store.location.denied { Label("Location is off, so shots won't be on your map.", systemImage: "location.slash").font(.footnote).foregroundStyle(.secondary).padding(.top, 4) }
+                    }
+                }
+                Section(roll.shots.isEmpty ? "" : "Frames") {
+                    ForEach(roll.shots.reversed()) { f in
+                        Button { editing = f } label: { FrameRow(frame: f, lens: store.library.lens(f.lensId)?.name, photo: store.photo(f)) }.buttonStyle(.plain)
+                            .listRowBackground(beside && editing?.id == f.id ? Color(.tertiarySystemFill) : nil)
+                            .accessibilityIdentifier("frame-\(f.number)")
+                            .swipeActions { Button("Delete", role: .destructive) { store.delete(f, in: roll); if undo?.id == f.id { undo = nil }; if editing?.id == f.id { editing = nil } } }
+                    }
                 }
             }
-            Section(roll.shots.isEmpty ? "" : "Frames") {
-                ForEach(roll.shots.reversed()) { f in
-                    Button { editing = f } label: { FrameRow(frame: f, lens: store.library.lens(f.lensId)?.name, photo: store.photo(f)) }.buttonStyle(.plain)
-                        .accessibilityIdentifier("frame-\(f.number)")
-                        .swipeActions { Button("Delete", role: .destructive) { store.delete(f, in: roll); if undo?.id == f.id { undo = nil } } }
-                }
+            .overlay { if roll.shots.isEmpty { ContentUnavailableView("No frames yet", systemImage: "camera.aperture", description: Text("Tap Log shot each time you press the shutter.")) } }
+            .safeAreaInset(edge: .bottom) { controls(roll) }
+            if beside, let f = editing {
+                Divider()
+                FrameEditor(frame: f, roll: roll) { if editing?.id == f.id { editing = nil } }.id(f.id).frame(width: min(400, width * 0.45))
             }
         }
-        .overlay { if roll.shots.isEmpty { ContentUnavailableView("No frames yet", systemImage: "camera.aperture", description: Text("Tap Log shot each time you press the shutter.")) } }
-        .safeAreaInset(edge: .bottom) { controls(roll) }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .onChange(of: beside) { editing = nil } // the editor saves itself
         .navigationTitle(store.library.camera(roll.cameraId)?.name ?? "Roll").navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar) // room for the big button
+        .toolbar(wide ? .automatic : .hidden, for: .tabBar) // on a phone, room for the big button
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { Button("Finish roll") { finishing = true } }
-            if store.library.canManageStock {
-                ToolbarItem(placement: .topBarTrailing) { Menu("More", systemImage: "ellipsis.circle") { Button("Take out of the camera", systemImage: "eject") { takingOut = true } } }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu("More", systemImage: "ellipsis.circle") {
+                    Button("Long exposure", systemImage: "timer") { timing = true }
+                    ShotLogLink(title: "Export shot log (CSV)", roll: roll)
+                    if store.library.canManageStock { Button("Take out of the camera", systemImage: "eject") { takingOut = true } }
+                }
             }
         }
-        .sheet(isPresented: $takingOut) { TakeOutView(roll: roll) { dismiss() } }
+        .sheet(isPresented: $takingOut) { TakeOutView(roll: roll) { leave() } }
+        .sheet(isPresented: $timing) {
+            LongExposureView(roll: roll, metered: Reciprocity.seconds(next["shutter"]?.string)) { shutter in
+                next["shutter"] = .string(shutter)
+                shoot()
+            }
+        }
         .confirmationDialog("Finish this roll?", isPresented: $finishing, titleVisibility: .visible) {
-            Button("Finish roll") { store.finish(roll); dismiss() }
+            Button("Finish roll") { store.finish(roll); leave() }
         } message: { Text("\(counted(roll.shots.count, "frame")) logged. The roll moves to the Lab tab, ready to develop.") }
-        .sheet(item: $editing) { FrameEditor(frame: $0, roll: roll) }
+        .sheet(item: Binding(get: { beside ? nil : editing }, set: { if !beside { editing = $0 } })) { FrameEditor(frame: $0, roll: roll) }
         .sheet(item: $doubling) { f in ExposureEditor(ExtraExposure(lensId: f.lensId, aperture: f.aperture, shutter: f.shutter), frame: f, roll: roll, isNew: true) }
         .fullScreenCover(item: $photoFor) { f in CameraPicker { store.setPhoto($0, for: f) }.ignoresSafeArea() }
         .sensoryFeedback(.impact, trigger: taps) { _, _ in vibrate }
@@ -69,6 +97,36 @@ struct RollView: View {
         }
     }
 
+    private func shoot() {
+        undo = store.quickShot(rollId, set: next)
+        next = [:]
+        taps += 1
+    }
+
+    /// Only for a time chosen for this shot. One carried over may be corrected already.
+    @ViewBuilder
+    private func longExposure(_ roll: Roll) -> some View {
+        if let t = Reciprocity.seconds(next["shutter"]?.string), t >= 1 {
+            Button { timing = true } label: {
+                HStack(spacing: 12) {
+                    Text(offer(roll, metered: t)).font(.callout).multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    Label("Timer", systemImage: "timer").font(.callout.weight(.semibold))
+                }
+                .padding(.horizontal, 16).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 48).background(.fill.tertiary, in: .rect(cornerRadius: 16)).contentShape(.rect)
+            }
+            .buttonStyle(.plain).accessibilityIdentifier("longExposure")
+        }
+    }
+
+    private func offer(_ roll: Roll, metered t: Double) -> String {
+        switch Reciprocity.answer(roll.film, metered: t) {
+        case .time(let s) where s > t: "\(exposureText(t)) needs about \(exposureText(s)) on this film"
+        case .open: "This film needs a correction at \(exposureText(t))"
+        default: "Long exposure"
+        }
+    }
+
     private func controls(_ roll: Roll) -> some View {
         let lib = store.library
         let c = Notebook.carried(roll, in: lib)
@@ -76,6 +134,7 @@ struct RollView: View {
         let aperture = next["aperture"].map(\.double) ?? c.aperture
         let shutter = next["shutter"].map(\.string) ?? c.shutter
         return VStack(spacing: 12) {
+            longExposure(roll)
             HStack(spacing: 8) {
                 Chip(title: lens?.name ?? "Lens", chosen: next["lens_id"] != nil) {
                     ForEach(lib.lensesInUse()) { l in Button(lib.title(l)) { next["lens_id"] = .int(l.id) } }
@@ -83,20 +142,18 @@ struct RollView: View {
                 Chip(title: apertureText(aperture) ?? "Aperture", chosen: next["aperture"] != nil) {
                     ForEach(Scales.apertures(for: lens, including: aperture), id: \.self) { a in Button(apertureText(a)!) { next["aperture"] = .double(a) } }
                 }
-                Chip(title: shutter ?? "Shutter", chosen: next["shutter"] != nil) {
-                    ForEach(Scales.shutters, id: \.self) { s in Button(s) { next["shutter"] = .string(s) } }
+                Chip(title: shutter.map(Scales.shown) ?? "Shutter", chosen: next["shutter"] != nil) {
+                    ForEach(Scales.shutters, id: \.self) { s in Button(Scales.shown(s)) { next["shutter"] = .string(s) } }
                 }
             }
             Button {
-                undo = store.quickShot(rollId, set: next)
-                next = [:]
-                taps += 1
+                shoot()
             } label: { Text("Log shot \(roll.nextNumber)").font(.title2.bold()).frame(maxWidth: .infinity, minHeight: 76) }
                 .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: 20)).tint(Color.amber).foregroundStyle(.black)
                 .accessibilityIdentifier("logShot")
             HStack {
                 Button("Undo", systemImage: "arrow.uturn.backward") {
-                    if let u = undo { store.delete(u, in: roll) }
+                    if let u = undo { if editing?.id == u.id { editing = nil }; store.delete(u, in: roll) }
                     undo = nil
                 }
                 .disabled(undo == nil)
@@ -188,7 +245,7 @@ struct FrameRow: View {
     }
     /// Assumed values are grey and in italics, so a guess never looks like a record.
     private var settings: Text {
-        let parts = [("aperture", apertureText(frame.aperture)), ("shutter", frame.shutter), ("lens_id", lens)].compactMap { k, v in v.map { (k, $0) } }
+        let parts = [("aperture", apertureText(frame.aperture)), ("shutter", frame.shutter.map(Scales.shown)), ("lens_id", lens)].compactMap { k, v in v.map { (k, $0) } }
         guard !parts.isEmpty else { return Text("No settings").foregroundStyle(.secondary) }
         return parts.enumerated().reduce(Text("")) { out, p in
             let t = Text(p.element.1)

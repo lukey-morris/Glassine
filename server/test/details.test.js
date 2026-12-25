@@ -165,3 +165,21 @@ test('deleting only the details keeps the frame, its scan and its rating', async
   await ok('POST', '/api/frames/undelete', { undo });
   assert.deepEqual((await detail(r.id)).frames, [before]);
 });
+
+test('dates can be corrected on the roll and in its history', async () => {
+  const mine = await ok('POST', '/api/cameras', { name: 'Olympus OM-1', format: '35mm' });
+  const roll = await newRoll({ purchased_on: '2026-11-01' });
+  await ok('POST', `/api/rolls/${roll.id}/load`, { camera_id: mine.id, date: '2026-11-20T10:15' });
+  assert.equal((await detail(roll.id)).loaded_on, '2026-11-20T10:15');
+  await ok('PATCH', `/api/rolls/${roll.id}`, { loaded_on: '2026-11-18', purchased_on: null });
+  let d = await detail(roll.id);
+  assert.deepEqual([d.loaded_on, d.purchased_on, d.status, d.camera_id], ['2026-11-18', null, 'loaded', mine.id], 'only the dates change');
+
+  const [bought, loaded] = d.events;
+  await ok('PATCH', `/api/rolls/${roll.id}/events/${loaded.id}`, { at: '2026-11-18T09:30' });
+  d = await detail(roll.id);
+  assert.deepEqual([d.events.find((e) => e.id === loaded.id).at, d.events.find((e) => e.id === bought.id).at], ['2026-11-18 09:30', bought.at]);
+  for (const at of ['', 'yesterday', '2026-13-40']) assert.equal((await ctx.call('PATCH', `/api/rolls/${roll.id}/events/${loaded.id}`, { at })).status, 400, at);
+  const other = await newRoll();
+  assert.equal((await ctx.call('PATCH', `/api/rolls/${other.id}/events/${loaded.id}`, { at: '2026-11-18' })).status, 404, "another roll's history");
+});

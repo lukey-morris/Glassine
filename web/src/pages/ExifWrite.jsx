@@ -23,6 +23,7 @@ export default function ExifWrite({ roll, onDone }) {
   };
   const resultFor = (id) => results?.results.find((r) => r.scan_id === id);
   const guesses = preview?.filter((p) => /aperture|shutter/.test(p.assumed || '')).length;
+  const raws = preview?.filter((p) => p.sidecar).length ?? 0, inPlace = (preview?.length ?? 0) - raws;
   const written = roll.scans.filter((s) => s.exif_written_at).length;
 
   return (
@@ -31,6 +32,7 @@ export default function ExifWrite({ roll, onDone }) {
         <p style={{ margin: 0 }}>
           Writes the film camera, lens, exposure, ISO, date, GPS, notes, keywords and film fields into each scan, <strong>overwriting</strong> the
           digitising camera's EXIF. The original EXIF of each file is saved in the database before its first write.
+          Raw files are never changed: their details go in an .xmp file beside each one.
         </p>
         <div className="muted small">{roll.scans.length} scans · {written} already written</div>
         <div className="row">
@@ -56,7 +58,7 @@ export default function ExifWrite({ roll, onDone }) {
                 const r = resultFor(p.scan_id);
                 return (
                   <tr key={p.scan_id} className="click" onClick={() => setOpen(p)}>
-                    <td className="small mono">{p.path.split('/').pop()}</td>
+                    <td className="small mono">{p.path.split('/').pop()}{p.sidecar && <div className="muted">to {p.sidecar}</div>}</td>
                     <td>{p.frame_number ?? '—'}</td>
                     <td className="small">{summary(p.set)}</td>
                     <td className="small">
@@ -72,8 +74,9 @@ export default function ExifWrite({ roll, onDone }) {
         </div>
       )}
       {confirm && (
-        <Modal title="Write metadata to original files?" onClose={() => setConfirm(false)}>
-          <p>This overwrites tags in {preview.length} file{preview.length === 1 ? '' : 's'} in place. Each file's original EXIF is kept in the database, so the data is not lost, but the files themselves change.</p>
+        <Modal title={inPlace ? 'Write metadata to original files?' : 'Write metadata beside the raw files?'} onClose={() => setConfirm(false)}>
+          {inPlace > 0 && <p>This overwrites tags in {inPlace} file{inPlace === 1 ? '' : 's'} in place. Each file's original EXIF is kept in the database, so the data is not lost, but the files themselves change.</p>}
+          {raws > 0 && <p>{raws} raw file{raws === 1 ? ' stays' : 's stay'} as {raws === 1 ? 'it is' : 'they are'}. The details go in an .xmp file beside each one. If there's one already, only these tags in it change.</p>}
           <button className="primary big" onClick={write}>Write {preview.length} files</button>
         </Modal>
       )}

@@ -85,6 +85,8 @@ public enum Scales {
     static let full = [1, 1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22, 32]
     static let half = [1.2, 1.7, 2.4, 3.3, 4.8, 6.7, 9.5, 13, 19, 27]
     public static let shutters = ["B", "30", "15", "8", "4", "2", "1", "1/2", "1/4", "1/8", "1/15", "1/30", "1/60", "1/125", "1/250", "1/500", "1/1000", "1/2000", "1/4000"]
+    /// "8 s" for whole seconds, which a frame keeps as "8". The rest as they are.
+    public static func shown(_ shutter: String) -> String { Double(shutter) == nil ? shutter : shutter + " s" }
     /// The lens's own stops if it has them, or the usual ones it can do.
     public static func apertures(for lens: Lens?, including: Double? = nil, halfStops: Bool = false) -> [Double] {
         let own = (lens?.apertures ?? "").split(separator: ",").compactMap { Double($0) }

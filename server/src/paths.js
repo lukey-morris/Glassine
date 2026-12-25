@@ -21,8 +21,19 @@ export function safeResolve(root, rel = '') {
   return r === '' ? path.resolve(root) : path.resolve(root, r);
 }
 
-export const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.tif', '.tiff', '.dng']);
+/** Cameras' own raw formats. Glassine only reads these: what it knows about the frame goes in an .xmp file beside them. DNG isn't one, as it can be written to safely. */
+const RAW_EXT = new Set(['.3fr', '.arw', '.cr2', '.cr3', '.crw', '.dcr', '.erf', '.fff', '.gpr', '.iiq', '.kdc', '.mef', '.mos', '.mrw', '.nef', '.nrw', '.orf', '.pef', '.raf', '.raw', '.rw2', '.rwl', '.sr2', '.srf', '.srw', '.x3f']);
+export const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.tif', '.tiff', '.dng', ...RAW_EXT]);
 export const isImage = (name) => IMAGE_EXT.has(path.extname(name).toLowerCase());
+export const isRaw = (name) => RAW_EXT.has(path.extname(name).toLowerCase());
+export const stemOf = (name) => name.slice(0, name.length - path.extname(name).length);
+
+/** One folder's images, in order. A raw file with a JPEG, TIFF or DNG of the same name is that image's original, not another scan. */
+export function pickImages(names) {
+  const images = names.filter(isImage);
+  const made = new Set(images.filter((n) => !isRaw(n)).map((n) => stemOf(n).toLowerCase()));
+  return images.filter((n) => !isRaw(n) || !made.has(stemOf(n).toLowerCase())).sort(naturalCompare);
+}
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 export const naturalCompare = (a, b) => collator.compare(a, b);

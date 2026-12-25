@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import sharp from 'sharp';
-import { safeResolve, isImage, photosRoot } from '../paths.js';
+import { safeResolve, isImage, isRaw, photosRoot } from '../paths.js';
 import { notFound, badRequest, eachOf } from '../util.js';
 
 const SIZES = { thumb: 400, print: 800, large: 1600 };
@@ -48,24 +48,43 @@ export default async function fileRoutes(app, { db, config, exiftool, activity, 
   const downloads = new PreviewQueue(8); // mostly waiting, so they don't take up the places of previews that can be made now
   const inflight = new Map(); // file being made → { later, waiting, made }
 
-  async function render(abs, width, out) {
-    try {
-      // unlimited: edited TIFFs can carry more extra data (layers, history) than the reader allows by default.
-      await sharp(abs, { failOn: 'none', unlimited: true }).rotate().resize({ width, height: width, fit: 'inside', withoutEnlargement: true })
-        .jpeg({ quality: 82 }).toFile(out + '.tmp');
-    } catch (e) {
-      // DNG and some TIFFs: fall back to the embedded preview via ExifTool.
-      const tmp = out + '.embedded';
-      let buf = null;
-      for (const tag of ['PreviewImage', 'JpgFromRaw', 'OtherImage', 'ThumbnailImage']) {
-        await fsp.rm(tmp, { force: true });
-        await exiftool.run(['-b', `-${tag}`, '-W!', tmp, abs]).catch(() => null);
-        if (fs.existsSync(tmp)) { buf = await fsp.readFile(tmp); await fsp.rm(tmp, { force: true }); if (buf.length) break; }
-      }
-      if (!buf?.length) throw e;
-      await sharp(buf).rotate().resize({ width, height: width, fit: 'inside', withoutEnlargement: true })
-        .jpeg({ quality: 82 }).toFile(out + '.tmp');
+  /** The biggest picture stored inside a raw or DNG file, turned the right way up. null if there is none. */
+  async function embedded(abs, out) {
+    const tmp = out + '.embedded';
+    let best = null;
+    for (const tag of ['JpgFromRaw', 'PreviewImage', 'OtherImage', 'ThumbnailImage']) {
+      await fsp.rm(tmp, { force: true });
+      await exiftool.run(['-b', `-${tag}`, '-W!', tmp, abs]).catch(() => null);
+      const buf = await fsp.readFile(tmp).catch(() => null);
+      const size = buf?.length ? await sharp(buf).metadata().catch(() => null) : null;
+      if (size && Math.max(size.width, size.height) > (best?.edge ?? 0)) best = { buf, edge: Math.max(size.width, size.height), orientation: size.orientation };
+      if (best?.edge >= SIZES.large) break;
     }
+    await fsp.rm(tmp, { force: true });
+    if (!best) return null;
+    // Many cameras note which way up it is only in the raw file itself.
+    if (!best.orientation) best.orientation = Number((await exiftool.run(['-s3', '-n', '-Orientation', abs])).stdout.trim()) || 1;
+    return best;
+  }
+
+  async function render(abs, width, out) {
+    const save = (img) => img.resize({ width, height: width, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 82 }).toFile(out + '.tmp');
+    // unlimited: edited TIFFs can carry more extra data (layers, history) than the reader allows by default.
+    const whole = () => sharp(abs, { failOn: 'none', unlimited: true });
+    // Read as a picture, a raw or DNG file often gives only its thumbnail. A DNG from a scanner holds the real thing.
+    let inside = null;
+    if (isRaw(abs) || /\.dng$/i.test(abs)) {
+      inside = await embedded(abs, out);
+      const own = inside && inside.edge < width && await whole().metadata().catch(() => null);
+      if (own && Math.max(own.width, own.height) > inside.edge) inside = null;
+    }
+    try {
+      if (!inside) await save(whole().rotate());
+    } catch (e) {
+      inside = await embedded(abs, out); // some TIFFs
+      if (!inside) throw e;
+    }
+    if (inside) await save(sharp(await sharp(inside.buf).withMetadata({ orientation: inside.orientation }).toBuffer()).rotate());
     await fsp.rename(out + '.tmp', out);
   }
 
@@ -76,7 +95,8 @@ export default async function fileRoutes(app, { db, config, exiftool, activity, 
     let st;
     try { st = await fsp.stat(abs); } catch { throw notFound('File not found'); }
     const width = SIZES[size] || SIZES.thumb;
-    const key = crypto.createHash('sha1').update(`${rel}|${st.mtimeMs}|${st.size}|${width}`).digest('hex');
+    // 2: DNG previews made before 1.0.0 could be blown-up thumbnails.
+    const key = crypto.createHash('sha1').update(`${rel}|${st.mtimeMs}|${st.size}|${width}${/\.dng$/i.test(rel) ? '|2' : ''}`).digest('hex');
     const out = path.join(cacheDir, `${key}.jpg`);
     if (await fsp.access(out).then(() => true, () => false)) return out;
     let job = inflight.get(out);
@@ -111,6 +131,13 @@ export default async function fileRoutes(app, { db, config, exiftool, activity, 
 
   // Preview any image under /photos by path (used by the ingest screen before commit).
   app.get('/api/fs/preview', async (req, reply) => preview(String(req.query.path || ''), req.query.size, reply));
+
+  previews.make = make;
+  /** Changes when the file does. null if it isn't there. */
+  previews.version = async (rel) => {
+    const st = await fsp.stat(safeResolve(photosRoot(config), rel)).catch(() => null);
+    return st && crypto.createHash('sha1').update(`${rel}|${st.mtimeMs}|${st.size}`).digest('hex').slice(0, 16);
+  };
 
   /** Make the Library's previews ahead of time, so new folders open quickly. */
   previews.prepare = async (paths) => {

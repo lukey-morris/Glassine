@@ -1,12 +1,14 @@
-# Privacy policy: Glassine for iPhone
+# Privacy policy: Glassine for iPhone and iPad
 
-Last updated: 23 December 2026
+Last updated: 24 December 2026
 
 Glassine doesn't collect your data. There's no Glassine account, no advertising, no analytics and no tracking, and nothing you record is sent to the people who make it.
 
 ## What the app keeps
 
-The app keeps what you enter: your rolls, shots, film stock, cameras, lenses and notes. If you allow it, it also keeps where each shot was taken and the reference photos you take. All of this is stored on your iPhone, and is included in your iPhone's backups if you have those turned on.
+The app keeps what you enter: your rolls, shots, film stock, cameras, lenses and notes. If you allow it, it also keeps where each shot was taken and the reference photos you take. All of this is stored on your iPhone or iPad, and is included in its backups if you have those turned on.
+
+On an iPad paired with your computer, opening a contact sheet gets smaller copies of that roll's scans from your computer over your own Wi-Fi. They stay on the iPad and aren't in its backups. What you draw on them is kept on the iPad and sent to your computer the same way.
 
 ## Permissions
 
@@ -18,11 +20,13 @@ The app works without location, and without a computer.
 
 ## Where your data goes
 
-Nowhere, unless you use one of these:
+Nowhere, unless you use one of these or share an export yourself:
 
 - **Your computer.** Pairing is optional. If you pair the app with Glassine on your computer, they send each other your log over your own Wi-Fi. The connection is encrypted.
 - **Your website, if you turn on cloud sync.** This is off by default. Your phone and computer then leave encrypted messages on a website you choose. Only your phone and computer have the key. The website's host can see your internet address and how much data is stored, but not what's in it.
 - **Apple Maps.** When you look at the map for a shot, Apple provides the map, so Apple receives the area being shown. See [Apple's privacy policy](https://www.apple.com/legal/privacy/).
+
+If you export your shot log, the file goes only where you send it.
 
 If you share app diagnostics with developers in iPhone Settings, Apple may pass on crash reports. They don't contain your log.
 
@@ -32,4 +36,6 @@ Your data stays until you delete it. Deleting the app removes what's on your iPh
 
 ## Changes and questions
 
-If this policy changes, the new version will be on this page with a new date. For questions, open an issue at https://github.com/lukey-morris/Glassine/issues.
+If this policy changes, the new version will be on this page with a new date. For questions, email hello@lukeymorris.com.
+
+<!-- Published at https://lukeymorris.com/glassine-privacy.html. Change both together. -->

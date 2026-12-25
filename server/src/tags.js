@@ -145,6 +145,28 @@ export function buildTags({ roll, stock, camera, frame, lens, lensById }) {
   return [...t, ...ratingTags(frame)];
 }
 
+// Where each EXIF tag goes in an .xmp file. The ones left out are only cleared from the file itself, or have an XMP twin already.
+const XMP_TAG = {
+  Make: 'XMP-tiff:Make', Model: 'XMP-tiff:Model', LensModel: 'XMP-exifEX:LensModel', FocalLength: 'XMP-exif:FocalLength', FNumber: 'XMP-exif:FNumber', ApertureValue: 'XMP-exif:ApertureValue',
+  ExposureTime: 'XMP-exif:ExposureTime', ExposureCompensation: 'XMP-exif:ExposureCompensation', ExposureProgram: 'XMP-exif:ExposureProgram', SubjectDistance: 'XMP-exif:SubjectDistance',
+  ISO: 'XMP-exif:ISO', DateTimeOriginal: 'XMP-exif:DateTimeOriginal', CreateDate: 'XMP-xmp:CreateDate',
+};
+/** The same tags for the .xmp file beside a raw scan. */
+export function sidecarTags(tags) {
+  const value = (t) => tags.find((x) => x.tag === t)?.value;
+  const out = [];
+  for (const t of tags) {
+    const [group, name] = t.tag.split(':');
+    if (group.startsWith('XMP')) out.push(t.tag === 'XMP:DateCreated' ? { ...t, tag: 'XMP-photoshop:DateCreated' } : t);
+    else if (group === 'EXIF' && XMP_TAG[name]) out.push({ ...t, tag: XMP_TAG[name] });
+    else if (t.tag === 'EXIF:GPSLatitude' || t.tag === 'EXIF:GPSLongitude') {
+      const minus = ['S', 'W'].includes(value(`${t.tag}Ref`)) ? '-' : ''; // XMP has no separate N, S, E or W
+      out.push({ tag: `XMP-exif:${name}`, value: t.value && minus + t.value });
+    }
+  }
+  return out;
+}
+
 // ExifTool's -E option decodes HTML entities on write, which lets values
 // carry newlines through the line-based argfile safely.
 const escapeValue = (v) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')

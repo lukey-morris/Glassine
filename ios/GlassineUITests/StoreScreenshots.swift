@@ -1,0 +1,46 @@
+import XCTest
+
+/// The App Store screenshots, from a made-up library (Glassine/Demo.swift). Runs only with TEST_RUNNER_STORE_SHOTS=1,
+/// on a simulator without the app installed, so it can't touch anyone's data.
+final class StoreScreenshots: XCTestCase {
+    override func setUp() { continueAfterFailure = false }
+
+    func testTakeThem() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["STORE_SHOTS"] == "1", "Only for making App Store screenshots")
+        let app = XCUIApplication()
+        app.launchEnvironment["DEMO"] = "1"
+        app.launchArguments += ["-AppleLanguages", "(en-AU)", "-AppleLocale", "en_AU"]
+        app.launch()
+        let camera = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nikon FM2'")).firstMatch
+        XCTAssertTrue(camera.waitForExistence(timeout: 20), app.debugDescription)
+        shot("2-cameras")
+
+        camera.tap()
+        let ask = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow While Using App"]
+        if ask.waitForExistence(timeout: 8) { ask.tap() }
+        XCTAssertTrue(app.buttons["logShot"].waitForExistence(timeout: 10), app.debugDescription)
+        sleep(1)
+        shot("1-log")
+
+        app.buttons["frame-14"].firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["frameMap"].firstMatch.waitForExistence(timeout: 8), app.debugDescription)
+        sleep(6) // for the map's pictures
+        shot("4-frame")
+        app.navigationBars.buttons["Cancel"].tap()
+        app.navigationBars.buttons.firstMatch.tap()
+
+        for (tab, name) in [("Stock", "3-stock"), ("Lab", "5-lab"), ("Stats", "6-stats")] {
+            XCTAssertTrue(app.tabBars.buttons[tab].waitForExistence(timeout: 8), app.debugDescription)
+            app.tabBars.buttons[tab].tap()
+            sleep(2)
+            shot(name)
+        }
+    }
+
+    private func shot(_ name: String) {
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+    }
+}

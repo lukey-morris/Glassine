@@ -6,7 +6,7 @@ import { matches } from '../picker.jsx';
 import { notify } from '../toast.jsx';
 import { useFormats, loadFormats } from '../formats.js';
 import { RecipeDialog, recipeStart } from '../ScanSetup.jsx';
-import { formatLabel, TYPE_LABEL, PROCESSES, splitCameraName } from '../format.js';
+import { formatLabel, TYPE_LABEL, PROCESSES, lensSpec, splitCameraName } from '../format.js';
 
 const LOG_MODE = { frames: 'Log each frame', roll_only: 'Whole roll only' };
 const TABS = { cameras: 'Cameras', lenses: 'Lenses', stocks: 'Film stocks', formats: 'Film formats', recipes: 'Scan recipes' };
@@ -38,7 +38,7 @@ export default function Gear({ tab = 'cameras' }) {
           ['make', 'Make', (v, r) => v || <span className="muted" title="From the name">{splitCameraName(r.name).make}</span>],
           ['model', 'Model', (v, r) => v || <span className="muted" title="From the name">{splitCameraName(r.name).model}</span>],
           ['format', 'Format', (v) => formatLabel(v)],
-          ['default_lens_id', 'Default lens', (v) => lenses.data?.find((l) => l.id === v)?.name]]}
+          ['default_lens_id', 'Default lens', (v) => <LensCell lens={lenses.data?.find((l) => l.id === v)} />]]}
         transform={autoMakeModel}
         hint="Make and Model are written into your scans, so Lightroom shows e.g. Make “Leica”, Model “M4”. They fill in from the name; change them if needed." />}
       {tab === 'lenses' && <Resource key="lenses" name="lenses" single="lens" numeric={['focal_mm', 'max_aperture']} onChange={lenses.reload}
@@ -122,6 +122,7 @@ function Recipes() {
   );
 }
 
+const LensCell = ({ lens }) => (lens ? <>{lens.name}{lensSpec(lens) && <div className="muted small">{lensSpec(lens)}</div>}</> : null);
 const mono = (v) => v && <span className="mono">{v}</span>;
 
 // Keep Make/Model following the name until the user types their own.

@@ -4,50 +4,66 @@ import SwiftUI
 /// Home: what's in each camera.
 struct CamerasView: View {
     @Environment(Store.self) private var store
-    @State private var path: [Int] = [] // roll ids
+    @Environment(\.isWide) private var wide
     @State private var loading: Camera?
     @State private var showGear = false
     @State private var adding = false
 
     var body: some View {
+        @Bindable var store = store
         let lib = store.library
-        NavigationStack(path: $path) {
-            List {
-                if let e = store.saveError { Section { Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
-                Section {
-                    ForEach(lib.camerasInUse) { cam in
-                        if let roll = lib.roll(in: cam) {
-                            NavigationLink(value: roll.id) { CameraRow(name: lib.title(cam), roll: roll) }
-                        } else {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) { Text(lib.title(cam)).font(.headline); Text("Empty").foregroundStyle(.secondary) }
-                                Spacer()
-                                Button("Load film") { loading = cam }.buttonStyle(.bordered).buttonBorderShape(.capsule)
-                            }
-                            .frame(minHeight: 52)
-                        }
-                    }
+        Group {
+            if wide {
+                NavigationSplitView {
+                    cameras(lib).navigationSplitViewColumnWidth(360) // room for the title between the buttons
+                } detail: {
+                    if let id = store.path.last { RollView(rollId: id) { store.path = [] }.id(id) }
+                    else { ContentUnavailableView("No roll open", systemImage: "camera", description: Text("Choose a camera with film in it to log your shots.")) }
                 }
+            } else {
+                NavigationStack(path: $store.path) { cameras(lib).navigationDestination(for: Int.self) { RollView(rollId: $0) } }
             }
-            .overlay {
-                if lib.camerasInUse.isEmpty {
-                    ContentUnavailableView {
-                        Label("No cameras yet", systemImage: "camera")
-                    } description: {
-                        Text(store.canAdd ? "Add the camera you're shooting with to start logging." : store.notebook.syncedAt == nil ? "They appear after the first sync." : "Add your cameras in Glassine on your computer, then pull down to sync.")
-                    } actions: {
-                        if store.canAdd { Button("Add a camera") { adding = true }.buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large) }
-                    }
-                }
-            }
-            .navigationTitle("Cameras")
-            .navigationDestination(for: Int.self) { RollView(rollId: $0) }
-            .syncing()
-            .toolbar { if lib.canManageStock { ToolbarItem(placement: .topBarTrailing) { Button("Gear", systemImage: "camera.badge.ellipsis") { showGear = true } } } }
-            .sheet(isPresented: $showGear) { GearView() }
-            .sheet(isPresented: $adding) { NewGear(kind: .cameras) }
-            .sheet(item: $loading) { cam in LoadView(camera: cam) { path = [$0] } }
         }
+        .sheet(isPresented: $showGear) { GearView() }
+        .sheet(isPresented: $adding) { NewGear(kind: .cameras) }
+        .sheet(item: $loading) { cam in LoadView(camera: cam) { store.path = [$0] } }
+    }
+
+    private func cameras(_ lib: Library) -> some View {
+        List {
+            if let e = store.saveError { Section { Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
+            Section {
+                ForEach(lib.camerasInUse) { cam in
+                    if let roll = lib.roll(in: cam) {
+                        if wide {
+                            Button { store.path = [roll.id] } label: { CameraRow(name: lib.title(cam), roll: roll).contentShape(.rect) }.buttonStyle(.plain)
+                                .listRowBackground(store.path.last.flatMap { store.roll($0)?.id } == roll.id ? Color(.tertiarySystemFill) : nil)
+                        } else { NavigationLink(value: roll.id) { CameraRow(name: lib.title(cam), roll: roll) } }
+                    } else {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) { Text(lib.title(cam)).font(.headline); Text("Empty").foregroundStyle(.secondary) }
+                            Spacer()
+                            Button("Load film") { loading = cam }.buttonStyle(.bordered).buttonBorderShape(.capsule)
+                        }
+                        .frame(minHeight: 52)
+                    }
+                }
+            }
+        }
+        .overlay {
+            if lib.camerasInUse.isEmpty {
+                ContentUnavailableView {
+                    Label("No cameras yet", systemImage: "camera")
+                } description: {
+                    Text(store.canAdd ? "Add the camera you're shooting with to start logging." : store.notebook.syncedAt == nil ? "They appear after the first sync." : "Add your cameras in Glassine on your computer, then pull down to sync.")
+                } actions: {
+                    if store.canAdd { Button("Add a camera") { adding = true }.buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large) }
+                }
+            }
+        }
+        .navigationTitle("Cameras").navigationBarTitleDisplayMode(.large)
+        .syncing()
+        .toolbar { if lib.canManageStock { ToolbarItem(placement: .topBarTrailing) { Button("Gear", systemImage: "camera.badge.ellipsis") { showGear = true } } } }
     }
 }
 
@@ -74,7 +90,7 @@ struct SyncButton: View {
     @Environment(Store.self) private var store
     let action: () -> Void
     var body: some View {
-        let n = store.notebook.unsent
+        let n = store.unsent
         Button(action: action) {
             if store.sync == .syncing { ProgressView() }
             else if trouble { Label("Sync problem", systemImage: "exclamationmark.icloud").foregroundStyle(.red) }
@@ -85,7 +101,7 @@ struct SyncButton: View {
     }
     private var trouble: Bool {
         if case .failed = store.sync { return true }
-        return !store.notebook.refused.isEmpty || !store.notebook.refusedPhotos.isEmpty
+        return !store.notebook.refused.isEmpty || !store.notebook.refusedPhotos.isEmpty || !store.sheets.book.refused.isEmpty || store.sheets.problem != nil
     }
 }
 

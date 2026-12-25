@@ -243,15 +243,28 @@ public struct Notebook: Codable, Equatable, Sendable {
     public mutating func quickShot(rollId: Int, set: [String: Value] = [:], at date: Date, lat: Double? = nil, lng: Double? = nil) -> Frame? {
         let lib = library, rollId = current(rollId)
         guard let roll = lib.loaded.first(where: { $0.id == rollId }) else { return nil }
+        return log(roll, in: lib, set: set, takenAt: LocalTime.string(date), lat: lat, lng: lng)
+    }
+
+    /// A shot logged from a widget or by Siri. True once it's here, so the same one twice is still one frame.
+    public mutating func take(_ s: WaitingShot) -> Bool {
+        let lib = library
+        if changes.contains(where: { $0.fields["client_id"]?.string == s.id }) { return true }
+        guard let roll = lib.roll(current(s.rollId)), let shots = roll.frames else { return false }
+        if !shots.contains(where: { $0.clientId == s.id }) { log(roll, in: lib, set: [:], takenAt: s.takenAt, id: s.id) }
+        return true
+    }
+
+    @discardableResult
+    private mutating func log(_ roll: Roll, in lib: Library, set: [String: Value], takenAt: String, lat: Double? = nil, lng: Double? = nil, id: String = Ids.make()) -> Frame {
         let c = Self.carried(roll, in: lib)
         var f: [String: Value] = ["lens_id": Value(c.lensId), "aperture": Value(c.aperture), "shutter": Value(c.shutter)]
         let assumed = ["lens_id", "aperture", "shutter"].filter { set[$0] == nil && f[$0] != .null }
         f.merge(set) { $1 }
         f["assumed"] = Value(assumed.joined(separator: ","))
         f["number"] = .int(roll.nextNumber)
-        f["taken_at"] = .string(LocalTime.string(date))
+        f["taken_at"] = .string(takenAt)
         if let lat, let lng { f["lat"] = .double(lat); f["lng"] = .double(lng) }
-        let id = Ids.make()
         f["client_id"] = .string(id)
         add(.frame, ref(roll).merging(f) { $1 })
         var frame = Frame(clientId: id, number: roll.nextNumber)

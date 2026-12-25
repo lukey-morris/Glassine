@@ -83,11 +83,11 @@ export default function PhoneCard() {
 
   return (
     <div className="card stack">
-      <h2>iPhone</h2>
-      <p className="muted small" style={{ margin: 0 }}>Optional. Leave this off to use Glassine on this computer only. Turn it on to log shots on your iPhone and sync them here on the same Wi-Fi, encrypted and on your own network.</p>
+      <h2>iPhone and iPad</h2>
+      <p className="muted small" style={{ margin: 0 }}>Optional. Leave this off to use Glassine on this computer only. Turn it on to log shots on your iPhone or iPad and sync them here on the same Wi-Fi, encrypted and on your own network. An iPad also gets smaller copies of your scans, so you can mark up contact sheets.</p>
       {s && (
         <label className="check">
-          <input type="checkbox" checked={s.enabled} onChange={(e) => { const enabled = e.target.checked; run(async () => setS(await put('/api/phone', { enabled }))); }} /> Sync with the Glassine iPhone app
+          <input type="checkbox" checked={s.enabled} onChange={(e) => { const enabled = e.target.checked; run(async () => setS(await put('/api/phone', { enabled }))); }} /> Sync with the Glassine app for iPhone and iPad
         </label>
       )}
       <ErrorBox error={error || (s?.enabled && s.error ? new Error(`Sync couldn't start. ${s.error}`) : null)} />
@@ -99,18 +99,18 @@ export default function PhoneCard() {
               <button onClick={() => setRemoving(d)}>Remove</button>
             </div>
           ))}
-          <div><button className={s.devices.length ? '' : 'primary'} onClick={show}>Pair an iPhone</button></div>
+          <div><button className={s.devices.length ? '' : 'primary'} onClick={show}>Pair an iPhone or iPad</button></div>
           <p className="muted small" style={{ margin: 0 }}>If your computer asks whether Glassine can accept incoming connections, choose Allow. Reference photos from the phone are kept in Glassine's own folder and aren't part of its backups.</p>
           <CloudSync relay={s.relay} run={run} onStatus={setS} />
         </>
       )}
       {pairing && (
-        <Modal title="Pair an iPhone" onClose={() => setPairing(null)}>
+        <Modal title="Pair an iPhone or iPad" onClose={() => setPairing(null)}>
           {pairing.expired ? (
             <div className="stack"><p style={{ margin: 0 }}>That code has expired.</p><button className="primary" onClick={show}>Show a new code</button></div>
           ) : (
             <div className="stack" style={{ alignItems: 'center' }}>
-              <p style={{ margin: 0 }}>Open Glassine on your iPhone and scan this code. It works once, for 10 minutes.</p>
+              <p style={{ margin: 0 }}>Open Glassine on your iPhone or iPad and scan this code. It works once, for 10 minutes.</p>
               <Qr text={pairing.url} style={{ width: '100%', maxWidth: 320, margin: '0 auto' }} />
             </div>
           )}

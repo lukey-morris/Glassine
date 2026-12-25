@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { get, enqueue, pendingQueue, onQueueChange, clientId } from '../api.js';
-import { ErrorBox, PageHead, Skeleton, Ticks } from '../ui.jsx';
+import { DateTime, ErrorBox, PageHead, Skeleton, Ticks } from '../ui.jsx';
 import Icon from '../icons.jsx';
 import { finishRoll } from '../next.jsx';
 import GearPicker from '../picker.jsx';
@@ -370,9 +370,7 @@ export default function Logger({ id }) {
                   <label>Exposure mode<select value={draft.exposure_mode || ''} onChange={(e) => set('exposure_mode', e.target.value || null)}>
                     <option value="">—</option>{Object.entries(MODE_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
                   <label>Frame number<input type="number" inputMode="numeric" value={draft.number} onChange={(e) => set('number', e.target.value)} /></label>
-                  <label>Taken at {!editing && <span>(blank = now)</span>}
-                    <input type="datetime-local" step="1" value={draft.taken_at || ''} onChange={(e) => set('taken_at', e.target.value)} />
-                  </label>
+                  <DateTime label={editing ? 'Taken at' : 'Taken at (blank = now)'} value={draft.taken_at} onChange={(x) => set('taken_at', x)} />
                   <label>Shutter (other)<input value={draft.shutter || ''} placeholder="e.g. 1/90" onChange={(e) => set('shutter', e.target.value)} /></label>
                 </div>
                 <label className="check"><input type="checkbox" checked={useGps} onChange={(e) => { setUseGps(e.target.checked); localStorage.setItem('useGps', e.target.checked ? '1' : '0'); }} /> Record location</label>

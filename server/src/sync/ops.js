@@ -4,6 +4,7 @@ import { normaliseBarcode, rememberBarcode } from '../routes/barcodes.js';
 import { checkFormat } from '../routes/formats.js';
 import { logEvent } from '../routes/rolls.js';
 import { attachExposures } from '../routes/frames.js';
+import { cleanMarks } from './marks.js';
 import { reminders, statsByYear } from '../routes/insights.js';
 
 const FRAME = ['number', 'lens_id', 'aperture', 'shutter', 'exposure_comp', 'taken_at', 'lat', 'lng', 'filter', 'notes', 'assumed', 'focus', 'exposure_mode'];
@@ -167,7 +168,7 @@ async function apply(app, db, sent) {
     return done(await call('PATCH', `/api/${op.kind}/${op.gear_id}`, pick(op, ['serial', 'archived', 'name', ...(op.kind === 'cameras' ? ['format', 'default_lens_id'] : ['max_aperture'])])));
   }
 
-  if (!['load', 'finish', 'unload', 'reload', 'frame', 'delete_frame', 'exposure', 'delete_exposure', 'stock', 'remove', 'status'].includes(op.type)) return fail('Update Glassine on your computer to sync this');
+  if (!['load', 'finish', 'unload', 'reload', 'frame', 'delete_frame', 'exposure', 'delete_exposure', 'stock', 'remove', 'status', 'marks', 'rate'].includes(op.type)) return fail('Update Glassine on your computer to sync this');
 
   // Ids can be handed out again after restoring a backup, so check it's really the same roll.
   const roll = db.prepare('SELECT * FROM film_roll WHERE id = ?').get(op.roll_id);
@@ -206,6 +207,22 @@ async function apply(app, db, sent) {
     if (STATUSES.indexOf(roll.status) >= STATUSES.indexOf(op.to)) return { ok: true }; // a repeat, or the computer is already further on
     if (['in_stock', 'loaded'].includes(roll.status)) return fail('That roll isn\'t finished on your computer');
     return done(await call('POST', `/api/rolls/${roll.id}/status`, pick(op, ['to', 'date', 'lab', 'dev_cost_cents'])));
+  }
+
+  if (op.type === 'marks' || op.type === 'rate') {
+    const frame = db.prepare('SELECT id, marks_at FROM frame WHERE id = ? AND roll_id = ?').get(op.frame_id, roll.id);
+    if (!frame) return fail('That frame is no longer in Glassine on your computer');
+    if (op.type === 'rate') {
+      const ok = (v, min, max) => v === undefined || (Number.isInteger(v) && v >= min && v <= max);
+      if (!ok(op.rating, 0, 5) || !ok(op.flag, -1, 1)) return fail('That rating isn\'t one Glassine knows');
+      return done(await call('PATCH', `/api/frames/${frame.id}`, pick(op, ['rating', 'flag'])));
+    }
+    const marks = cleanMarks(op.marks);
+    if (!marks || !Number.isFinite(op.at)) return fail('Those marks can\'t be read. Update Glassine on your computer.');
+    // Two iPads can mark the same frame, and an older change can arrive last. The latest one stays.
+    if (frame.marks_at > op.at) return { ok: true };
+    db.prepare('UPDATE frame SET marks = ?, marks_at = ? WHERE id = ?').run(marks.length ? JSON.stringify(marks) : null, Math.round(op.at), frame.id);
+    return { ok: true };
   }
 
   if (!op.client_id) return fail('Missing client_id');

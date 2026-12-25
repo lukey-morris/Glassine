@@ -37,7 +37,15 @@ final class SyncClient {
     /// Finds the computer without waiting long, for when there's another way to sync.
     func find() async throws { _ = try await send("GET", "/sync/state", timeout: 3) }
     func state() async throws -> Library { try Wire.decoder.decode(Library.self, from: await send("GET", "/sync/state")) }
-    func push(_ changes: [Change]) async throws -> [PushResult] { try Wire.results(await send("POST", "/sync/push", Wire.push(changes))) }
+    func push(_ changes: [Change]) async throws -> [PushResult] { try await push(Wire.push(changes)) }
+    func push(_ message: Data) async throws -> [PushResult] { try Wire.results(await send("POST", "/sync/push", message)) }
+    func sheets() async throws -> [SheetRoll] {
+        struct R: Decodable { var sheets: [SheetRoll] }
+        return try Wire.decoder.decode(R.self, from: await send("GET", "/sync/sheets")).sheets
+    }
+    func sheet(_ id: Int) async throws -> Sheet { try Wire.decoder.decode(Sheet.self, from: await send("GET", "/sync/sheets/\(id)")) }
+    /// A smaller copy of a scan. The computer may have to make it first, or get the scan from iCloud.
+    func scan(_ id: Int, large: Bool) async throws -> Data { try await send("GET", "/sync/scans/\(id)?size=\(large ? "large" : "print")", timeout: 90) }
     func upload(_ jpeg: Data, for clientId: String) async throws { _ = try await send("PUT", "/sync/photos/\(clientId)", jpeg, type: "image/jpeg") }
 
     /// Tries each of the computer's addresses until one answers, then stays with it.
@@ -57,7 +65,7 @@ final class SyncClient {
                 last = e.code == .cancelled ? URLError(.cannotFindHost) : e
                 continue
             }
-            host = h
+            if host != h { host = h } // several pictures can arrive at once
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             if (200..<300).contains(status) { return data }
             let why = Wire.error(data) ?? "Your computer answered with an error (\(status))."
@@ -82,7 +90,7 @@ private final class Pin: NSObject, URLSessionDelegate {
 
 /// The token that proves this phone was paired.
 enum Keychain {
-    private static let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.morrisindustries.glassine.sync", kSecAttrAccount as String: "token"]
+    private static let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.lukeymorris.glassine.sync", kSecAttrAccount as String: "token"]
     static var token: String? {
         get {
             var out: CFTypeRef?

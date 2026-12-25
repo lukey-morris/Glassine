@@ -1,13 +1,14 @@
 import GlassineCore
 import SwiftUI
 import UIKit
+import WidgetKit
 
 /// The app's state: the notebook, saved after every change, and the connection to the computer.
 @MainActor @Observable
 final class Store {
     enum SyncState: Equatable { case idle, syncing, offline, left, busy, failed(String) }
 
-    private(set) var notebook = Notebook() { didSet { if notebook != oldValue { library = notebook.library; save() } } }
+    private(set) var notebook = Notebook() { didSet { if notebook != oldValue { library = notebook.library; save(); showOnWidgets() } } }
     private(set) var library = Library()
     private(set) var computer: Computer?
     private(set) var sync = SyncState.idle
@@ -16,6 +17,16 @@ final class Store {
     private(set) var alone = UserDefaults.standard.bool(forKey: "alone") { didSet { UserDefaults.standard.set(alone, forKey: "alone") } }
     var pairingError: String?
     let location = LocationFinder()
+    let sheets = SheetStore()
+    /// The roll open on the Cameras tab, if any.
+    var path: [Int] = []
+    /// The contact sheet that's open.
+    var sheet: Int?
+    /// Goes up each time another tab opens a contact sheet.
+    private(set) var showedSheet = 0
+    func show(sheet id: Int) { sheet = id; showedSheet += 1 }
+    /// Goes up each time a widget opens a roll.
+    private(set) var opened = 0
 
     @ObservationIgnored private var token: String?
     @ObservationIgnored private var cloud: CloudClient?
@@ -41,18 +52,56 @@ final class Store {
                 try? FileManager.default.moveItem(at: Self.notebookFile, to: Self.folder.appending(path: "notebook-unreadable-\(Int(Date.now.timeIntervalSince1970)).json"))
             }
         }
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["DEMO"] == "1", notebook == Notebook() { notebook = Demo.notebook(); alone = true }
+        #endif
         library = notebook.library
         token = Keychain.token
         if token != nil, let data = try? Data(contentsOf: Self.computerFile) { computer = try? JSONDecoder().decode(Computer.self, from: data) }
         if let computer, notebook.home == nil { notebook.paired(with: computer.fingerprint) } // paired by an earlier version
+        openSheets()
         location.onFix = { [weak self] in self?.placeFound() }
+        NotificationCenter.default.addObserver(forName: .shotLogged, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.takeIn() } }
+        showOnWidgets()
+        takeIn()
     }
+
+    // MARK: Widgets and Siri
+
+    private func showOnWidgets() { if Shelf.shared?.save(library.glance) == true { WidgetCenter.shared.reloadAllTimelines() } }
+
+    /// Shots logged outside the app. Each stays on the shelf until it's saved here.
+    func takeIn() {
+        guard let shelf = Shelf.shared else { return }
+        let shots = shelf.waiting
+        guard !shots.isEmpty else { return }
+        var n = notebook
+        let taken = shots.filter { n.take($0) }
+        notebook = n
+        guard saveError == nil else { return }
+        taken.forEach(shelf.remove)
+        WidgetCenter.shared.reloadAllTimelines()
+        syncSoon()
+    }
+
+    /// Contact sheets are an iPad feature, and come from the computer.
+    static let hasSheets = UIDevice.current.userInterfaceIdiom == .pad
+    private func openSheets() {
+        guard Self.hasSheets else { return }
+        sheet = nil
+        sheets.use(computer, in: Self.folder, connect: { [weak self] in
+            guard let self, let computer, let token else { return nil }
+            return SyncClient(computer: computer, token: token)
+        }, changed: { [weak self] in self?.syncSoon() })
+    }
+    /// Changes and photos the computer doesn't have yet.
+    var unsent: Int { notebook.unsent + sheets.unsent }
 
     private func save() {
         do {
             try JSONEncoder().encode(notebook).write(to: Self.notebookFile, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             saveError = nil
-        } catch { saveError = "Your iPhone couldn't save the last change. Free up some storage. (\(error.localizedDescription))" }
+        } catch { saveError = "Your \(device) couldn't save the last change. Free up some storage. (\(error.localizedDescription))" }
     }
     private func removeFiles(_ files: [String]) { for f in files { try? FileManager.default.removeItem(at: Self.photoURL(f)) } }
 
@@ -74,11 +123,17 @@ final class Store {
 
     // MARK: Pairing
 
-    func open(_ url: URL) { Task { await pair(url.absoluteString) } }
+    func open(_ url: URL) {
+        if url.host() == "roll" {
+            if let id = Int(url.lastPathComponent), let roll = roll(id), roll.status == "loaded" { path = [roll.id]; opened += 1 }
+            return
+        }
+        Task { await pair(url.absoluteString) }
+    }
 
     @discardableResult
     func pair(_ text: String) async -> Bool {
-        guard let link = PairingLink(text) else { pairingError = "That isn't a Glassine pairing code. On your computer, open Settings and choose Pair an iPhone."; return false }
+        guard let link = PairingLink(text) else { pairingError = "That isn't a Glassine pairing code. On your computer, open Settings and choose Pair an iPhone or iPad."; return false }
         do {
             let made = try await SyncClient(computer: link.computer, token: nil).pair(code: link.code, name: UIDevice.current.name)
             var c = link.computer
@@ -90,6 +145,7 @@ final class Store {
             notebook.paired(with: c.fingerprint)
             computer = c
             alone = false
+            openSheets()
             syncSoon()
             return true
         } catch { pairingError = Self.explain(error); return false }
@@ -102,6 +158,7 @@ final class Store {
         token = nil
         computer = nil
         cloud = nil
+        openSheets()
         try? FileManager.default.removeItem(at: Self.computerFile)
         sync = .idle
     }
@@ -132,19 +189,20 @@ final class Store {
                 }
                 for id in notebook.waitingPhotos {
                     guard let file = notebook.photos[id]?.file else { continue }
-                    guard let data = try? Data(contentsOf: Self.photoURL(file)) else { notebook.refusedPhoto(id, "The photo is missing from this iPhone"); continue }
+                    guard let data = try? Data(contentsOf: Self.photoURL(file)) else { notebook.refusedPhoto(id, "The photo is missing from this \(device)"); continue }
                     do { try await client.upload(data, for: id); notebook.uploaded(id, file: file) }
                     catch SyncError.refused(let why) { notebook.refusedPhoto(id, why) }
                 }
                 let fresh = try await client.state()
-                guard notebook.canTake(fresh) else { throw SyncError.message("Update Glassine on your computer to bring across what you've added on this iPhone. It's safe here until then.") }
+                guard notebook.canTake(fresh) else { throw SyncError.message("Update Glassine on your computer to bring across what you've added on this \(device). It's safe here until then.") }
                 removeFiles(notebook.refresh(fresh, at: .now))
+                if Self.hasSheets, fresh.sheets != nil { try await sheets.sync(client) }
             } while again || !notebook.outgoing().isEmpty
             sync = .idle
         } catch let e as URLError where Self.unreachable.contains(e.code) {
             await syncByCloud(token)
         } catch { sync = .failed(Self.explain(error)) }
-        if notebook.unsent > 0 {
+        if unsent > 0 {
             // Web hosts block whoever asks too often, so slow down while waiting for the computer to collect.
             waits = sync == .left || sync == .busy ? min(waits + 1, 4) : 0
             let pause = waits == 0 ? 30 : min(30 * pow(2, Double(waits)), 300)
@@ -163,7 +221,7 @@ final class Store {
         do {
             if let answer = try await cloud.collect() { removeFiles(notebook.read(answer)) }
             guard notebook.synced.relay != nil else { sync = .offline; return } // it was turned off
-            for id in notebook.waitingPhotos where !FileManager.default.fileExists(atPath: Self.photoURL(notebook.photos[id]!.file).path) { notebook.refusedPhoto(id, "The photo is missing from this iPhone") }
+            for id in notebook.waitingPhotos where !FileManager.default.fileExists(atPath: Self.photoURL(notebook.photos[id]!.file).path) { notebook.refusedPhoto(id, "The photo is missing from this \(device)") }
             repeat {
                 again = false
                 try await cloud.leave(notebook.letter()) { try? Data(contentsOf: Self.photoURL($0)) }
@@ -175,9 +233,9 @@ final class Store {
     }
 
     private static let unreachable: Set<URLError.Code> = [.timedOut, .cannotFindHost, .cannotConnectToHost, .notConnectedToInternet, .networkConnectionLost, .dnsLookupFailed]
-    private static func explain(_ error: Error) -> String {
+    static func explain(_ error: Error) -> String {
         if let e = error as? URLError, unreachable.contains(e.code) {
-            return "Your computer didn't answer. Check that Glassine is open there and both are on the same Wi-Fi. If iPhone asked about finding devices on your local network, it needs to be allowed in Settings, Privacy & Security, Local Network."
+            return "Your computer didn't answer. Check that Glassine is open there and both are on the same Wi-Fi. If \(device) asked about finding devices on your local network, it needs to be allowed in Settings, Privacy & Security, Local Network."
         }
         return (error as? SyncError)?.errorDescription ?? error.localizedDescription
     }

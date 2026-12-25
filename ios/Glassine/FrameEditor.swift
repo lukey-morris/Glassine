@@ -5,14 +5,18 @@ import SwiftUI
 struct FrameEditor: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.isWide) private var wide
     let frame: Frame, roll: Roll
+    /// Set when it's shown beside the frames, not in a sheet of its own.
+    var close: (() -> Void)?
+    @State private var settled = false // saved, or cancelled
     @State private var draft: Frame
     @State private var focus: String
     @State private var exposure: ExtraExposure?
     @State private var adding = false
     @State private var takingPhoto = false
 
-    init(frame: Frame, roll: Roll) { self.frame = frame; self.roll = roll; _draft = State(initialValue: frame); _focus = State(initialValue: Focus.shown(frame.focus)) }
+    init(frame: Frame, roll: Roll, close: (() -> Void)? = nil) { self.frame = frame; self.roll = roll; self.close = close; _draft = State(initialValue: frame); _focus = State(initialValue: Focus.shown(frame.focus)) }
 
     var body: some View {
         let lib = store.library
@@ -21,7 +25,7 @@ struct FrameEditor: View {
                 if frame.assumed != nil {
                     Section {
                         Text("Settings marked with a question mark were carried over from the frame before.").font(.footnote).foregroundStyle(.secondary)
-                        Button("Yes, they're right") { store.edit(frame, in: roll, changes.merging(["assumed": .null]) { $1 }); dismiss() }
+                        Button("Yes, they're right") { store.edit(frame, in: roll, changes.merging(["assumed": .null]) { $1 }); done() }
                     }
                 }
                 Section {
@@ -35,7 +39,7 @@ struct FrameEditor: View {
                     }
                     Picker(label("Shutter", "shutter"), selection: $draft.shutter) {
                         Text("Not recorded").tag(String?.none)
-                        ForEach(shutters, id: \.self) { Text($0).tag(String?.some($0)) }
+                        ForEach(shutters, id: \.self) { Text(Scales.shown($0)).tag(String?.some($0)) }
                     }
                     Picker("Exposure compensation", selection: $draft.exposureComp) {
                         Text("None").tag(Double?.none)
@@ -49,7 +53,7 @@ struct FrameEditor: View {
                 if lib.canLogDetails {
                     Section("Double exposure") {
                         ForEach(Array(extras.enumerated()), id: \.element.id) { i, e in
-                            Button { adding = false; exposure = e } label: { LabeledContent("Exposure \(i + 2)", value: [apertureText(e.aperture), e.shutter].compactMap { $0 }.joined(separator: " · ")) }.foregroundStyle(.primary)
+                            Button { adding = false; exposure = e } label: { LabeledContent("Exposure \(i + 2)", value: [apertureText(e.aperture), e.shutter.map(Scales.shown)].compactMap { $0 }.joined(separator: " · ")) }.foregroundStyle(.primary)
                         }
                         Button("Add another exposure", systemImage: "plus") { adding = true; exposure = ExtraExposure(lensId: draft.lensId, aperture: draft.aperture, shutter: draft.shutter) }
                     }
@@ -63,12 +67,21 @@ struct FrameEditor: View {
             }
             .navigationTitle("Frame \(frame.number)").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") { store.edit(frame, in: roll, changes); dismiss() }.disabled(!Focus.isValid(focus)) }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { store.edit(frame, in: roll, changes); done() }.disabled(!Focus.isValid(focus)) }
             }
             .sheet(item: $exposure) { ExposureEditor($0, frame: frame, roll: roll, isNew: adding) }
             .fullScreenCover(isPresented: $takingPhoto) { CameraPicker { store.setPhoto($0, for: frame) }.ignoresSafeArea() }
         }
+        .onDisappear(perform: keep)
+    }
+
+    private func done() { settled = true; if let close { close() } else { dismiss() } }
+    /// On an iPad, choosing another frame or turning the iPad closes this one. That saves it, so nothing typed is lost.
+    private func keep() {
+        guard wide, !settled, Focus.isValid(focus), !changes.isEmpty, store.roll(roll.id)?.shots.contains(where: { $0.id == frame.id }) == true else { return }
+        settled = true
+        store.edit(frame, in: roll, changes)
     }
 
     /// Read afresh, as they're saved on their own.

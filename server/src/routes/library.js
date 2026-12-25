@@ -8,7 +8,7 @@ import { listImages } from './fs.js';
 import { buildMapping, saveMapping } from './scans.js';
 import { checkFormat } from './formats.js';
 import { getRoll, logEvent } from './rolls.js';
-import { safeResolve, toRelative, isImage, naturalCompare, photosRoot } from '../paths.js';
+import { safeResolve, toRelative, isImage, isRaw, stemOf, pickImages, naturalCompare, photosRoot } from '../paths.js';
 import { notFound, badRequest, HttpError, updateRow, eachOf } from '../util.js';
 import { findPoint } from '../places.js';
 import { renameFolder } from '../folders.js';
@@ -34,8 +34,8 @@ export async function walkLibrary(root, files = new Map()) {
       if (e.isFile() && isImage(e.name)) names.push(e.name);
       else if (e.isDirectory() && depth < MAX_DEPTH) subdirs.push(e.name);
     }
-    node.images = names.length;
-    files.set(rel, names.sort(naturalCompare));
+    files.set(rel, pickImages(names));
+    node.images = files.get(rel).length;
     subdirs.sort(naturalCompare);
     // Only the top two levels branch out, which keeps the number of folders being read small.
     await eachOf(subdirs, depth < 2 ? AT_ONCE : 1, async (d, i) => { node.dirs[i] = await walk(rel ? `${rel}/${d}` : d, depth + 1); });
@@ -78,11 +78,19 @@ export async function syncLibrary(db, root) {
     catch { missingFolders.push({ roll_id: roll.id, code: roll.code, folder: roll.folder }); continue; }
     const known = new Set(db.prepare('SELECT path FROM scan_file WHERE path IN (SELECT value FROM json_each(?))')
       .all(JSON.stringify(files.map((f) => f.path))).map((r) => r.path));
+    // A JPEG or TIFF made from a raw scan belongs to the raw file's frame.
+    const scans = db.prepare('SELECT sf.id, sf.path, f.number FROM scan_file sf LEFT JOIN frame f ON f.id = sf.frame_id WHERE sf.roll_id = ?').all(roll.id);
+    const raws = new Map(scans.filter((s) => isRaw(s.path)).map((s) => [stemOf(s.path).toLowerCase(), s]));
+    // Raw files that turn up beside a roll's finished scans aren't more frames.
+    if (scans.some((s) => !isRaw(s.path))) files = files.filter((f) => !isRaw(f.path) || known.has(f.path));
     if (files.every((f) => known.has(f.path))) continue;
     const offset = currentOffset(db, roll, files);
     const frames = db.prepare('SELECT id, number FROM frame WHERE roll_id = ?').all(roll.id);
-    const mapping = buildMapping(files, frames, { offset }).filter((m) => !known.has(m.path));
+    const from = (f) => (known.has(f.path) ? null : raws.get(stemOf(f.path).toLowerCase()));
+    const overrides = Object.fromEntries(files.filter((f) => from(f)?.number != null).map((f) => [f.path, from(f).number]));
+    const mapping = buildMapping(files, frames, { offset, overrides }).filter((m) => !known.has(m.path));
     const r = saveMapping(db, roll, null, mapping, {});
+    for (const f of files) if (from(f)) db.prepare("UPDATE scan_file SET kind = 'raw_scan' WHERE id = ?").run(from(f).id);
     if (r.saved) added.push({ roll_id: roll.id, code: roll.code, count: r.saved, frames_created: r.frames_created });
   }
 
@@ -155,6 +163,11 @@ async function readSource(source) {
     if (!groups.has(dir)) groups.set(dir, []);
     groups.get(dir).push(e);
   }
+  for (const [dir, list] of groups) {
+    const keep = new Set(pickImages(list.map((e) => e.rel.split('/').pop())));
+    groups.set(dir, list.filter((e) => keep.has(e.rel.split('/').pop())));
+  }
+  entries = [...groups.values()].flat();
   const folders = [...groups].map(([dir, list]) => ({
     folder: dir,
     count: list.length,
@@ -241,7 +254,7 @@ async function openImportSource(db, root, b, rollId) {
   }
   const src = await readSource(b.source);
   try {
-    if (!src.entries.length) throw badRequest('No JPEG, TIFF or DNG images found there');
+    if (!src.entries.length) throw badRequest('No JPEG, TIFF, DNG or raw images found there');
     if (!src.folders.some((f) => f.folder === (b.folder ?? src.folders[0].folder))) throw badRequest('Unknown folder in the import');
     const resolved = path.resolve(b.source), rootAbs = path.resolve(root);
     if (!src.zip && (resolved === rootAbs || resolved.startsWith(rootAbs + path.sep))) {
@@ -313,7 +326,7 @@ export default async function libraryRoutes(app, { db, config, backups, activity
   app.post('/api/library/import/preview', async (req) => {
     const src = await readSource(req.body?.source);
     src.zip?.close();
-    if (!src.entries.length) throw badRequest('No JPEG, TIFF or DNG images found there');
+    if (!src.entries.length) throw badRequest('No JPEG, TIFF, DNG or raw images found there');
     return { kind: src.kind, name: src.name, folders: src.folders };
   });
 

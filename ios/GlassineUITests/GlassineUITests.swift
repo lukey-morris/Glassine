@@ -73,6 +73,22 @@ final class GlassineUITests: XCTestCase {
         log.tap()
         log.tap()
         XCTAssertTrue(app.buttons["Log shot 3"].waitForExistence(timeout: 5) || log.label == "Log shot 3", log.label)
+
+        // A long exposure, timed. Only a shutter speed chosen for this shot offers it.
+        XCTAssertFalse(app.buttons["longExposure"].exists)
+        let one = app.buttons["1 s"].firstMatch
+        tap(app.buttons["Shutter"], toOpen: one, in: app)
+        tap(one, toOpen: app.buttons["longExposure"], in: app)
+        shot("1f-long-exposure-offer")
+        tap(app.buttons["longExposure"], toOpen: app.staticTexts["exposeFor"], in: app)
+        shot("1f-long-exposure")
+        app.buttons["Start 1 s timer"].tap()
+        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 3), app.debugDescription)
+        shot("1f-timer")
+        XCTAssertTrue(app.buttons["logLong"].waitForExistence(timeout: 15), app.debugDescription)
+        shot("1f-timer-done")
+        tap(app.buttons["logLong"], toOpen: app.buttons["frame-3"].firstMatch, in: app)
+        XCTAssertEqual(log.label, "Log shot 4")
         finishRoll(app)
 
         app.tabBars.buttons["Lab"].tap()
@@ -253,5 +269,9 @@ final class GlassineUITests: XCTestCase {
         shot("18-opens-on-stock")
         tap(app.buttons["Settings"].firstMatch, toOpen: app.navigationBars["Settings"], in: app)
         XCTAssertEqual(app.switches["Save location with shots"].value as? String, "0")
+        reach(app.buttons["Export as a spreadsheet (CSV)"], in: app)
+        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 15), app.debugDescription)
+        sleep(2)
+        shot("19-export")
     }
 }

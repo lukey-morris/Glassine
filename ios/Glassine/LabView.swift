@@ -5,48 +5,102 @@ import SwiftUI
 struct LabView: View {
     struct Step: Identifiable { let roll: Roll, to: String; var id: String { "\(roll.id)-\(to)" } }
     @Environment(Store.self) private var store
+    @Environment(\.isWide) private var wide
     @State private var step: Step?
+    @State private var width: CGFloat = 1000
 
     var body: some View {
         let rolls = store.library.developing ?? []
         NavigationStack {
-            List {
-                if !store.library.canManageStock && store.notebook.syncedAt != nil { Section { UpdateNote(what: "follow rolls to the lab and back") } }
-                section("Ready to develop", rolls.filter { $0.status == "exposed" }) { r in
-                    HStack(spacing: 8) {
-                        Button("Send to lab") { step = Step(roll: r, to: "at_lab") }.buttonStyle(.bordered)
-                        Button("Developed at home") { step = Step(roll: r, to: "developed") }.buttonStyle(.bordered)
-                    }
-                }
-                section("At the lab", rolls.filter { $0.status == "at_lab" }) { r in Button("Mark developed") { step = Step(roll: r, to: "developed") }.buttonStyle(.bordered) }
-                section("Ready to scan", rolls.filter { $0.status == "developed" }) { r in
-                    if store.canAdd { Button("Mark scanned") { step = Step(roll: r, to: "scanned") }.buttonStyle(.bordered) }
-                }
-                section("Scanned", rolls.filter { $0.status == "scanned" }.sorted { ($0.scannedOn ?? "") > ($1.scannedOn ?? "") }) { _ in EmptyView() }
-            }
-            .overlay { if rolls.isEmpty && store.library.canManageStock { ContentUnavailableView("Nothing to develop", systemImage: "testtube.2", description: Text(store.computer == nil ? "Rolls appear here when you finish them, with every frame you logged." : "Rolls appear here when you finish them, and leave once they're scanned.")) } }
-            .navigationTitle("Lab")
-            .navigationDestination(for: Int.self) { FinishedRollView(rollId: $0) }
-            .syncing()
-            .sheet(item: $step) { StepView(step: $0) }
+            Group { if wide { columns(rolls) } else { list(rolls) } }
+                .overlay { if rolls.isEmpty && store.library.canManageStock && (!wide || scanned.isEmpty) { ContentUnavailableView("Nothing to develop", systemImage: "testtube.2", description: Text(store.computer == nil ? "Rolls appear here when you finish them, with every frame you logged." : "Rolls appear here when you finish them, and leave once they're scanned.")) } }
+                .navigationTitle("Lab")
+                .navigationDestination(for: Int.self) { FinishedRollView(rollId: $0) }
+                .syncing()
+                .sheet(item: $step) { StepView(step: $0) }
         }
     }
 
-    @ViewBuilder
-    private func section<Actions: View>(_ title: String, _ rolls: [Roll], @ViewBuilder actions: @escaping (Roll) -> Actions) -> some View {
-        if !rolls.isEmpty {
-            Section(title) {
-                ForEach(rolls) { r in
-                    let row = VStack(alignment: .leading, spacing: 4) {
-                        Text(r.film).font(.headline)
-                        Text(details(r)).font(.subheadline).foregroundStyle(.secondary)
-                        actions(r).buttonBorderShape(.capsule).padding(.top, 8)
+    private static let stages = [("Ready to develop", "exposed"), ("At the lab", "at_lab"), ("Ready to scan", "developed"), ("Scanned", "scanned")]
+    private func at(_ status: String, _ rolls: [Roll]) -> [Roll] {
+        let here = rolls.filter { $0.status == status }
+        return status == "scanned" ? here.sorted { ($0.scannedOn ?? "") > ($1.scannedOn ?? "") } : here
+    }
+    /// Scanned on the computer, which only sends them as contact sheets.
+    private var scanned: [SheetRoll] { store.canAdd ? [] : Array((store.sheets.book.rolls ?? []).prefix(30)) }
+    private var note: some View { UpdateNote(what: "follow rolls to the lab and back") }
+    private var needsUpdate: Bool { !store.library.canManageStock && store.notebook.syncedAt != nil }
+
+    private func list(_ rolls: [Roll]) -> some View {
+        List {
+            if needsUpdate { Section { note } }
+            ForEach(Self.stages, id: \.1) { title, status in
+                let here = at(status, rolls)
+                if !here.isEmpty { Section(title) { ForEach(here) { r in link(r) { row(r) } } } }
+            }
+        }
+    }
+
+    /// Side by side, so a roll moves to the right as it goes.
+    private func columns(_ rolls: [Roll]) -> some View {
+        ScrollView {
+            if needsUpdate { note.padding() }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .topLeading), count: width < 900 ? 2 : 4), alignment: .leading, spacing: 24) {
+                ForEach(Self.stages, id: \.1) { title, status in
+                    let here = at(status, rolls), sheets = status == "scanned" ? scanned : []
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack { Text(title).font(.title3.bold()); Text("\(here.count + sheets.count)").foregroundStyle(.secondary) }.accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+                        ForEach(here) { r in link(r) { card { row(r) } } }
+                        ForEach(sheets) { r in
+                            card {
+                                Text(r.film).font(.headline)
+                                Text([r.code, r.camera, r.scannedOn.map { "scanned \(dayText($0, .dateTime.day().month(.abbreviated)))" }].compactMap { $0 }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+                                Button("Open contact sheet") { store.show(sheet: r.id) }.buttonStyle(.bordered).buttonBorderShape(.capsule).padding(.top, 8)
+                            }
+                        }
+                        if here.isEmpty && sheets.isEmpty { Text("None").foregroundStyle(.secondary) }
                     }
-                    .padding(.vertical, 4)
-                    // Paired, finished rolls are looked at on the computer.
-                    if !store.canAdd || r.frames == nil { row } else { NavigationLink(value: r.id) { row }.accessibilityIdentifier("finished-\(r.film)") }
                 }
             }
+            .padding(20)
+        }
+        .background(Color(.systemGroupedBackground))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+    private func card(@ViewBuilder _ content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 4, content: content).frame(maxWidth: .infinity, alignment: .leading).padding(16).background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
+    }
+
+    /// Paired, finished rolls are looked at on the computer.
+    @ViewBuilder
+    private func link(_ r: Roll, @ViewBuilder _ row: () -> some View) -> some View {
+        if !store.canAdd || r.frames == nil { row() }
+        else if wide { NavigationLink(value: r.id) { row().contentShape(.rect) }.buttonStyle(.plain).accessibilityIdentifier("finished-\(r.film)") }
+        else { NavigationLink(value: r.id) { row() }.accessibilityIdentifier("finished-\(r.film)") }
+    }
+
+    private func row(_ r: Roll) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(r.film).font(.headline)
+            Text(details(r)).font(.subheadline).foregroundStyle(.secondary)
+            actions(r).buttonStyle(.bordered).buttonBorderShape(.capsule).padding(.top, 8)
+        }
+        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder
+    private func actions(_ r: Roll) -> some View {
+        switch r.status {
+        case "exposed":
+            let buttons = Group {
+                Button("Send to lab") { step = Step(roll: r, to: "at_lab") }
+                Button("Developed at home") { step = Step(roll: r, to: "developed") }
+            }
+            // A column can be too narrow for both.
+            ViewThatFits(in: .horizontal) { HStack(spacing: 8) { buttons }; VStack(alignment: .leading, spacing: 8) { buttons } }
+        case "at_lab": Button("Mark developed") { step = Step(roll: r, to: "developed") }
+        case "developed": if store.canAdd { Button("Mark scanned") { step = Step(roll: r, to: "scanned") } }
+        default: EmptyView()
         }
     }
 
@@ -92,6 +146,7 @@ private struct FinishedRollView: View {
                 if store.computer == nil && roll.id < 0 { Section { Button("Delete this roll", role: .destructive) { deleting = true }.frame(minHeight: 44) } }
             }
             .navigationTitle(roll.film).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { ShotLogLink(title: "Export shot log (CSV)", roll: roll) } }
             .sheet(item: $editing) { FrameEditor(frame: $0, roll: roll) }
             .confirmationDialog("Delete this roll?", isPresented: $deleting, titleVisibility: .visible) {
                 Button("Delete roll", role: .destructive) { dismiss(); store.delete(roll) }
