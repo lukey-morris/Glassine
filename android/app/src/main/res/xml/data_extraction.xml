@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android's own backup stops at 25 MB, so reference photos would crowd out the rolls. They do move to a new phone.
+     The pairing is in the no-backup folder: a restored phone pairs again. -->
+<data-extraction-rules>
+    <cloud-backup><exclude domain="file" path="photos/" /></cloud-backup>
+    <device-transfer />
+</data-extraction-rules>

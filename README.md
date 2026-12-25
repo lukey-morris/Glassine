@@ -63,6 +63,8 @@ On an **iPad**, there's room for lists and details side by side, and **Contact s
 
 The app isn't on the App Store yet. For now you install it from Xcode on a Mac: see [`ios/`](ios/README.md).
 
+An **Android app** with the same shot logger and sync is being tested. To try it, build it from [`android/`](android/README.md).
+
 ### Expired film helper
 When you load an expired roll, Glassine works out how many years past expiry it is and suggests a shot ISO using the usual rule of thumb (about one stop over per decade). The suggestion is pre-filled and you can change it.
 
@@ -234,7 +236,7 @@ Glassine backs this file up every day it's open and keeps the last 30 days. **Se
 
 **Coming next**
 - **iPhone and iPad app on the App Store**, so you don't need Xcode to install it. In progress, no date yet.
-- **Android app**: the same shot logger and sync for Android phones. In development.
+- **Android app**: the same shot logger and sync for Android phones. Being tested now.
 
 **Later**
 - Signed Windows builds, so SmartScreen stops warning.
@@ -269,6 +271,7 @@ server/    Fastify API, SQLite (built-in node:sqlite), migrations + film stock s
            ExifTool wrapper (one long-lived -stay_open process, argfile per file)
 web/       React + Vite UI
 ios/       iPhone and iPad app (SwiftUI); see ios/README.md
+android/   Android app (Kotlin, Jetpack Compose); see android/README.md
 relay/     The optional cloud sync file for your own website
 scripts/   Build helpers, e.g. fetch-exiftool.js bundles ExifTool for each platform
 assets/    Icon and social preview sources
