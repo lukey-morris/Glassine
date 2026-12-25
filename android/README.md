@@ -8,6 +8,14 @@ The same shot logger as [the iPhone app](../ios/README.md), for Android 9 or lat
 
 It uses none of Google's services, so it also works on phones without them.
 
+On a tablet, the tabs move to the side and what you open stays beside its list:
+
+- **Cameras**: your cameras, the open roll and one of its frames. A new shot's details open as soon as you log it. Choosing another frame, or turning the tablet, saves what you changed.
+- **Stock**: your films, and the rolls of the one you choose.
+- **Lab** and **Stats** are laid out side by side.
+
+A window narrower than 600 dp, such as beside another app, gets the phone's layout, and so does a phone on its side. Contact sheets, which the iPad has, aren't on Android yet.
+
 What differs from the iPhone app: a frame's location opens in your maps app, instead of showing a small map.
 
 ## Pair it with your computer
@@ -40,6 +48,6 @@ The app tests tap through the real app against a real desktop server (`scripts/i
 ## Code
 
 - `core/`: the data, the offline queue and the messages, in plain Kotlin. It mirrors `ios/Core`, and both speak to `server/src/sync`. Change them together.
-- `app/`: the screens, camera, location and network.
+- `app/`: the screens, camera, location and network. `ui/Wide.kt` puts the same screens beside each other on a tablet.
 - `core/src/main/resources/films.txt` is made from the desktop's film list by `node scripts/android-films.js`.
 - Anything added to `Library` or `Roll` has to be optional. The phone reads back copies saved by earlier versions, and one it can't read may hold unsent shots.

@@ -1,7 +1,6 @@
 package com.lukeymorris.glassine.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -28,26 +27,35 @@ fun LabTab(inside: PaddingValues) {
         r.code, lib.camera(r.cameraId)?.name, if (r.status == "exposed") null else labName(r.lab),
         when (r.status) { "exposed" -> shortDay(r.finishedOn)?.let { "finished $it" }; "at_lab" -> shortDay(r.sentOn)?.let { "sent $it" }; "scanned" -> shortDay(r.scannedOn)?.let { "scanned $it" }; else -> shortDay(r.returnedOn)?.let { "developed $it" } },
     ).dotted()
-    fun LazyListScope.section(title: String, list: List<Roll>, vararg steps: Pair<String, String>) {
-        if (list.isNotEmpty()) item {
-            Group(title) {
-                list.forEachIndexed { i, r ->
-                    if (i > 0) Line()
-                    val open = store.canAdd && r.frames != null // paired, finished rolls are looked at on the computer
-                    Item(r.film, details(r), onClick = if (open) { { nav.open(Screen.Finished(r.id)) } } else null, below = {
-                        if (steps.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { for ((text, to) in steps) Pill(text) { nav.open(Screen.NextStep(r.id, to)) } }
-                    }) { if (open) Icon(Icons.Right, null) }
-                }
+    @Composable fun Section(title: String, list: List<Roll>, steps: List<Pair<String, String>>) {
+        Group(title) {
+            if (list.isEmpty()) Faint("None", Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+            list.forEachIndexed { i, r ->
+                if (i > 0) Line()
+                val open = store.canAdd && r.frames != null // paired, finished rolls are looked at on the computer
+                Item(r.film, details(r), onClick = if (open) { { nav.open(Screen.Finished(r.id)) } } else null, below = {
+                    if (steps.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { for ((text, to) in steps) Pill(text) { nav.open(Screen.NextStep(r.id, to)) } }
+                }) { if (open) Icon(Icons.Right, null) }
             }
         }
     }
-    Body(inside) {
+    val sections = listOfNotNull(
+        Triple("Ready to develop", rolls.filter { it.status == "exposed" }, listOf("Send to lab" to "at_lab", "Developed at home" to "developed")),
+        Triple("At the lab", rolls.filter { it.status == "at_lab" }, listOf("Mark developed" to "developed")),
+        Triple("Ready to scan", rolls.filter { it.status == "developed" }, if (store.canAdd) listOf("Mark scanned" to "scanned") else emptyList()),
+        if (store.canAdd) Triple("Scanned", rolls.filter { it.status == "scanned" }.sortedByDescending { it.scannedOn }, emptyList()) else null,
+    )
+    val width = LocalWidth.current
+    val wide = width >= 520.dp && !rolls.isEmpty()
+    Body(inside, full = wide) {
         if (!lib.canManageStock && store.notebook.syncedAt != null) item { UpdateNote("follow rolls to the lab and back") }
         else if (rolls.isEmpty()) item { Empty(Icons.Flask, "Nothing to develop", if (store.canAdd) "Rolls appear here when you finish them, with every frame you logged." else "Rolls appear here when you finish them, and leave once they're scanned.") }
-        section("Ready to develop", rolls.filter { it.status == "exposed" }, "Send to lab" to "at_lab", "Developed at home" to "developed")
-        section("At the lab", rolls.filter { it.status == "at_lab" }, "Mark developed" to "developed")
-        section("Ready to scan", rolls.filter { it.status == "developed" }, *(if (store.canAdd) arrayOf("Mark scanned" to "scanned") else emptyArray()))
-        section("Scanned", rolls.filter { it.status == "scanned" }.sortedByDescending { it.scannedOn })
+        if (wide) for (row in sections.chunked(if (width >= 880.dp) sections.size else 2)) item {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                for ((title, list, steps) in row) Box(Modifier.weight(1f)) { Section(title, list, steps) }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        } else for ((title, list, steps) in sections) if (list.isNotEmpty()) item { Section(title, list, steps) }
     }
 }
 

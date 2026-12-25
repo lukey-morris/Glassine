@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.util.writeText
 import com.lukeymorris.glassine.core.*
+import com.lukeymorris.glassine.ui.device
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -103,7 +104,7 @@ class Store(private val context: Context) {
             notebook = book.copy()
             library = book.library
             saveError = try { AtomicFile(notebookFile).writeText(Wire.json.encodeToString(book)); null } catch (e: IOException) {
-                "Your phone couldn't save the last change. Free up some storage. (${e.message})"
+                "Your $device couldn't save the last change. Free up some storage. (${e.message})"
             }
         }
         if (send) syncSoon()
@@ -116,6 +117,8 @@ class Store(private val context: Context) {
 
     fun startAlone() { change { book.start() }; settings.alone = true }
     val started get() = computer != null || settings.alone
+
+    private val device get() = context.resources.configuration.device
 
     /** Whether this phone looks after the whole library. Paired, it's a companion: gear, new films and scanning are the computer's. */
     val canAdd get() = computer == null
@@ -139,7 +142,7 @@ class Store(private val context: Context) {
         pairing = true
         scope.launch {
             try {
-                val made = SyncClient(link.computer, null, ::openLocal).pair(link.code, Build.MODEL ?: "Android phone")
+                val made = SyncClient(link.computer, null, ::openLocal).pair(link.code, Build.MODEL ?: "Android $device")
                 val c = link.computer.copy(name = made.computer)
                 AtomicFile(pairingFile).writeText(Wire.json.encodeToString(Pairing(c, made.token)))
                 token = made.token
@@ -212,7 +215,7 @@ class Store(private val context: Context) {
                 for (id in book.waitingPhotos) {
                     val file = book.photos[id]?.file ?: continue
                     val data = read(file)
-                    if (data == null) { change(send = false) { refusedPhoto(id, "The photo is missing from this phone") }; continue }
+                    if (data == null) { change(send = false) { refusedPhoto(id, "The photo is missing from this $device") }; continue }
                     try {
                         client.upload(data, id)
                         if (gone()) return
@@ -221,7 +224,7 @@ class Store(private val context: Context) {
                 }
                 val fresh = client.state()
                 if (gone()) return
-                if (!book.canTake(fresh)) throw SyncError.Failed("Update Glassine on your computer to version 0.6.4 or later to bring across what you've added on this phone. It's safe here until then.")
+                if (!book.canTake(fresh)) throw SyncError.Failed("Update Glassine on your computer to version 0.6.4 or later to bring across what you've added on this $device. It's safe here until then.")
                 removeFiles(change(send = false) { refresh(fresh, Instant.now()) })
             } while (again || book.outgoing().isNotEmpty())
             SyncState.Idle
@@ -247,7 +250,7 @@ class Store(private val context: Context) {
             if (this.token != token) return SyncState.Idle
             if (answer != null) removeFiles(change(send = false) { book.read(answer) })
             if (book.synced.relay == null) return SyncState.Offline // it was turned off
-            for (id in book.waitingPhotos) if (!photoFile(book.photos.getValue(id).file).exists()) change(send = false) { refusedPhoto(id, "The photo is missing from this phone") }
+            for (id in book.waitingPhotos) if (!photoFile(book.photos.getValue(id).file).exists()) change(send = false) { refusedPhoto(id, "The photo is missing from this $device") }
             do { again = false; cloud.leave(book.letter(), ::read) } while (again)
             if (book.unsent > 0) SyncState.Left else SyncState.Idle
         } catch (_: SyncError.Busy) { SyncState.Busy } catch (_: SyncError.Unreachable) { SyncState.Offline } catch (e: Exception) { SyncState.Failed(explain(e)) }

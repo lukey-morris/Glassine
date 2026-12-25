@@ -1,4 +1,4 @@
-// Runs the shrunk Android app on an emulator or phone, paired with a real desktop server: catches what tests on a computer can't.
+// Runs the shrunk Android app on an emulator or phone, then at a tablet's size, paired with a real desktop server: catches what tests on a computer can't.
 //   node scripts/android-check.js <app.apk> <dir for pictures>
 // It removes the test app at the end, with everything in it.
 import fs from 'node:fs';
@@ -78,11 +78,23 @@ try {
     frames = roll && (await get(`/api/rolls/${roll.id}`)).frames;
   }
   assert.deepEqual(frames?.map((f) => f.number), [1, 2], 'both shots reached the computer');
+
+  // The same roll on a tablet's screen, with its latest frame beside it.
+  adb('shell', 'wm', 'size', '2560x1600');
+  adb('shell', 'wm', 'density', '320');
+  await see('Frame 2');
+  await tap('Log shot 3');
+  await see('Frame 3');
+  picture('5-tablet');
+  await tap('Stock');
+  await see('Move or edit');
+  picture('6-tablet-stock');
   console.log('Shots arrived:', frames.map((f) => [f.number, f.taken_at, f.lat, f.lng]));
 } catch (e) {
   console.log(adb('logcat', '-d', '-s', 'AndroidRuntime:E').toString());
   throw e;
 } finally {
   desktop.kill();
+  for (const what of ['size', 'density']) adb('shell', 'wm', what, 'reset');
   try { adb('uninstall', app); } catch { /* it wasn't installed */ }
 }

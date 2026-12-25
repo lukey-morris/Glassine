@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -38,15 +39,15 @@ import com.lukeymorris.glassine.core.asText
 import com.lukeymorris.glassine.core.value
 import kotlinx.serialization.json.JsonPrimitive
 
-/** The loaded roll: one big button to log a frame, and the frames so far. */
+/** The loaded roll: one big button to log a frame, and the frames so far. [chosen] is the frame open beside it. */
 @Composable
-fun RollScreen(rollId: Int, back: () -> Unit) {
+fun RollScreen(rollId: Int, chosen: String? = null, back: () -> Unit) {
     val store = LocalStore.current
     val nav = LocalNav.current
     val lib = store.library
     val roll = store.roll(rollId)
     if (roll == null || roll.status != "loaded" || roll.cameraId == null) {
-        Page("Roll", back) { Body(it) { item { Empty(Icons.Film, "This roll is no longer loaded", "Go back to see what's in your cameras.") } } }
+        Page("Roll", back.takeUnless { LocalPane.current }) { Body(it) { item { Empty(Icons.Film, "This roll is no longer loaded", "Go back to see what's in your cameras.") } } }
         return
     }
     var menu by remember { mutableStateOf(false) }
@@ -69,7 +70,7 @@ fun RollScreen(rollId: Int, back: () -> Unit) {
     }
 
     Page(
-        lib.camera(roll.cameraId)?.name ?: "Roll", back,
+        lib.camera(roll.cameraId)?.name ?: "Roll", back.takeUnless { LocalPane.current },
         actions = {
             BarAction("Finish roll") { finishing = true }
             if (lib.canManageStock) Box {
@@ -89,7 +90,7 @@ fun RollScreen(rollId: Int, back: () -> Unit) {
             }
             store.saveError?.let { item { Notice(it, danger = true) } }
             if (roll.shots.isEmpty()) item { Empty(Icons.Lens, "No frames yet", "Tap Log shot each time you press the shutter.") }
-            else item { Group("Frames") { roll.shots.reversed().forEachIndexed { i, f -> if (i > 0) Line(); FrameRow(f, lib) { nav.open(Screen.EditFrame(rollId, f.clientId)) } } } }
+            else item { Group("Frames") { roll.shots.reversed().forEachIndexed { i, f -> if (i > 0) Line(); FrameRow(f, lib, f.clientId == chosen) { nav.open(Screen.EditFrame(rollId, f.clientId)) } } } }
         }
     }
     if (finishing) Confirm("Finish this roll?", "${counted(roll.shots.size, "frame")} logged. The roll moves to the Lab tab, ready to develop.", "Finish", danger = false, { finishing = false }) { back(); store.finish(roll) }
@@ -110,8 +111,10 @@ private fun Controls(rollId: Int, roll: Roll, lib: Library) {
     val shutter = next["shutter"]?.asText ?: c.shutter
     val last = roll.shots.lastOrNull()
 
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), Arrangement.spacedBy(12.dp)) {
+    // Along the bottom edge of a phone, and a card of its own beside other things.
+    val pane = LocalPane.current
+    Surface(if (pane) Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 12.dp) else Modifier, if (pane) RoundedCornerShape(20.dp) else RectangleShape, MaterialTheme.colorScheme.surfaceContainer) {
+        Column((if (pane) Modifier else Modifier.navigationBarsPadding()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Lens", lens?.name, "lens_id" in next, lens?.id, lib.lensesInUse().map { it.id to lib.title(it) }) { next = next + ("lens_id" to value(it)) }
                 Chip("Aperture", apertureText(aperture), "aperture" in next, aperture, Scales.apertures(lens, aperture).map { it to apertureText(it)!! }) { next = next + ("aperture" to value(it)) }
@@ -120,6 +123,7 @@ private fun Controls(rollId: Int, roll: Roll, lib: Library) {
             Button(
                 {
                     undo = store.quickShot(rollId, next)?.clientId
+                    nav.top?.let { if (it is Screen.EditFrame) nav.close(it) } // beside this, the new frame takes its place
                     next = emptyMap()
                     if (store.settings.vibrate) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 },
@@ -149,17 +153,17 @@ private fun <T> RowScope.Chip(name: String, shown: String?, chosen: Boolean, val
             { open = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { contentDescription = if (shown == null) name else "$name, $shown"; role = Role.DropdownList }, shape = CircleShape,
             color = if (chosen) Amber else MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = if (chosen) OnAmber else MaterialTheme.colorScheme.onSurface,
         ) {
-            Box(Modifier.padding(horizontal = 12.dp), Alignment.Center) { Text(shown ?: name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (chosen) FontWeight.SemiBold else null) }
+            Box(Modifier.padding(horizontal = if (LocalPane.current) 8.dp else 12.dp), Alignment.Center) { Text(shown ?: name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (chosen) FontWeight.SemiBold else null) }
         }
         ChoiceMenu(open, value, options.map { it }, { open = false }) { if (it != null) onChange(it) }
     }
 }
 
 @Composable
-fun FrameRow(f: Frame, lib: Library, onClick: () -> Unit) {
+fun FrameRow(f: Frame, lib: Library, chosen: Boolean = false, onClick: () -> Unit) {
     val store = LocalStore.current
     val photo = store.photo(f)
-    Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Edit frame ${f.number}", onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Edit frame ${f.number}", onClick = onClick).chosen(chosen).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Text("${f.number}", Modifier.widthIn(min = 28.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             Text(settings(f, lib.lens(f.lensId)?.name))

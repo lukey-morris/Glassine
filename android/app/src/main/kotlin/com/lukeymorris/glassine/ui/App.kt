@@ -11,6 +11,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import com.lukeymorris.glassine.Store
 import com.lukeymorris.glassine.SyncState
@@ -46,7 +47,15 @@ sealed interface Screen {
 class Nav(private val stack: SnapshotStateList<Screen>) {
     val top get() = stack.lastOrNull()
     val depth get() = stack.size
-    fun open(s: Screen) { if (top != s) stack += s }
+    /** What a wide window shows before anything's opened. Something opened over it comes back to it. */
+    var first: Screen? = null
+    fun open(s: Screen) {
+        first?.let { if (stack.isEmpty() && it != s) stack += it }
+        if (s is Screen.EditFrame && top is Screen.EditFrame) stack.removeAt(stack.lastIndex) // chosen from the frames beside it
+        if (top != s) stack += s
+    }
+    /** From one of the tabs' lists, in place of what was open beside it. */
+    fun choose(s: Screen) { if (stack.size != 1 || top != s) { stack.clear(); stack += s } }
     /** Only the screen on top can go back, so tapping twice doesn't close two. */
     fun close(s: Screen) { if (top == s) stack.removeAt(stack.lastIndex) }
     fun replace(s: Screen, with: Screen) { if (top == s) stack[stack.lastIndex] = with }
@@ -73,24 +82,36 @@ fun App(store: Store) {
     CompositionLocalProvider(LocalStore provides store, LocalNav provides nav) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             val states = rememberSaveableStateHolder()
-            val top = nav.top
+            val size = LocalWindowInfo.current.containerDpSize
+            val wide = size.isWide() && store.started
+            // What a wide window has open beside its lists. Only what's above that covers the tabs.
+            var last by rememberSaveable(stateSaver = kept<List<Screen>>()) { mutableStateOf(emptyList()) }
+            val opened = if (wide) panes(tab, stack) else emptyList()
+            val first = if (wide) opened.firstOrNull() ?: firstPane(tab, store, last) else null
+            SideEffect {
+                nav.first = first
+                opened.firstOrNull()?.let { s -> if (s !in last) last = last.filter { it::class != s::class } + s }
+            }
+            val inside = opened.ifEmpty { listOfNotNull(first) }
+            val top = if (wide && stack.size == opened.size) null else nav.top
             val key = if (top == null) "home" else "${nav.depth} $top"
-            states.SaveableStateProvider(key) {
+            CompositionLocalProvider(LocalWidth provides size.width) { states.SaveableStateProvider(key) {
                 if (top != null) {
                     BackHandler { nav.close(top) }
                     Show(top) { nav.close(top) }
                 } else if (!store.started) WelcomeScreen()
+                else if (wide) WideTabs(tab, { tab = it }, inside, states, size.width)
                 else {
                     BackHandler(tab != store.settings.startPage) { tab = store.settings.startPage }
                     Tabs(tab) { tab = it }
                 }
-            }
+            } }
             // A screen that was closed starts afresh the next time.
-            val open = stack.mapIndexed { i, s -> "${i + 1} $s" }.toSet() + "home"
+            val open = (stack.ifEmpty { inside }).mapIndexed { i, s -> "${i + 1} $s" }.toSet() + "home"
             val seen = rememberSaveable(saver = listSaver<MutableList<String>, String>({ it.toList() }, { it.toMutableList() })) { mutableListOf() }
             SideEffect {
                 for (k in seen.filter { it !in open }) { states.removeState(k); seen -= k }
-                if (key !in seen) seen += key
+                for (k in open) if (k !in seen) seen += k
             }
         }
         store.pairingError?.let { why ->
@@ -101,12 +122,12 @@ fun App(store: Store) {
 
 @Composable
 private fun Show(s: Screen, back: () -> Unit) = when (s) {
-    is Screen.RollLog -> RollScreen(s.rollId, back)
-    is Screen.EditFrame -> FrameScreen(s.rollId, s.frame, back)
+    is Screen.RollLog -> RollScreen(s.rollId, back = back)
+    is Screen.EditFrame -> FrameScreen(s.rollId, s.frame, back = back)
     is Screen.EditExposure -> ExposureScreen(s.rollId, s.frame, s.exposure, back)
     is Screen.TakeOut -> TakeOutScreen(s.rollId, back)
     is Screen.LoadCamera -> LoadCameraScreen(s, back)
-    is Screen.LoadRoll -> LoadRollScreen(s.rollId, back)
+    is Screen.LoadRoll -> LoadRollScreen(s.rollId, back = back)
     is Screen.Film -> FilmScreen(s.stockId, s.format, back)
     is Screen.EditLot -> LotScreen(s.rollIds, back)
     is Screen.AddFilm -> AddFilmScreen(s, back)
@@ -122,35 +143,45 @@ private fun Show(s: Screen, back: () -> Unit) = when (s) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Tabs(tab: Tab, onTab: (Tab) -> Unit) {
-    val store = LocalStore.current
-    val nav = LocalNav.current
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(tab.label, style = MaterialTheme.typography.headlineMedium) },
-                colors = TopAppBarDefaults.topAppBarColors(scrolledContainerColor = MaterialTheme.colorScheme.surface),
-                actions = {
-                    if (store.computer != null) SyncButton { nav.open(Screen.Sync) }
-                    if (tab == Tab.CAMERAS && store.library.canManageStock) IconButton({ nav.open(Screen.GearList) }) { Icon(Icons.Lens, "Gear") }
-                    if (tab == Tab.STOCK) IconButton({ nav.open(Screen.AddFilm()) }) { Icon(Icons.Plus, "Add film") }
-                    IconButton({ nav.open(Screen.Settings) }) { Icon(Icons.Settings, "Settings") }
-                },
-            )
-        },
+        topBar = { TabBar(tab) },
         bottomBar = {
             NavigationBar {
                 for (t in Tab.entries) NavigationBarItem(
                     selected = t == tab, onClick = { onTab(t) }, label = { Text(t.label) },
-                    icon = { Icon(when (t) { Tab.CAMERAS -> Icons.Camera; Tab.STOCK -> Icons.Film; Tab.LAB -> Icons.Flask; Tab.STATS -> Icons.Chart }, null) },
+                    icon = { Icon(t.icon, null) },
                 )
             }
         },
-    ) { inside ->
-        val states = rememberSaveableStateHolder()
-        states.SaveableStateProvider(tab.name) {
-            Refreshable(inside) {
-                when (tab) { Tab.CAMERAS -> CamerasTab(it); Tab.STOCK -> StockTab(it); Tab.LAB -> LabTab(it); Tab.STATS -> StatsTab(it) }
-            }
+    ) { TabBody(tab, null, it) }
+}
+
+val Tab.icon get() = when (this) { Tab.CAMERAS -> Icons.Camera; Tab.STOCK -> Icons.Film; Tab.LAB -> Icons.Flask; Tab.STATS -> Icons.Chart }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TabBar(tab: Tab) {
+    val store = LocalStore.current
+    val nav = LocalNav.current
+    TopAppBar(
+        title = { Text(tab.label, style = MaterialTheme.typography.headlineMedium) },
+        colors = TopAppBarDefaults.topAppBarColors(scrolledContainerColor = MaterialTheme.colorScheme.surface),
+        actions = {
+            if (store.computer != null) SyncButton { nav.open(Screen.Sync) }
+            if (tab == Tab.CAMERAS && store.library.canManageStock) IconButton({ nav.open(Screen.GearList) }) { Icon(Icons.Lens, "Gear") }
+            if (tab == Tab.STOCK) IconButton({ nav.open(Screen.AddFilm()) }) { Icon(Icons.Plus, "Add film") }
+            IconButton({ nav.open(Screen.Settings) }) { Icon(Icons.Settings, "Settings") }
+        },
+    )
+}
+
+/** What's in a tab. [chosen] is what's open beside it. */
+@Composable
+fun TabBody(tab: Tab, chosen: Screen?, inside: PaddingValues = PaddingValues()) {
+    val states = rememberSaveableStateHolder()
+    states.SaveableStateProvider(tab.name) {
+        Refreshable(inside) {
+            when (tab) { Tab.CAMERAS -> CamerasTab(it, chosen as? Screen.RollLog); Tab.STOCK -> StockTab(it, chosen as? Screen.Film); Tab.LAB -> LabTab(it); Tab.STATS -> StatsTab(it) }
         }
     }
 }
