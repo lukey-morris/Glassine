@@ -23,7 +23,7 @@ You need a Mac with Xcode 27 and your Apple Developer account.
 1. Open `ios/Glassine.xcodeproj`.
 2. Select the **Glassine** target, open **Signing & Capabilities** and choose your team.
 3. Connect the iPhone, choose it at the top of the window and press **Run**.
-4. Choose **Use on this iPhone**, or to pair: in Glassine on your computer, open **Settings**, turn on **Sync with the Glassine iPhone app** and choose **Pair an iPhone**. Scan the code with the phone.
+4. Choose **Use on this iPhone**, or to pair: in Glassine on your computer, open **Settings**, turn on **Sync with the Glassine iPhone and iPad app** and choose **Pair an iPhone or iPad**. Scan the code with the phone.
 
 ## Without a computer
 
