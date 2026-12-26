@@ -1,8 +1,6 @@
 package com.lukeymorris.glassine
 
-import android.content.ClipData
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -12,7 +10,6 @@ import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.text.TextPaint
 import android.text.TextUtils
-import androidx.core.content.FileProvider
 import androidx.core.graphics.createBitmap
 import com.lukeymorris.glassine.core.Fitted
 import com.lukeymorris.glassine.core.Sheet
@@ -24,8 +21,6 @@ import com.lukeymorris.glassine.ui.dotted
 import com.lukeymorris.glassine.ui.flagText
 import com.lukeymorris.glassine.ui.formatName
 import com.lukeymorris.glassine.ui.longDay
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.OutputStream
 import kotlin.math.roundToInt
@@ -105,16 +100,8 @@ class SheetPaper(private val sheet: Sheet, private val pictures: Map<Int, File>,
     }
 
     /** Makes the file and opens Android's share menu. */
-    suspend fun share(context: Context, asPdf: Boolean) {
-        val file = withContext(Dispatchers.IO) {
-            val folder = File(context.cacheDir, "shared").apply { deleteRecursively(); mkdirs() }
-            File(folder, name + if (asPdf) ".pdf" else ".jpg").also { f -> f.outputStream().buffered().use { if (asPdf) pdf(it) else jpeg(it) } }
-        }
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-        val send = Intent(Intent.ACTION_SEND).setType(if (asPdf) "application/pdf" else "image/jpeg").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        send.clipData = ClipData.newRawUri(name, uri)
-        context.startActivity(Intent.createChooser(send, name))
-    }
+    suspend fun share(context: Context, asPdf: Boolean) =
+        if (asPdf) share(context, name, ".pdf", "application/pdf", ::pdf) else share(context, name, ".jpg", "image/jpeg", ::jpeg)
 
     private companion object {
         // A4, in points.

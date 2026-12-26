@@ -23,11 +23,11 @@ function screen() {
   return [...xml.matchAll(/<node [^>]*?text="([^"]*)"[^>]*?content-desc="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)]
     .map(([, text, label, ...b]) => ({ words: unescape(text || label), at: [(+b[0] + +b[2]) / 2, (+b[1] + +b[3]) / 2] }));
 }
-async function see(words) {
+async function see(words) { // or a pattern
   let all;
   for (let i = 0; i < 20; i++) {
     all = screen();
-    const found = all.find((n) => n.words === words);
+    const found = all.find((n) => words instanceof RegExp ? words.test(n.words) : n.words === words);
     if (found) return found;
     // Slow emulators get "isn't responding" about other apps, over ours.
     const wait = all.find((n) => n.words === 'Wait');
@@ -78,6 +78,18 @@ try {
     frames = roll && (await get(`/api/rolls/${roll.id}`)).frames;
   }
   assert.deepEqual(frames?.map((f) => f.number), [1, 2], 'both shots reached the computer');
+
+  // The light, from the emulator's own camera.
+  await tap('Light meter');
+  await see(/^EV .*ISO 400$/);
+  await sleep(2000);
+  picture('4b-meter');
+  await tap('Spot');
+  await see('Mid-tone');
+  await see(/^EV /);
+  picture('4c-meter-spot');
+  await tap('Back');
+  await see('Log shot 3');
 
   // The same roll on a tablet's screen, with its latest frame beside it.
   adb('shell', 'wm', 'size', '2560x1600');

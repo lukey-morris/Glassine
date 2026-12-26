@@ -32,7 +32,10 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         open(intent)
     }
-    private fun open(intent: Intent) { if (intent.action == Intent.ACTION_VIEW) intent.dataString?.let(store::pair) }
+    private fun open(intent: Intent) {
+        val link = intent.data?.takeIf { intent.action == Intent.ACTION_VIEW } ?: return
+        if (link.host == "roll") store.wanted = link.lastPathSegment?.toIntOrNull() else store.pair(link.toString())
+    }
 
     override fun onStart() { super.onStart(); store.setActive(true) }
     override fun onStop() { super.onStop(); if (!isChangingConfigurations) store.setActive(false) }

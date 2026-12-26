@@ -64,6 +64,10 @@ class Store(private val context: Context) {
     var pairing by mutableStateOf(false)
         private set
     var pairingError by mutableStateOf<String?>(null)
+    /** A roll to open, asked for from outside the app. */
+    var wanted by mutableStateOf<Int?>(null)
+    /** For tests, which have no camera: the light the meter reads. */
+    var pretendLight by mutableStateOf<Double?>(null)
 
     @Serializable private class Pairing(val computer: Computer, val token: String)
     private var token: String? = null
@@ -118,6 +122,7 @@ class Store(private val context: Context) {
             saveError = try { AtomicFile(notebookFile).writeText(Wire.json.encodeToString(book)); null } catch (e: IOException) {
                 "Your $device couldn't save the last change. Free up some storage. (${e.message})"
             }
+            showOutside(context, this@Store)
         }
         if (send) syncSoon()
         return r
@@ -195,6 +200,7 @@ class Store(private val context: Context) {
     /** On screen or not. Nothing is tried again while the app is in the background. */
     fun setActive(on: Boolean) {
         active = on
+        if (on && settings.widgetShot.isNotEmpty()) { settings.widgetShot = ""; showOutside(context, this) } // from here on, it's undone in the app
         if (on) syncSoon() else timer?.cancel()
     }
 
@@ -286,6 +292,25 @@ class Store(private val context: Context) {
         if (f != null && settings.saveLocation && fix == null) needPlace = needPlace + Placeless(f.clientId, rollId, System.currentTimeMillis())
         return f
     }
+    // From a widget, the Quick Settings tile or the shortcut
+
+    /** Logs on the roll used last, or on [rollId]. Returns the roll with the shot counted, or null when there's none to log on. */
+    fun logOutside(rollId: Int? = null): GlanceRoll? {
+        val rolls = library.glance
+        val id = (if (rollId == null) rolls.firstOrNull() else rolls.firstOrNull { it.id == notebook.current(rollId) })?.id ?: return null
+        val f = quickShot(id, emptyMap()) ?: return null
+        settings.widgetShot = f.clientId
+        showOutside(context, this)
+        return library.glance.firstOrNull { it.id == id }
+    }
+    fun canUndoOutside(rollId: Int) = settings.widgetShot.isNotEmpty() && roll(rollId)?.shots?.lastOrNull()?.clientId == settings.widgetShot
+    fun undoOutside(rollId: Int) {
+        val roll = roll(rollId) ?: return
+        if (canUndoOutside(rollId)) delete(roll.shots.last(), roll)
+        settings.widgetShot = ""
+        showOutside(context, this)
+    }
+
     private fun placeFound() {
         val waiting = needPlace.filter { System.currentTimeMillis() - it.at < 120_000 }
         needPlace = emptyList()

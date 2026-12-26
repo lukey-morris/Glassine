@@ -18,6 +18,7 @@ struct RollView: View {
     @State private var finishing = false
     @State private var takingOut = false
     @State private var timing = false
+    @State private var metering = false
     @State private var taps = 0
     @AppStorage(Setting.saveLocation) private var saveLocation = true
     @AppStorage(Setting.vibrate) private var vibrate = true
@@ -86,6 +87,7 @@ struct RollView: View {
         .sheet(item: Binding(get: { beside ? nil : editing }, set: { if !beside { editing = $0 } })) { FrameEditor(frame: $0, roll: roll) }
         .sheet(item: $doubling) { f in ExposureEditor(ExtraExposure(lensId: f.lensId, aperture: f.aperture, shutter: f.shutter), frame: f, roll: roll, isNew: true) }
         .fullScreenCover(item: $photoFor) { f in CameraPicker { store.setPhoto($0, for: f) }.ignoresSafeArea() }
+        .fullScreenCover(isPresented: $metering) { LightMeterView(library: store.library, roll: roll, next: $next, undo: $undo) }
         .sensoryFeedback(.impact, trigger: taps) { _, _ in vibrate }
         .onAppear {
             if saveLocation { store.location.start() }
@@ -109,21 +111,13 @@ struct RollView: View {
         if let t = Reciprocity.seconds(next["shutter"]?.string), t >= 1 {
             Button { timing = true } label: {
                 HStack(spacing: 12) {
-                    Text(offer(roll, metered: t)).font(.callout).multilineTextAlignment(.leading)
+                    Text(longOffer(roll.film, metered: t)).font(.callout).multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                     Label("Timer", systemImage: "timer").font(.callout.weight(.semibold))
                 }
                 .padding(.horizontal, 16).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 48).background(.fill.tertiary, in: .rect(cornerRadius: 16)).contentShape(.rect)
             }
             .buttonStyle(.plain).accessibilityIdentifier("longExposure")
-        }
-    }
-
-    private func offer(_ roll: Roll, metered t: Double) -> String {
-        switch Reciprocity.answer(roll.film, metered: t) {
-        case .time(let s) where s > t: "\(exposureText(t)) needs about \(exposureText(s)) on this film"
-        case .open: "This film needs a correction at \(exposureText(t))"
-        default: "Long exposure"
         }
     }
 
@@ -142,8 +136,12 @@ struct RollView: View {
                 Chip(title: apertureText(aperture) ?? "Aperture", chosen: next["aperture"] != nil) {
                     ForEach(Scales.apertures(for: lens, including: aperture), id: \.self) { a in Button(apertureText(a)!) { next["aperture"] = .double(a) } }
                 }
-                Chip(title: shutter.map(Scales.shown) ?? "Shutter", chosen: next["shutter"] != nil) {
+                Chip(title: shutter.map(shutterText) ?? "Shutter", chosen: next["shutter"] != nil) {
                     ForEach(Scales.shutters, id: \.self) { s in Button(Scales.shown(s)) { next["shutter"] = .string(s) } }
+                }
+                if device == "iPhone" { // the iPad's layout comes later
+                    Button { metering = true } label: { Image(systemName: "gauge.with.needle").font(.body.weight(.semibold)).frame(width: 44, height: 44).foregroundStyle(Color(.systemBackground)).background(Color(.label), in: .circle) }
+                        .buttonStyle(.plain).accessibilityLabel("Light meter").accessibilityIdentifier("lightMeter")
                 }
             }
             Button {
@@ -245,7 +243,7 @@ struct FrameRow: View {
     }
     /// Assumed values are grey and in italics, so a guess never looks like a record.
     private var settings: Text {
-        let parts = [("aperture", apertureText(frame.aperture)), ("shutter", frame.shutter.map(Scales.shown)), ("lens_id", lens)].compactMap { k, v in v.map { (k, $0) } }
+        let parts = [("aperture", apertureText(frame.aperture)), ("shutter", frame.shutter.map(shutterText)), ("lens_id", lens)].compactMap { k, v in v.map { (k, $0) } }
         guard !parts.isEmpty else { return Text("No settings").foregroundStyle(.secondary) }
         return parts.enumerated().reduce(Text("")) { out, p in
             let t = Text(p.element.1)

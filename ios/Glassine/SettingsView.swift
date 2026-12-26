@@ -5,6 +5,13 @@ import SwiftUI
 enum Setting {
     static let appearance = "appearance", startPage = "startPage", saveLocation = "saveLocation", vibrate = "vibrate", keepAwake = "keepAwake"
 
+    /// Where the light meter starts without a roll, and stops to add to every reading.
+    static var meterIso: Int { get { UserDefaults.standard.object(forKey: "meterIso") as? Int ?? 400 } set { UserDefaults.standard.set(newValue, forKey: "meterIso") } }
+    static var meterMatch: Double { get { UserDefaults.standard.double(forKey: "meterMatch") } set { UserDefaults.standard.set(newValue, forKey: "meterMatch") } }
+    /// A camera's fastest shutter, by its name: ids change when the phone is paired.
+    static func fastest(_ camera: String?) -> String { UserDefaults.standard.string(forKey: "fastest:\(camera ?? "")").flatMap { LightMeter.fastestShutters.contains($0) ? $0 : nil } ?? "1/1000" }
+    static func setFastest(_ shutter: String, _ camera: String?) { UserDefaults.standard.set(shutter, forKey: "fastest:\(camera ?? "")") }
+
     /// For places that aren't views.
     static var savesLocation: Bool { UserDefaults.standard.object(forKey: saveLocation) as? Bool ?? true }
 }

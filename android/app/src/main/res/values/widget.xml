@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">Roll in the camera</string>
+    <string name="widget_about">How far through the roll you are, with a button that logs a shot.</string>
+    <string name="widget_no_roll">No roll loaded</string>
+    <string name="widget_load">Load one in Glassine.</string>
+    <string name="widget_log">Log shot</string>
+    <string name="tile_log">Log a shot</string>
+    <color name="amber">#FAB617</color>
+    <color name="on_amber">#1A1408</color>
+    <color name="widget_card">#FFFFFF</color>
+    <color name="widget_ink">#17181A</color>
+    <color name="widget_faint">#5F6168</color>
+    <color name="widget_track">#E0E1E4</color>
+    <dimen name="widget_corner">20dp</dimen>
+    <style name="WidgetStrong"><item name="android:textColor">@color/widget_ink</item><item name="android:textSize">14sp</item><item name="android:textStyle">bold</item></style>
+    <style name="WidgetFaint"><item name="android:textColor">@color/widget_faint</item><item name="android:textSize">13sp</item></style>
+    <style name="WidgetNumber"><item name="android:textColor">@color/widget_ink</item><item name="android:textSize">36sp</item><item name="android:textStyle">bold</item><item name="android:includeFontPadding">false</item></style>
+</resources>

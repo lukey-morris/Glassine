@@ -16,10 +16,12 @@ import androidx.compose.ui.unit.dp
 import com.lukeymorris.glassine.Store
 import com.lukeymorris.glassine.SyncState
 import com.lukeymorris.glassine.Tab
+import com.lukeymorris.glassine.core.Fields
 import com.lukeymorris.glassine.core.Gear
 import com.lukeymorris.glassine.core.Wire
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.JsonPrimitive
 
 /** Everything that opens above the tabs. Saved while Android puts the app away, so it holds ids and not rolls. */
 @Serializable
@@ -28,6 +30,9 @@ sealed interface Screen {
     @Serializable data class EditFrame(val rollId: Int, val frame: String) : Screen
     /** A new one without [exposure]. */
     @Serializable data class EditExposure(val rollId: Int, val frame: String, val exposure: String? = null) : Screen
+    /** The light meter, for a roll or for no film. [next] is what's already chosen for the next shot. */
+    @Serializable data class Meter(val rollId: Int? = null, val next: Map<String, JsonPrimitive> = emptyMap()) : Screen
+    @Serializable data class LongExposure(val rollId: Int, val next: Map<String, JsonPrimitive> = emptyMap()) : Screen
     @Serializable data class TakeOut(val rollId: Int) : Screen
     @Serializable data class LoadCamera(val cameraId: Int) : Screen
     @Serializable data class LoadRoll(val rollId: Int) : Screen
@@ -47,6 +52,9 @@ sealed interface Screen {
     @Serializable data object Sync : Screen
 }
 
+/** What the roll's next shot becomes after the light meter or the timer, and the shot they logged. */
+class Handed(val next: Fields, val logged: String?)
+
 class Nav(private val stack: SnapshotStateList<Screen>) {
     val top get() = stack.lastOrNull()
     val depth get() = stack.size
@@ -62,6 +70,8 @@ class Nav(private val stack: SnapshotStateList<Screen>) {
     /** Only the screen on top can go back, so tapping twice doesn't close two. */
     fun close(s: Screen) { if (top == s) stack.removeAt(stack.lastIndex) }
     fun replace(s: Screen, with: Screen) { if (top == s) stack[stack.lastIndex] = with }
+    var handed by mutableStateOf<Handed?>(null)
+    fun hand(next: Fields, logged: String? = null) { handed = Handed(next, logged) }
     /** Goes to another tab. */
     var showTab: (Tab) -> Unit = {}
     /** Back to the tabs. */
@@ -84,6 +94,13 @@ fun App(store: Store) {
     LaunchedEffect(store.computer?.fingerprint) {
         val now = store.computer?.fingerprint
         if (home != now) { home = now; nav.home() }
+    }
+
+    // From a widget.
+    LaunchedEffect(store.wanted) {
+        val id = store.wanted ?: return@LaunchedEffect
+        store.wanted = null
+        if (store.roll(id)?.status == "loaded") { chosen = Tab.CAMERAS; nav.choose(Screen.RollLog(id)) }
     }
 
     CompositionLocalProvider(LocalStore provides store, LocalNav provides nav) {
@@ -132,6 +149,8 @@ private fun Show(s: Screen, back: () -> Unit) = when (s) {
     is Screen.RollLog -> RollScreen(s.rollId, back = back)
     is Screen.EditFrame -> FrameScreen(s.rollId, s.frame, back = back)
     is Screen.EditExposure -> ExposureScreen(s.rollId, s.frame, s.exposure, back)
+    is Screen.Meter -> MeterScreen(s, back)
+    is Screen.LongExposure -> LongExposureScreen(s, back)
     is Screen.TakeOut -> TakeOutScreen(s.rollId, back)
     is Screen.LoadCamera -> LoadCameraScreen(s, back)
     is Screen.LoadRoll -> LoadRollScreen(s.rollId, back = back)
