@@ -81,7 +81,7 @@ try {
 
   // The light, from the emulator's own camera, which can't meter a spot.
   await tap('Light meter');
-  await see(/^EV .*ISO 400$/);
+  await see(/^EV\s.*ISO\s400$/);
   await sleep(2000);
   picture('4b-meter');
   await tap('Back');

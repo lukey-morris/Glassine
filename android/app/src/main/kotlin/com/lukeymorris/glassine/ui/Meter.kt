@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -105,6 +106,7 @@ fun MeterScreen(screen: Screen.Meter, back: () -> Unit) {
         if (to == null) meter = meter.copy(tone = Tone.MIDTONE)
     }
     fun read(r: Light) {
+        val live = store.settings.meterLive // now, not when this was drawn
         if (r !is Light.Reads) { if (live || settling != null || r is Light.Cannot) { reading = r; light = null } }
         else if (live) { reading = r; light = LightMeter.smooth(light, r.ev); settling = null }
         else settling?.let { s ->
@@ -119,13 +121,13 @@ fun MeterScreen(screen: Screen.Meter, back: () -> Unit) {
         Finder(m, spot, live, reading, light, (reading as? Light.Reads)?.orDarker == true, iso, ready, canSpot, meter, roll, { if (canSpot) point(it) }, { store.settings.meterLive = it }, { point(spot) }, {
             nav.open(Screen.LongExposure(roll!!.id, next + meter.settings))
         }) {
-            LightReader(spot, take, Modifier.fillMaxSize(), { canSpot = it }, ::read)
+            LightReader(spot, take, Modifier.fillMaxSize(), { canSpot = it }) { read(it) }
             (reading as? Light.Cannot)?.let { CannotRead(it) }
         }
     }
-    val panel: @Composable ColumnScope.() -> Unit = {
+    val panel: @Composable ColumnScope.(Boolean) -> Unit = { low ->
         Modes(spot != null, canSpot, meter, { on -> point(if (on) Offset(0.5f, 0.5f) else null) }, { meter = meter.copy(tone = it) }) { adjusting = true }
-        Dial(meter, ready) { meter = it }
+        Dial(meter, ready, if (low) 86.dp else 112.dp) { meter = it }
         if (roll != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(
                 { nav.hand(next + meter.settings); back() }, Modifier.heightIn(min = 64.dp), usable, RoundedCornerShape(20.dp),
@@ -147,10 +149,10 @@ fun MeterScreen(screen: Screen.Meter, back: () -> Unit) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(inside).consumeWindowInsets(inside)) {
             if (maxWidth > maxHeight) Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), Arrangement.spacedBy(12.dp)) {
                 finder(Modifier.weight(1f).fillMaxHeight())
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp), content = panel)
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) { panel(true) }
             } else Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), Arrangement.spacedBy(10.dp)) {
                 finder(Modifier.fillMaxWidth().weight(1f))
-                panel()
+                panel(false)
             }
             logged?.let { f ->
                 Surface(Modifier.align(Alignment.TopCenter).padding(top = 60.dp).semantics { liveRegion = LiveRegionMode.Polite }, CircleShape, MaterialTheme.colorScheme.inverseSurface) {
@@ -187,7 +189,7 @@ private fun Finder(
         Row(Modifier.fillMaxWidth().padding(8.dp), Arrangement.spacedBy(8.dp, Alignment.End), Alignment.CenterVertically) {
             if (light != null) Box(Modifier.weight(1f), Alignment.CenterStart) {
                 Box(Modifier.heightIn(min = 48.dp).background(Shade, RoundedCornerShape(24.dp)).padding(horizontal = 12.dp), Alignment.Center) {
-                    Text("EV ${tenth(light)}${if (orDarker) " or darker" else ""}  ·  ISO ${plain(iso)}", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                    Text("EV\u00A0${tenth(light)}${if (orDarker) " or darker" else ""}  ·  ISO\u00A0${plain(iso)}", color = Color.White, style = MaterialTheme.typography.bodyMedium)
                 }
             }
             Row(Modifier.background(Shade, CircleShape).selectableGroup()) { Way("Once", !live) { onLive(false) }; Way("Live", live) { onLive(true) } }
@@ -266,13 +268,13 @@ private fun Modes(spot: Boolean, canSpot: Boolean, meter: LightMeter, onSpot: (B
 }
 @Composable
 private fun RowScope.Segment(name: String, on: Boolean, onClick: () -> Unit) = Box(
-    Modifier.weight(1f).clip(RoundedCornerShape(9.dp)).background(if (on) Amber.copy(alpha = 0.25f) else Color.Transparent).selectable(on, role = Role.RadioButton, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 2.dp),
+    Modifier.weight(1f).clip(RoundedCornerShape(9.dp)).background(if (on) MaterialTheme.colorScheme.primaryContainer else Color.Transparent).selectable(on, role = Role.RadioButton, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 2.dp),
     Alignment.Center,
 ) { Text(name, fontWeight = if (on) FontWeight.SemiBold else null, maxLines = 1, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center) }
 
 /** The aperture and shutter, and under them every other pair that gives the same exposure. */
 @Composable
-private fun Dial(meter: LightMeter, ready: Boolean, onChange: (LightMeter) -> Unit) = Surface(Modifier.fillMaxWidth(), RoundedCornerShape(20.dp), MaterialTheme.colorScheme.surfaceContainer) {
+private fun Dial(meter: LightMeter, ready: Boolean, height: Dp, onChange: (LightMeter) -> Unit) = Surface(Modifier.fillMaxWidth(), RoundedCornerShape(20.dp), MaterialTheme.colorScheme.surfaceContainer) {
     val now by rememberUpdatedState(meter)
     Column {
         Row {
@@ -287,7 +289,7 @@ private fun Dial(meter: LightMeter, ready: Boolean, onChange: (LightMeter) -> Un
         val a by animateFloatAsState((if (lean != null) meter.apertureStops else LightMeter.stops(meter.aperture)).toFloat(), move, label = "aperture")
         val t by animateFloatAsState((lean?.let { meter.shutterStops + it } ?: LightMeter.stops(meter.shutter)!!).toFloat(), move, label = "shutter")
         Box(
-            Modifier.fillMaxWidth().height(112.dp).fadedEdges().alpha(if (ready) 1f else 0.3f)
+            Modifier.fillMaxWidth().height(height).fadedEdges().alpha(if (ready) 1f else 0.3f)
                 .draggable(drag, Orientation.Horizontal, ready, onDragStarted = { lean = LightMeter.stops(now.shutter)!! - now.shutterStops }, onDragStopped = { lean = null; onChange(now.settle()) })
                 .pointerInput(ready) { if (ready) detectTapGestures { p -> onChange(now.slide(now.apertureStops + ((p.x - size.width / 2) / stop).roundToInt()).settle()) } }
                 .clearAndSetSemantics {
@@ -301,9 +303,10 @@ private fun Dial(meter: LightMeter, ready: Boolean, onChange: (LightMeter) -> Un
                 },
             Alignment.TopCenter,
         ) {
+            val top = if (height < 100.dp) 0 else 4
             Scale(t)
-            for (f in meter.apertures) Mark(plain(f), f == meter.aperture, (LightMeter.stops(f) - a).toFloat(), 4, true, abs(LightMeter.stops(f) - LightMeter.stops(meter.aperture)) < 0.4)
-            for (s in LightMeter.shutters) Mark(shutterText(s), s == meter.shutter, (t - LightMeter.stops(s)!!).toFloat(), 72, meter.canUse(s), false)
+            for (f in meter.apertures) Mark(plain(f), f == meter.aperture, (LightMeter.stops(f) - a).toFloat(), top, true, abs(LightMeter.stops(f) - LightMeter.stops(meter.aperture)) < 0.4)
+            for (s in LightMeter.shutters) Mark(shutterText(s), s == meter.shutter, (t - LightMeter.stops(s)!!).toFloat(), height.value.toInt() - 36 - top, meter.canUse(s), false)
         }
     }
 }
@@ -325,7 +328,7 @@ private fun Scale(shutter: Float) {
     val line = if (MaterialTheme.colorScheme.background.luminance() > 0.5f) Color(0xFFE5A823) else Amber
     androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
         val stop = STOP.toPx()
-        val y = 55.dp.toPx()
+        val y = center.y
         fun bar(x: Float, wide: Float, high: Float, color: Color) = drawLine(color, Offset(x, y - (high - wide) / 2), Offset(x, y + (high - wide) / 2), wide, StrokeCap.Round)
         val across = (size.width / 2 / stop * 3).toInt() + 3
         val near = (shutter * 3).roundToInt()

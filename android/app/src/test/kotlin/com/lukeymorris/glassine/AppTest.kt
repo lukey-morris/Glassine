@@ -655,7 +655,7 @@ class AppTest {
         loaded()
         tapLabel("Light meter")
         assertEquals("f/8 at 1/500", dial())
-        see("EV 13.0  ·  ISO 400")
+        see("EV\u00A013.0  ·  ISO\u00A0400")
         picture("70-meter")
         // It has read the light once, and doesn't follow it until asked.
         light(14.0)
@@ -751,7 +751,7 @@ class AppTest {
         tapLabel("Adjustments")
         tapLabel("Less, ISO")
         closeSheet()
-        see("EV 13.0  ·  ISO 320")
+        see("EV\u00A013.0  ·  ISO\u00A0320")
     }
 
     @Test @Config(qualifiers = "w740dp-h360dp-xhdpi") fun `meters with the phone on its side`() {
