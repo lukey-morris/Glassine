@@ -79,15 +79,11 @@ try {
   }
   assert.deepEqual(frames?.map((f) => f.number), [1, 2], 'both shots reached the computer');
 
-  // The light, from the emulator's own camera.
+  // The light, from the emulator's own camera, which can't meter a spot.
   await tap('Light meter');
   await see(/^EV .*ISO 400$/);
   await sleep(2000);
   picture('4b-meter');
-  await tap('Spot');
-  await see('Mid-tone');
-  await see(/^EV /);
-  picture('4c-meter-spot');
   await tap('Back');
   await see('Log shot 3');
 
