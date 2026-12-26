@@ -111,3 +111,17 @@ data class LightMeter(
         fun smooth(before: Double?, now: Double) = if (before == null || abs(now - before) > 0.7) now else before + (now - before) * 0.2
     }
 }
+
+/** Waits for a camera to finish adjusting, for a meter that reads the light once. */
+class Settling(private val since: Long) {
+    private val last = ArrayDeque<Double>()
+
+    /** The light at [now], in milliseconds, or null while it's still changing. */
+    fun add(ev: Double, now: Long): Double? {
+        if (now - since < 400) return null // it still has the last exposure
+        last.addLast(ev)
+        if (last.size > 4) last.removeFirst()
+        val steady = last.size == 4 && last.max() - last.min() <= 0.15
+        return if (steady || now - since >= 1500) last.average() else null
+    }
+}

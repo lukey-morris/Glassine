@@ -102,4 +102,14 @@ class LightMeterTest {
         assertEquals(mapOf("aperture" to value(8.0), "shutter" to value("1/500")), m.settings)
         assertEquals(value(-1.0), m.copy(compensation = -1.0).settings["exposure_comp"])
     }
+
+    @Test fun `reads once the camera has settled`() {
+        val s = Settling(1000)
+        assertEquals(null, s.add(5.0, 1100), "the last exposure")
+        for ((i, ev) in listOf(8.0, 9.0, 9.9, 10.0, 10.0).withIndex()) assertEquals(null, s.add(ev, 1400L + i * 100))
+        assertEquals(10.0, s.add(10.02, 1900)!!, 0.05)
+        val flicker = Settling(0)
+        for (i in 4..14) assertEquals(null, flicker.add(if (i % 2 == 0) 9.0 else 10.0, i * 100L))
+        assertEquals(9.5, flicker.add(10.0, 1500)!!, 0.01, "doesn't wait for ever")
+    }
 }

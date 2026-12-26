@@ -7,6 +7,7 @@
     <string name="widget_log">Log shot</string>
     <string name="tile_log">Log a shot</string>
     <color name="amber">#FAB617</color>
+    <color name="soft_amber">#FAEBCD</color>
     <color name="on_amber">#1A1408</color>
     <color name="widget_card">#FFFFFF</color>
     <color name="widget_ink">#17181A</color>

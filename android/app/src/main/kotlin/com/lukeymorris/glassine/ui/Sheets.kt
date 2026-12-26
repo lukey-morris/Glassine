@@ -167,10 +167,10 @@ private fun Tools(rollId: Int, hasMarks: Boolean, short: Boolean, modifier: Modi
         IconButton({ sheets.showMarks = !sheets.showMarks }) { Icon(if (sheets.showMarks) Icons.Eye else Icons.EyeOff, if (sheets.showMarks) "Hide marks" else "Show marks") }
         val finger = store.settings.drawWithFinger
         Row(
-            Modifier.height(48.dp).padding(vertical = 2.dp).clip(CircleShape).background(if (finger) Amber else Color.Transparent)
+            Modifier.height(48.dp).padding(vertical = 2.dp).clip(CircleShape).background(if (finger) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
                 .toggleable(finger, role = Role.Switch) { store.settings.drawWithFinger = it }.semantics { contentDescription = "Draw with a finger" }.padding(horizontal = 12.dp),
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
-        ) { val ink = if (finger) OnAmber else MaterialTheme.colorScheme.onSurface; Icon(Icons.Finger, null, tint = ink); if (!short) Text("Finger", color = ink, style = MaterialTheme.typography.labelLarge) }
+        ) { Icon(Icons.Finger, null); if (!short) Text("Finger", style = MaterialTheme.typography.labelLarge) }
     }
     Surface(modifier, RoundedCornerShape(30.dp), MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 6.dp) {
         // Taps between the buttons mustn't reach the sheet.
@@ -221,11 +221,10 @@ fun SheetFrameScreen(s: Screen.SheetFrame, back: () -> Unit) {
 
 @Composable
 private fun Flag(name: String, icon: ImageVector, on: Boolean, onChange: (Boolean) -> Unit) {
-    val ink = if (on) OnAmber else MaterialTheme.colorScheme.onSurface
     Row(
-        Modifier.height(44.dp).clip(CircleShape).background(if (on) Amber else MaterialTheme.colorScheme.surfaceContainer).toggleable(on, role = Role.Checkbox, onValueChange = onChange).padding(horizontal = 16.dp),
+        Modifier.height(44.dp).clip(CircleShape).background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer).toggleable(on, role = Role.Checkbox, onValueChange = onChange).padding(horizontal = 16.dp),
         Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
-    ) { Icon(icon, null, Modifier.size(20.dp), ink); Text(name, color = ink, style = MaterialTheme.typography.labelLarge) }
+    ) { Icon(icon, null, Modifier.size(20.dp)); Text(name, style = MaterialTheme.typography.labelLarge) }
 }
 
 /** Send the contact sheet to someone as a PDF or a picture. */
