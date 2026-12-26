@@ -2,6 +2,19 @@ import XCTest
 @testable import GlassineCore
 
 final class LightMeterTests: XCTestCase {
+    func testTheChosenPairIsAlwaysInLine() {
+        for keep in [LightMeter.Keep.aperture, .shutter] {
+            for tenths in 60...140 {
+                let m = meter(Double(tenths) / 10, keep: keep, widest: 1.8, shutter: "1/125")
+                guard m.problem == nil else { continue }
+                XCTAssertEqual(m.offset(aperture: m.aperture) - (keep == .shutter ? m.slip : 0), 0, accuracy: 0.001, "\(tenths) \(keep)")
+                XCTAssertEqual(m.offset(shutter: m.shutter) - (keep == .aperture ? m.slip : 0), 0, accuracy: 0.001, "\(tenths) \(keep)")
+            }
+        }
+        XCTAssertEqual(meter(13.4).slip, 0.4, accuracy: 0.001)
+        XCTAssertEqual(meter(25).slip, 0, "far past the fastest shutter")
+    }
+
     private func meter(_ light: Double, iso: Double = 400, keep: LightMeter.Keep = .aperture, widest: Double? = 2, shutter: String? = nil) -> LightMeter {
         LightMeter(light: light, iso: iso, apertures: Scales.apertures(widest: widest), keep: keep, shutter: shutter)
     }

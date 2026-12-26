@@ -70,6 +70,14 @@ public struct LightMeter: Equatable, Sendable {
     /// How far each setting is from the middle of the dial, in stops. An aperture is above the shutter it goes with.
     public func offset(aperture a: Double) -> Double { Self.stops(aperture: a) - apertureStops }
     public func offset(shutter s: String) -> Double { shutterStops - Self.stops(shutter: s)! }
+    /// How far the row that isn't kept is from its nearest setting. The dial takes it off, so the chosen pair is always in line.
+    /// 0 when the light is past the end of the row, where there's nothing to line up.
+    public var slip: Double {
+        let off = keep == .aperture ? offset(shutter: shutter) : offset(aperture: aperture)
+        return abs(off) <= 1 ? off : 0
+    }
+    /// With the kept setting at the nearest one there is.
+    public var settled: LightMeter { var m = self; m.settle(); return m }
     public func canUse(shutter s: String) -> Bool { Self.stops(shutter: s)! <= Self.stops(shutter: fastest)! }
 
     public var problem: Problem? {

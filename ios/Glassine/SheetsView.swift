@@ -246,7 +246,7 @@ private struct FrameSheet: View {
         }
     }
     private func toggle(_ name: String, _ icon: String, on: Bool, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Label(name, systemImage: icon).lineLimit(1).fixedSize().padding(.horizontal, 16).frame(minHeight: 44).foregroundStyle(on ? Color.black : .primary).background(on ? AnyShapeStyle(Color.amber) : AnyShapeStyle(.fill.tertiary), in: .capsule) }
+        Button(action: action) { Label(name, systemImage: icon).lineLimit(1).fixedSize().padding(.horizontal, 16).frame(minHeight: 44).foregroundStyle(.primary).background(on ? AnyShapeStyle(Color.softAmber) : AnyShapeStyle(.fill.tertiary), in: .capsule) }
             .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
     private func steps(_ i: Int, _ frames: [SheetFrame]) -> some View {
