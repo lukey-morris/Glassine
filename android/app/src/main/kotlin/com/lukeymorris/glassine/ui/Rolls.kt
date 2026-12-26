@@ -8,12 +8,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -26,11 +28,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.lukeymorris.glassine.core.Fields
 import com.lukeymorris.glassine.core.Frame
 import com.lukeymorris.glassine.core.Library
 import com.lukeymorris.glassine.core.Notebook
+import com.lukeymorris.glassine.core.Reciprocity
 import com.lukeymorris.glassine.core.Roll
 import com.lukeymorris.glassine.core.Scales
 import com.lukeymorris.glassine.core.asDouble
@@ -50,6 +54,7 @@ fun RollScreen(rollId: Int, chosen: String? = null, back: () -> Unit) {
         Page("Roll", back.takeUnless { LocalPane.current }) { Body(it) { item { Empty(Icons.Film, "This roll is no longer loaded", "Go back to see what's in your cameras.") } } }
         return
     }
+    val export = rememberExport()
     var menu by remember { mutableStateOf(false) }
     var finishing by rememberSaveable { mutableStateOf(false) }
 
@@ -73,9 +78,13 @@ fun RollScreen(rollId: Int, chosen: String? = null, back: () -> Unit) {
         lib.camera(roll.cameraId)?.name ?: "Roll", back.takeUnless { LocalPane.current },
         actions = {
             BarAction("Finish roll") { finishing = true }
-            if (lib.canManageStock) Box {
+            Box {
                 IconButton({ menu = true }) { Icon(Icons.More, "More") }
-                DropdownMenu(menu, { menu = false }) { DropdownMenuItem({ Text("Take out of the camera") }, { menu = false; nav.open(Screen.TakeOut(rollId)) }) }
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem({ Text("Long exposure") }, { menu = false; nav.open(Screen.LongExposure(rollId)) })
+                    DropdownMenuItem({ Text("Export shot log (CSV)") }, { menu = false; export(roll) })
+                    if (lib.canManageStock) DropdownMenuItem({ Text("Take out of the camera") }, { menu = false; nav.open(Screen.TakeOut(rollId)) })
+                }
             }
         },
         bottom = { Controls(rollId, roll, lib) },
@@ -105,6 +114,7 @@ private fun Controls(rollId: Int, roll: Roll, lib: Library) {
     var next by rememberSaveable(stateSaver = kept<Map<String, JsonPrimitive>>()) { mutableStateOf(emptyMap()) }
     var undo by rememberSaveable { mutableStateOf<String?>(null) }
     val photo = rememberPhotoTaker()
+    LaunchedEffect(nav.handed) { nav.handed?.let { next = it.next; if (it.logged != null) undo = it.logged; nav.handed = null } }
     val c = Notebook.carried(roll, lib)
     val lens = lib.lens(if ("lens_id" in next) next["lens_id"]?.asInt else c.lensId)
     val aperture = next["aperture"]?.asDouble ?: c.aperture
@@ -115,10 +125,24 @@ private fun Controls(rollId: Int, roll: Roll, lib: Library) {
     val pane = LocalPane.current
     Surface(if (pane) Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 12.dp) else Modifier, if (pane) RoundedCornerShape(20.dp) else RectangleShape, MaterialTheme.colorScheme.surfaceContainer) {
         Column((if (pane) Modifier else Modifier.navigationBarsPadding()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), Arrangement.spacedBy(12.dp)) {
+            // Only for a time chosen for this shot. One carried over may be corrected already.
+            Reciprocity.seconds(next["shutter"]?.asText)?.takeIf { it >= 1 }?.let { t ->
+                Surface({ nav.open(Screen.LongExposure(rollId, next)) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                    Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                        Text(longOffer(roll.film, t), Modifier.weight(1f))
+                        Icon(Icons.Timer, null, Modifier.size(20.dp))
+                        Text("Timer", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Lens", lens?.name, "lens_id" in next, lens?.id, lib.lensesInUse().map { it.id to lib.title(it) }) { next = next + ("lens_id" to value(it)) }
                 Chip("Aperture", apertureText(aperture), "aperture" in next, aperture, Scales.apertures(lens, aperture).map { it to apertureText(it)!! }) { next = next + ("aperture" to value(it)) }
-                Chip("Shutter", shutter?.let(Scales::shown), "shutter" in next, shutter, Scales.shutters.map { it to Scales.shown(it) }) { next = next + ("shutter" to value(it)) }
+                Chip("Shutter", shutter?.let(::shutterText), "shutter" in next, shutter, Scales.shutters.map { it to Scales.shown(it) }) { next = next + ("shutter" to value(it)) }
+                // The meter's layout is the phone's, for now.
+                if (!LocalContext.current.isTablet) Surface({ nav.open(Screen.Meter(rollId, next)) }, Modifier.size(48.dp), shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
+                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Meter, "Light meter") }
+                }
             }
             Button(
                 {
@@ -153,7 +177,7 @@ private fun <T> RowScope.Chip(name: String, shown: String?, chosen: Boolean, val
             { open = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { contentDescription = if (shown == null) name else "$name, $shown"; role = Role.DropdownList }, shape = CircleShape,
             color = if (chosen) Amber else MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = if (chosen) OnAmber else MaterialTheme.colorScheme.onSurface,
         ) {
-            Box(Modifier.padding(horizontal = if (LocalPane.current) 8.dp else 12.dp), Alignment.Center) { Text(shown ?: name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (chosen) FontWeight.SemiBold else null) }
+            Box(Modifier.padding(horizontal = 8.dp), Alignment.Center) { Text(shown ?: name, autoSize = TextAutoSize.StepBased(13.sp, 16.sp, 1.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (chosen) FontWeight.SemiBold else null) }
         }
         ChoiceMenu(open, value, options.map { it }, { open = false }) { if (it != null) onChange(it) }
     }
@@ -182,7 +206,7 @@ fun FrameRow(f: Frame, lib: Library, chosen: Boolean = false, onClick: () -> Uni
 @Composable
 private fun settings(f: Frame, lens: String?) = buildAnnotatedString {
     val faint = SpanStyle(MaterialTheme.colorScheme.onSurfaceVariant)
-    val parts = listOf("aperture" to apertureText(f.aperture), "shutter" to f.shutter?.let(Scales::shown), "lens_id" to lens).filter { it.second != null }
+    val parts = listOf("aperture" to apertureText(f.aperture), "shutter" to f.shutter?.let(::shutterText), "lens_id" to lens).filter { it.second != null }
     if (parts.isEmpty()) withStyle(faint) { append("No settings") }
     parts.forEachIndexed { i, (field, text) ->
         if (i > 0) append(" · ")

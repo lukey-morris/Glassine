@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -27,6 +28,7 @@ fun CamerasTab(inside: PaddingValues, chosen: Screen.RollLog? = null) {
     val nav = LocalNav.current
     val lib = store.library
     val cameras = lib.camerasInUse
+    val tablet = LocalContext.current.isTablet
     Body(inside) {
         store.saveError?.let { item { Notice(it, danger = true) } }
         if (cameras.isEmpty()) item {
@@ -47,6 +49,9 @@ fun CamerasTab(inside: PaddingValues, chosen: Screen.RollLog? = null) {
                     }
                 }
             }
+        }
+        if (cameras.isNotEmpty() && !tablet) item {
+            Group { Item("Light meter", "For any film, at any ISO", onClick = { nav.open(Screen.Meter()) }) { Icon(Icons.Meter, null) } }
         }
     }
 }

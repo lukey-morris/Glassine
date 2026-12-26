@@ -1,0 +1,4 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape android:shape="oval"><size android:width="48dp" android:height="48dp" /><solid android:color="@color/amber" /></shape></item>
+    <item android:width="24dp" android:height="24dp" android:gravity="center" android:drawable="@drawable/shortcut_lens" />
+</layer-list>

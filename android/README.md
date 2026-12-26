@@ -6,6 +6,13 @@ The same shot logger as [the iPhone app](../ios/README.md), for Android 9 or lat
 - **Paired**: log shots in the field and sync them to your computer over your own Wi-Fi, or from anywhere with optional cloud sync. Cameras and lenses are added on the computer.
 - Every change is saved on the phone first and stays there until the computer confirms it.
 
+Out in the field, it also has:
+
+- **Light meter**, on phones: reads the light with the phone's camera, for the whole scene or a spot you place as a shadow, mid-tone or highlight. One dial has every aperture and shutter pair for it. Use the settings, or log the shot from there. **Match another meter** corrects every reading. No picture is saved.
+- **Long exposure**: the time a film needs once the meter says a second or more, from the maker's own data sheet, with a timer that logs the frame.
+- **Without opening the app**: a home screen widget with the frame count and a button that logs the next frame, a **Log a shot** tile for Quick Settings, and the same on a long press of the app's icon. These shots have no location.
+- **Shot log**: share a roll, or every roll on the phone, as a CSV spreadsheet.
+
 It uses none of Google's services, so it also works on phones without them.
 
 On a tablet, the tabs move to the side and what you open stays beside its list:
@@ -63,6 +70,8 @@ The app tests tap through the real app against a real desktop server (`scripts/i
 
 - `core/`: the data, the offline queue and the messages, in plain Kotlin. It mirrors `ios/Core`, and both speak to `server/src/sync`. Change them together.
 - `app/`: the screens, camera, location and network. `ui/Wide.kt` puts the same screens beside each other on a tablet.
+- The light meter: `core/.../LightMeter.kt` is the arithmetic and mirrors the iPhone's, `ui/LightReader.kt` the camera and `ui/Meter.kt` the screen.
+- `Outside.kt`: the widget, the tile and the shortcut. They use the same `Store` as the screens.
 - Contact sheets: `core/.../Marks.kt` and `Sheets.kt` mirror the ones in `ios/Core`, and `ui/MarkDrawing.kt` has to draw a mark as `web/src/Marks.jsx` does. `ui/MarkCanvas.kt` handles the pen and fingers, and `SheetStore.kt` keeps the sheets, apart from the shots.
 - `core/src/main/resources/films.txt` is made from the desktop's film list by `node scripts/android-films.js`.
 - Anything added to `Library` or `Roll` has to be optional. The phone reads back copies saved by earlier versions, and one it can't read may hold unsent shots.

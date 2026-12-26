@@ -21,6 +21,7 @@ import com.lukeymorris.glassine.R
 import com.lukeymorris.glassine.SyncState
 import com.lukeymorris.glassine.Tab
 import com.lukeymorris.glassine.core.Change
+import com.lukeymorris.glassine.core.ShotLog
 import com.lukeymorris.glassine.core.Change.Kind
 import com.lukeymorris.glassine.core.asInt
 import com.lukeymorris.glassine.core.asText
@@ -49,6 +50,7 @@ fun SettingsScreen(back: () -> Unit) {
     val nav = LocalNav.current
     val context = LocalContext.current
     val s = store.settings
+    val export = rememberExport()
     var allowed by remember { mutableStateOf(store.location.allowed) }
     LifecycleResumeEffect(Unit) { allowed = store.location.allowed; onPauseOrDispose {} }
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "" }
@@ -66,6 +68,11 @@ fun SettingsScreen(back: () -> Unit) {
                 Group("App") {
                     Choice("Appearance", s.appearance, Appearance.entries.map { it to it.label }) { s.appearance = it }
                     Choice("Open on", store.startPage, store.tabs.map { it to it.label }) { s.startPage = it }
+                }
+            }
+            item {
+                Group("Shot log", if (store.canAdd) "One line for each shot, for Excel, Google Sheets or Numbers." else "The rolls on this $device, one line for each shot. Glassine on your computer can export every roll.") {
+                    RowButton("Export as a spreadsheet (CSV)", Icons.Share, enabled = ShotLog.rolls(store.library).isNotEmpty()) { export(null) }
                 }
             }
             item { Group("Sync") { Item("Computer", store.computer?.name ?: "Not paired", onClick = { nav.open(Screen.Sync) }) { Icon(Icons.Right, null) } } }

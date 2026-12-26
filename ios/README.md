@@ -11,6 +11,7 @@ Logs shots in the field. It works on its own, or syncs with the desktop app over
 - **Stats**: yearly stats, from the desktop app as of the last sync, or worked out on the phone without one.
 - **Frame map**: open a frame to see where it was taken, whether it was logged on the phone or the computer. The map is Apple's, so Apple sees which area you look at.
 - **Widgets**, for the Home and Lock Screen: the roll in the camera and how many frames are shot. The medium one has a button that logs the next frame. **Siri**, Shortcuts, the Action button and, from iOS 18, a control for Control Center and the Lock Screen log a shot too. These shots have no location.
+- **Light meter**, on iPhone: reads the light with the phone's camera, for the whole scene or a spot you place as a shadow, mid-tone or highlight. One dial has every aperture and shutter pair for it. Use the settings, or log the shot from there. **Match another meter** corrects every reading. No picture is saved.
 - **Long exposure**: the time a film needs once the meter says a second or more, from the maker's own data sheet, with a timer that logs the frame. Films without published figures say so.
 - **Shot log**: share a roll, or every roll on the phone, as a CSV spreadsheet.
 - **Settings**: whether shots save your location, vibration, keeping the screen on, light or dark, and which tab opens first.
@@ -63,6 +64,7 @@ With your own Apple Developer account, change the bundle ids of both targets, an
 - `Core/`: the data, the offline queue and the messages. No iPhone needed: `swift test --package-path ios/Core`.
 - `Widgets/`: the widgets and the control. `Shared/` is in both the app and the widgets: the actions behind their buttons and Siri.
 - `Glassine/`: the screens, camera, location and network.
+- `Core/…/LightMeter.swift` is the arithmetic, `LightReader.swift` the camera and `LightMeterView.swift` the screen. The simulator has no camera: `METER_EV=13` in the environment pretends one there, in debug builds. The Android app has the same three.
 - `GlassineUITests/`: logs a roll on a simulated iPhone against a real desktop server (`scripts/ios-test-server.js`). See `.github/workflows/ios.yml`.
 - `GlassineUITests/IPadTests.swift`: marks a contact sheet on a simulated iPad. Skipped on an iPhone. Afterwards, `node scripts/ios-test-server.js check-sheet` looks for the marks.
 - `GlassineUITests/WidgetTests.swift`: puts the widget on the simulator's Home Screen and logs a shot with it. Skipped unless `TEST_RUNNER_WIDGETS=1` is set.

@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- When a long exposure ends. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
@@ -36,6 +38,19 @@
                 <data android:scheme="glassine" android:host="pair" />
             </intent-filter>
         </activity>
+        <!-- Logging without opening the app. See Outside.kt. -->
+        <receiver android:name=".RollWidget" android:exported="false" android:label="@string/widget_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_roll" />
+        </receiver>
+        <receiver android:name=".ShotReceiver" android:exported="false" />
+        <activity android:name=".WidgetSetup" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
+        </activity>
+        <activity android:name=".LogShotActivity" android:excludeFromRecents="true" android:exported="false" android:noHistory="true" android:taskAffinity="" android:theme="@android:style/Theme.NoDisplay" />
+        <service android:name=".LogShotTile" android:exported="true" android:icon="@drawable/tile_log" android:label="@string/tile_log" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
         <!-- Where the camera app puts a reference photo. -->
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -2,6 +2,7 @@ package com.lukeymorris.glassine
 
 import android.Manifest
 import android.app.Application
+import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -18,11 +19,17 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
+import android.widget.TextView
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.core.view.children
+import androidx.core.content.FileProvider
+import com.lukeymorris.glassine.core.Film
 import com.lukeymorris.glassine.core.Mark
 import com.lukeymorris.glassine.core.Wire
 import com.lukeymorris.glassine.core.asDouble
@@ -45,6 +52,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowNetworkCapabilities
 import java.io.File
 import java.net.HttpURLConnection
@@ -78,6 +86,8 @@ class AppTest {
         if (::activity.isInitialized) activity.pause().stop().destroy()
         server?.destroy()
         server?.waitFor()
+        // It remembers the first test's folder, and each test has its own.
+        (FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.get(null) as MutableMap<*, *>).clear()
     }
 
     // The app
@@ -100,10 +110,11 @@ class AppTest {
     private fun back() { ui.runOnUiThread { activity.get().onBackPressedDispatcher.onBackPressed() }; ui.waitForIdle() }
     /** Goes before the name when the same steps are pictured on something else. */
     private var on = ""
-    private fun picture(name: String) {
+    private fun closeSheet() { ui.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss); ui.waitForIdle() }
+    private fun picture(name: String, of: Window? = null) {
         ui.waitForIdle()
         ui.runOnUiThread {
-            val view = activity.get().window.decorView
+            val view = (of ?: activity.get().window).decorView
             val b = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(b))
             File("build/screens").apply { mkdirs() }.resolve("$on$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -617,6 +628,213 @@ class AppTest {
         tap("Use on this phone")
         val stock = ui.onNodeWithText("Stock").fetchSemanticsNode()
         assertTrue(stock.boundsInRoot.top > activity.get().window.decorView.height / 2, "the tabs are along the bottom")
+    }
+
+    // The light meter, long exposures and logging from outside
+
+    private fun loaded() {
+        launch()
+        tap("Use on this phone")
+        ui.runOnUiThread {
+            val store = context.store
+            val lens = store.addLens("Summicron 50mm f/2", 2.0, "")
+            val camera = store.addCamera("Leica M4", "35mm", lens, "")
+            val film = store.film(Film.all.first { it.title == "Ilford HP5 Plus" })
+            store.purchase(null, film, "35mm", 36, 1, 1, null, null, null)
+            store.load(store.library.inStock[0], store.library.camera(camera)!!, 400)
+        }
+        tapRow("Leica M4")
+        see("Log shot 1")
+    }
+    private fun shots() = context.store.library.loaded.single().shots
+    private fun light(ev: Double) { ui.runOnUiThread { context.store.pretendLight = ev }; ui.waitForIdle() }
+    private fun dial() = ui.onNodeWithContentDescription("Aperture and shutter pairs").fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+
+    @Test fun `meters the light`() {
+        context.store.pretendLight = 13.0
+        loaded()
+        tapLabel("Light meter")
+        assertEquals("f/8 at 1/500", dial())
+        see("EV 13.0  ·  ISO 400")
+        picture("70-meter")
+        // A brighter day, then the reading is held.
+        light(14.0)
+        assertEquals("f/8 at 1/1000", dial())
+        tap("Hold")
+        light(9.0)
+        assertEquals("f/8 at 1/1000", dial())
+        tap("Held")
+        light(13.0)
+        // Slide to smaller and wider apertures.
+        ui.onNodeWithContentDescription("Aperture and shutter pairs").performTouchInput { swipe(center, center.copy(x = center.x - 62.dp.toPx() * 1.2f), 400) }
+        ui.waitForIdle()
+        assertEquals("f/11 at 1/250", dial())
+        ui.onNodeWithContentDescription("Aperture and shutter pairs").performTouchInput { click(center.copy(x = center.x - 2 * 62.dp.toPx())) }
+        ui.waitForIdle()
+        assertEquals("f/5.6 at 1/1000", dial())
+        light(15.0)
+        see("Too bright by 2 stops. Use a smaller aperture.")
+        ui.onNodeWithText("Log shot 1").assertIsNotEnabled()
+        picture("71-meter-too-bright")
+        light(13.0)
+        tapLabel("1/1000, keep this shutter")
+        light(11.0)
+        assertEquals("f/2.8 at 1/1000", dial())
+        tapLabel("f/2.8, keep this aperture")
+        light(13.0)
+        tap("Spot")
+        tap("Shadow")
+        assertEquals("f/2.8 at 1/8000".length, dial().length)
+        see("Too bright", true)
+        tap("Whole")
+        // More light for the film, kept with the shot.
+        tapLabel("Adjustments")
+        tapLabel("More, Exposure compensation")
+        tapLabel("More, Exposure compensation")
+        picture("72-meter-adjust", ShadowDialog.getLatestDialog().window!!)
+        closeSheet()
+        ui.onNodeWithContentDescription("Aperture and shutter pairs").performTouchInput { click(center.copy(x = center.x + 2 * 62.dp.toPx())) }
+        ui.waitForIdle()
+        assertEquals("f/5.6 at 1/500", dial())
+        tap("Log shot 1")
+        see("Shot 1 logged")
+        picture("73-meter-logged")
+        tap("Log shot 2")
+        assertEquals(listOf(5.6, 5.6), shots().map { it.aperture })
+        assertEquals(listOf("1/500", "1/500"), shots().map { it.shutter })
+        assertEquals(listOf(1.0, 1.0), shots().map { it.exposureComp })
+        assertEquals(listOf("lens_id", "lens_id"), shots().map { it.assumed })
+        tap("Undo")
+        assertEquals(1, shots().size)
+        tap("Use settings")
+        see("Log shot 2")
+        picture("74-metered-roll")
+        assertEquals(2, ui.onAllNodesWithText("f/5.6").fetchSemanticsNodes().size + ui.onAllNodesWithText("1/500").fetchSemanticsNodes().size)
+
+        // At night the film needs longer than the meter says.
+        light(1.0)
+        tapLabel("Light meter")
+        see("needs about", true)
+        picture("75-meter-night")
+        tap("Timer")
+        see("Expose for")
+        picture("76-long-exposure")
+        press(ui.onAllNodes(hasText("Start ", true) and hasClickAction()).onFirst())
+        see("Get ready to open")
+        SystemClock.sleep(6000)
+        ui.waitUntil("the shutter open", 15_000) { ui.onAllNodesWithText("Shutter closed early").fetchSemanticsNodes().isNotEmpty() }
+        picture("77-timer")
+        tap("Shutter closed early")
+        press(ui.onAllNodes(hasText("Log shot 2 at", true) and hasClickAction()).onFirst())
+        see("Light meter")
+        assertEquals(2, shots().size)
+        back()
+        tap("Undo")
+        assertEquals(1, shots().size)
+
+        // For no film, from the cameras.
+        back()
+        light(13.0)
+        ui.runOnUiThread { context.store.settings.appearance = Appearance.DARK }
+        tapRow("Light meter", "any ISO")
+        picture("78-meter-no-film-dark")
+        tapLabel("Adjustments")
+        tapLabel("Less, ISO")
+        closeSheet()
+        see("EV 13.0  ·  ISO 320")
+    }
+
+    @Test @Config(qualifiers = "w740dp-h360dp-xhdpi") fun `meters with the phone on its side`() {
+        context.store.pretendLight = 5.0
+        loaded()
+        tapLabel("Light meter")
+        see("Slow to hold by hand. Try a tripod.")
+        picture("79-meter-side")
+        tap("Log shot 1")
+        assertEquals("1/2", shots().single().shutter)
+    }
+
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun `meters on a small phone`() {
+        context.store.pretendLight = 13.0
+        loaded()
+        picture("80-roll-small")
+        tapLabel("Light meter")
+        picture("81-meter-small")
+        tap("Log shot 1")
+        assertEquals(1, shots().size)
+    }
+
+    @Test fun `says so without a camera`() {
+        loaded()
+        tapLabel("Light meter")
+        see("This device has no camera.")
+        ui.onNodeWithText("Log shot 1").assertIsNotEnabled()
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-xhdpi") fun `has no meter on a tablet yet`() {
+        startDesktop()
+        launch()
+        open(pairingLink())
+        see("No film loaded")
+        tapLabel("Load film in Leica M4")
+        tapRow("HP5 Plus")
+        tap("Load")
+        see("Log shot 1")
+        assertEquals(false, there("Light meter"))
+    }
+
+    @Test fun `logs without opening the app`() {
+        loaded()
+        val store = context.store
+        val host = AppWidgetManager.getInstance(context)
+        val widget = shadowOf(host).createWidget(RollWidget::class.java, R.layout.widget_roll)
+        fun view() = shadowOf(host).getViewFor(widget)
+        fun text(id: Int) = view().findViewById<TextView>(id).text.toString()
+        fun press(id: Int) { view().findViewById<View>(id).performClick(); shadowOf(Looper.getMainLooper()).idle() }
+        ui.runOnUiThread {
+            host.updateAppWidgetOptions(widget, Bundle().apply { putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300) })
+            showOutside(context, store)
+            assertEquals(listOf("Leica M4", "0", "1"), listOf(R.id.widget_camera, R.id.widget_count, R.id.widget_next).map(::text))
+            press(R.id.widget_log)
+            press(R.id.widget_log)
+            assertEquals(listOf("2", "/ 36", "Undo 2"), listOf(R.id.widget_count, R.id.widget_all, R.id.widget_undo).map(::text))
+            for ((dp, name) in listOf(300 to "82-widget", 150 to "83-widget-small")) {
+                host.updateAppWidgetOptions(widget, Bundle().apply { putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, dp) })
+                showOutside(context, store)
+                val v = view()
+                val d = context.resources.displayMetrics.density
+                val (w, h) = (dp * d).toInt() to (140 * d).toInt()
+                v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+                v.layout(0, 0, w, h)
+                val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                v.draw(Canvas(b))
+                File("build/screens").apply { mkdirs() }.resolve("$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            press(R.id.widget_undo)
+            assertEquals("1", text(R.id.widget_count))
+            store.logOutside()
+        }
+        assertEquals(listOf(1, 2), shots().map { it.number })
+        // Once the app has been opened, only the app undoes.
+        ui.runOnUiThread { store.setActive(true); assertEquals(false, store.canUndoOutside(shots().first().number)); store.undoOutside(store.library.loaded.single().id) }
+        assertEquals(2, shots().size)
+        ui.runOnUiThread { store.finish(store.library.loaded.single()); assertNull(store.logOutside()) }
+        assertEquals(View.VISIBLE, view().findViewById<View>(R.id.widget_empty).visibility)
+    }
+
+    @Test fun `exports the shot log`() {
+        loaded()
+        tap("Log shot 1")
+        tapLabel("More")
+        tap("Export shot log (CSV)")
+        var sent: Intent? = null
+        ui.waitUntil("the share menu", 15_000) { shadowOf(Looper.getMainLooper()).idle(); sent = sent ?: shadowOf(activity.get()).nextStartedActivity; sent != null }
+        assertEquals(Intent.ACTION_CHOOSER, sent!!.action)
+        assertTrue(File(context.cacheDir, "shared").listFiles()!!.single().run { extension == "csv" && "Leica M4,Summicron 50mm f/2,1,1," in readText() })
+        back()
+        tapLabel("Settings")
+        see("Export as a spreadsheet (CSV)")
+        picture("84-settings-export")
     }
 
     @Test fun `refuses a computer with another certificate`() {

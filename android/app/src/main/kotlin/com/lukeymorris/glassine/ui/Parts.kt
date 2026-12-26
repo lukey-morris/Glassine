@@ -22,6 +22,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -33,8 +34,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lukeymorris.glassine.core.Roll
 import com.lukeymorris.glassine.core.Wire
+import com.lukeymorris.glassine.shareShotLog
+import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
+import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -240,3 +245,14 @@ fun Notice(text: String, danger: Boolean = false) = Row(
 /** Shown where a computer on an older version can't send what this screen needs. */
 @Composable
 fun UpdateNote(what: String) = Notice("To $what, update Glassine on your computer to 0.5.0 or later, then sync.")
+
+/** Shares a roll's shot log as a spreadsheet, or every roll's. */
+@Composable
+fun rememberExport(): (Roll?) -> Unit {
+    val store = LocalStore.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var problem by remember { mutableStateOf<String?>(null) }
+    problem?.let { why -> AlertDialog({ problem = null }, { TextButton({ problem = null }) { Text("OK") } }, title = { Text("Couldn't export") }, text = { Text(why) }) }
+    return { roll -> scope.launch { try { shareShotLog(context, store.library, roll) } catch (e: IOException) { problem = "Free up some storage, then try again. (${e.message})" } } }
+}

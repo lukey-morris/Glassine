@@ -8,6 +8,17 @@ func exposureText(_ s: Double) -> String {
     return n % 60 == 0 ? "\(n / 60) min" : "\(n / 60) min \(n % 60) s"
 }
 
+/// "1/250", "8 s" or "2 min".
+func shutterText(_ s: String) -> String { Reciprocity.seconds(s).flatMap { $0 >= 60 ? exposureText($0) : nil } ?? Scales.shown(s) }
+/// What a film needs once the meter says a second or more.
+func longOffer(_ film: String, metered t: Double) -> String {
+    switch Reciprocity.answer(film, metered: t) {
+    case .time(let s) where s > t: "\(exposureText(t)) needs about \(exposureText(s)) on this film"
+    case .open: "This film needs a correction at \(exposureText(t))"
+    default: "Long exposure"
+    }
+}
+
 /// The time a film needs when the meter says a second or more, with a timer.
 struct LongExposureView: View {
     @Environment(\.dismiss) private var dismiss
@@ -86,6 +97,7 @@ private struct ExposureTimer: View {
     @State private var opens = Date.now.addingTimeInterval(3)
     /// How long the shutter was open, once it's closed.
     @State private var open: Double?
+    @State private var wasAwake = false
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 0.05, paused: open != nil)) { t in
@@ -127,8 +139,8 @@ private struct ExposureTimer: View {
             open = seconds
             for _ in 0..<3 { buzz.notificationOccurred(.success); try? await Task.sleep(for: .milliseconds(400)) }
         }
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .onAppear { wasAwake = UIApplication.shared.isIdleTimerDisabled; UIApplication.shared.isIdleTimerDisabled = true }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = wasAwake }
     }
 
     private func sleep(until d: Date) async -> Bool {

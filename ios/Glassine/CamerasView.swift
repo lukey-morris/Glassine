@@ -8,6 +8,7 @@ struct CamerasView: View {
     @State private var loading: Camera?
     @State private var showGear = false
     @State private var adding = false
+    @State private var metering = false
 
     var body: some View {
         @Bindable var store = store
@@ -63,7 +64,11 @@ struct CamerasView: View {
         }
         .navigationTitle("Cameras").navigationBarTitleDisplayMode(.large)
         .syncing()
-        .toolbar { if lib.canManageStock { ToolbarItem(placement: .topBarTrailing) { Button("Gear", systemImage: "camera.badge.ellipsis") { showGear = true } } } }
+        .fullScreenCover(isPresented: $metering) { LightMeterView(library: lib) }
+        .toolbar {
+            if device == "iPhone", !lib.camerasInUse.isEmpty { ToolbarItem(placement: .topBarTrailing) { Button("Light meter", systemImage: "gauge.with.needle") { metering = true } } }
+            if lib.canManageStock { ToolbarItem(placement: .topBarTrailing) { Button("Gear", systemImage: "camera.badge.ellipsis") { showGear = true } } }
+        }
     }
 }
 

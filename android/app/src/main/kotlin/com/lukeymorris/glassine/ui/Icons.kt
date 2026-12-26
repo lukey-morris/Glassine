@@ -50,5 +50,8 @@ object Icons {
     val StarFull by icon(STAR, full = true)
     val Alert by icon("M12 4l9 16H3zM12 10v4.5M12 17v.2")
     val Pin by icon("M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" + circle(12.0, 10.0, 2.5))
+    val Meter by icon("M3.5 17a8.5 8.5 0 0 1 17 0zM12 17l4-6M12 5v3M5.5 10l2 1.2")
+    val Lock by icon("M6 11h12v9h-12zM8.5 11V8a3.5 3.5 0 0 1 7 0v3")
+    val Timer by icon(circle(12.0, 13.5, 7.5) + "M12 9.5v4M9.5 3h5")
     val Double by icon("M8 8h12v12h-12zM16 8V4H4v12h4")
 }
