@@ -53,6 +53,7 @@ Log shots in the field with the Glassine iPhone app (iOS 17 or later), then sync
 - Load and finish rolls, edit any frame, take a **reference photo** for each frame, and scan film boxes into stock. Reference photos show beside your scans when you match them to frames.
 - **Stock**, **Lab**, **Gear** and **Stats** tabs, and a map of where each frame was taken.
 - **Widgets** for the Home and Lock Screen show how far through the roll you are. Log a shot from the medium one, with Siri or with the Action button.
+- **Light meter**: reads the light with the phone's camera, for the whole scene or a spot, and shows every aperture and shutter pair on one dial. Log the shot straight from it. **Match another meter** corrects every reading. No picture is saved.
 - **Long exposures**: the corrected time for your film from its maker's own figures, with a timer.
 - **Export** the shot log as a CSV spreadsheet.
 - Everything is saved on the phone first and kept until the computer confirms it.
@@ -61,9 +62,12 @@ On an **iPad**, there's room for lists and details side by side, and **Contact s
 
 **Syncing:** turn on **Settings → iPhone and iPad** on the computer, choose **Pair an iPhone or iPad** and scan the code with the phone. They sync over your own Wi-Fi, and **Sync iPhone** in the sidebar shows how many changes are waiting. For syncing from anywhere, **cloud sync** is optional and off by default. It works through one small file on a website of your own, and messages are encrypted with a key only your phone and computer have. There's no Glassine account, and cloud sync never sends your scans. See [`relay/`](relay/README.md).
 
-The app isn't on the App Store yet. For now you install it from Xcode on a Mac: see [`ios/`](ios/README.md).
+The app isn't on the App Store yet. It's being tested now: see [Be a tester](#be-a-tester). Developers can also install it from Xcode on a Mac: see [`ios/`](ios/README.md).
 
-An **Android app** with the same shot logger and sync is being tested. To try it, build it from [`android/`](android/README.md). On a tablet, it also shows your contact sheets to mark up with a pen.
+### Android app
+The same shot logger for Android 9 or later, on phones and tablets, with the light meter, long exposure timer, CSV export, a widget and one-tap logging. Use it on its own, or pair it with your computer and sync over your own Wi-Fi or with cloud sync. Every change is saved on the phone first, and it uses none of Google's services, so it works on phones without them too.
+
+On a **tablet**, lists and details sit side by side, and **Sheets** shows your scanned rolls to mark up with a pen, with the same marks as the iPad. It's being tested now: see [Be a tester](#be-a-tester), or build it yourself from [`android/`](android/README.md).
 
 ### Expired film helper
 When you load an expired roll, Glassine works out how many years past expiry it is and suggests a shot ISO using the usual rule of thumb (about one stop over per decade). The suggestion is pre-filled and you can change it.
@@ -195,6 +199,15 @@ Glassine checks GitHub for new versions, downloads them and asks before restarti
 
 Your rolls carry over between versions. On Linux, updating the `.deb` may ask for your password.
 
+## Be a tester
+
+The iPhone, iPad and Android apps are being tested now:
+
+- **iPhone and iPad**: a TestFlight beta, waiting on Apple's review before outside testers can join.
+- **Android phones and tablets**: test builds to install directly (Android 9 or later). Google Play comes later.
+
+Download links will go here as soon as they're available. If you'd like to test before then, email **hello@lukeymorris.com** and say which devices you have, or say so in [Discussions](https://github.com/lukey-morris/Glassine/discussions). Bug reports are especially welcome: [open an issue](https://github.com/lukey-morris/Glassine/issues).
+
 ## Getting started
 
 1. **Choose your photos folder.** On first launch Glassine asks for the folder that holds your scans, with one subfolder per roll:
@@ -235,8 +248,8 @@ Glassine backs this file up every day it's open and keeps the last 30 days. **Se
 ## Roadmap
 
 **Coming next**
-- **iPhone and iPad app on the App Store**, so you don't need Xcode to install it. In progress, no date yet.
-- **Android app**: the same shot logger and sync for Android phones and tablets, with contact sheets to mark up on a tablet. Being tested now.
+- **iPhone and iPad app**: being tested now, with a public TestFlight beta once Apple approves it, then the App Store. No date yet. Want to help? See [Be a tester](#be-a-tester).
+- **Android app** for phones and tablets: being tested now, then Google Play.
 
 **Later**
 - Signed Windows builds, so SmartScreen stops warning.
@@ -303,7 +316,7 @@ I didn't hand-code this. AI tools have been integral to building Glassine. I dec
 
 ## How you can help
 
-Test it, use it, share it, and try to break it. [Open an issue](https://github.com/lukey-morris/Glassine/issues) for a bug, or to tell me what you'd like to see next.
+Test it, use it, share it, and try to break it. To try the phone and tablet apps early, see [Be a tester](#be-a-tester). [Open an issue](https://github.com/lukey-morris/Glassine/issues) for a bug, or to tell me what you'd like to see next.
 
 Donations are always welcome too. If Glassine has saved you some time, you can [leave a tip on Ko-fi](https://ko-fi.com/lukeymorris).
 

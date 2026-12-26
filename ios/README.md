@@ -17,6 +17,10 @@ Logs shots in the field. It works on its own, or syncs with the desktop app over
 - **Settings**: whether shots save your location, vibration, keeping the screen on, light or dark, and which tab opens first.
 - Every change is saved on the phone first and stays there until the computer confirms it.
 
+## Test it
+
+The app is being tested now, and download links will be added here when they're available. To be a tester, email hello@lukeymorris.com and say which devices you have. See [Be a tester](../README.md#be-a-tester).
+
 ## Put it on your iPhone
 
 You need a Mac with Xcode 27 and your Apple Developer account.
