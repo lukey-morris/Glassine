@@ -53,6 +53,7 @@ Log shots in the field with the Glassine iPhone app (iOS 17 or later), then sync
 - Load and finish rolls, edit any frame, take a **reference photo** for each frame, and scan film boxes into stock. Reference photos show beside your scans when you match them to frames.
 - **Stock**, **Lab**, **Gear** and **Stats** tabs, and a map of where each frame was taken.
 - **Widgets** for the Home and Lock Screen show how far through the roll you are. Log a shot from the medium one, with Siri or with the Action button.
+- **Light meter**: reads the light with the phone's camera, for the whole scene or a spot, and shows every aperture and shutter pair on one dial. Log the shot straight from it. **Match another meter** corrects every reading. No picture is saved.
 - **Long exposures**: the corrected time for your film from its maker's own figures, with a timer.
 - **Export** the shot log as a CSV spreadsheet.
 - Everything is saved on the phone first and kept until the computer confirms it.
@@ -64,7 +65,7 @@ On an **iPad**, there's room for lists and details side by side, and **Contact s
 The app isn't on the App Store yet. It's being tested now: see [Be a tester](#be-a-tester). Developers can also install it from Xcode on a Mac: see [`ios/`](ios/README.md).
 
 ### Android app
-The same shot logger for Android 9 or later, on phones and tablets. Use it on its own, or pair it with your computer and sync over your own Wi-Fi or with cloud sync. Every change is saved on the phone first, and it uses none of Google's services, so it works on phones without them too.
+The same shot logger for Android 9 or later, on phones and tablets, with the light meter, long exposure timer, CSV export, a widget and one-tap logging. Use it on its own, or pair it with your computer and sync over your own Wi-Fi or with cloud sync. Every change is saved on the phone first, and it uses none of Google's services, so it works on phones without them too.
 
 On a **tablet**, lists and details sit side by side, and **Sheets** shows your scanned rolls to mark up with a pen, with the same marks as the iPad. It's being tested now: see [Be a tester](#be-a-tester), or build it yourself from [`android/`](android/README.md).
 
@@ -249,7 +250,6 @@ Glassine backs this file up every day it's open and keeps the last 30 days. **Se
 **Coming next**
 - **iPhone and iPad app**: being tested now, with a public TestFlight beta once Apple approves it, then the App Store. No date yet. Want to help? See [Be a tester](#be-a-tester).
 - **Android app** for phones and tablets: being tested now, then Google Play.
-- **Light meter** in the phone apps, using the camera. In development.
 
 **Later**
 - Signed Windows builds, so SmartScreen stops warning.
