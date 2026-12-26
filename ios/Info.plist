@@ -22,7 +22,7 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Glassine uses the camera to scan the pairing code and film boxes, and to take reference photos.</string>
+	<string>Glassine uses the camera to scan the pairing code and film boxes, to take reference photos and to read the light for the light meter.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Glassine syncs your shots with your computer over your Wi-Fi.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

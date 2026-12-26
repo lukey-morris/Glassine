@@ -89,6 +89,7 @@ final class GlassineUITests: XCTestCase {
         shot("1f-timer-done")
         tap(app.buttons["logLong"], toOpen: app.buttons["frame-3"].firstMatch, in: app)
         XCTAssertEqual(log.label, "Log shot 4")
+        useTheMeter(app)
         finishRoll(app)
 
         app.tabBars.buttons["Lab"].tap()
@@ -113,6 +114,51 @@ final class GlassineUITests: XCTestCase {
         shot("1i-pair")
     }
 
+    /// The light meter, with a pretend reading. Leaves the roll as it was.
+    func useTheMeter(_ app: XCUIApplication) {
+        let log = app.buttons["logShot"], dial = app.descendants(matching: .any)["dial"].firstMatch, metered = app.buttons["logMetered"]
+        tap(app.buttons["lightMeter"], toOpen: metered, in: app)
+        XCTAssertEqual(app.staticTexts["reading"].label, "EV 13.0  ·  ISO 200")
+        XCTAssertEqual(dial.value as? String, "f/8 at 1/250")
+        shot("1j-meter")
+        let middle = dial.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: -70, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertEqual(dial.value as? String, "f/11 at 1/125")
+        for _ in 0..<2 { middle.withOffset(CGVector(dx: -124, dy: 0)).tap() }
+        XCTAssertEqual(dial.value as? String, "f/2.8 at 1/2000")
+        XCTAssertFalse(metered.isEnabled, "too fast for the camera")
+        shot("1j-meter-too-bright")
+        middle.withOffset(CGVector(dx: 62, dy: 0)).tap()
+        app.buttons["Spot"].tap()
+        app.buttons["Highlight"].tap()
+        XCTAssertEqual(dial.value as? String, "f/4 at 1/250")
+        shot("1j-meter-spot")
+        app.buttons["Whole"].tap()
+        XCTAssertEqual(dial.value as? String, "f/4 at 1/1000")
+        let more = app.steppers["compensation"].buttons.element(boundBy: 1)
+        tap(app.buttons["Adjustments"], toOpen: more, in: app)
+        more.tap()
+        more.tap()
+        shot("1j-meter-adjust")
+        app.navigationBars["Adjustments"].buttons["Done"].tap()
+        XCTAssertTrue(metered.waitForExistence(timeout: 5))
+        XCTAssertEqual(dial.value as? String, "f/4 at 1/500")
+        tap(metered, toOpen: app.buttons["undoMetered"], in: app)
+        XCTAssertEqual(metered.label, "Log shot 5")
+        shot("1j-meter-logged")
+        app.buttons["undoMetered"].tap()
+        XCTAssertEqual(metered.label, "Log shot 4")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        shot("1j-meter-side")
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
+        tap(app.buttons["Use settings"], toOpen: log, in: app)
+        XCTAssertTrue(app.buttons["f/4"].waitForExistence(timeout: 5) && app.buttons["1/500"].exists, app.debugDescription)
+        XCTAssertEqual(log.label, "Log shot 4")
+        shot("1j-metered-roll")
+    }
+
     func finishRoll(_ app: XCUIApplication) {
         tap(app.navigationBars.buttons["Finish roll"], toOpen: app.staticTexts["Finish this roll?"], in: app)
         shot("finish")
@@ -125,6 +171,7 @@ final class GlassineUITests: XCTestCase {
     func testLogARollAndSyncIt() throws {
         let link = try XCTUnwrap(ProcessInfo.processInfo.environment["PAIR_URL"], "Start scripts/ios-test-server.js first")
         let app = XCUIApplication()
+        app.launchEnvironment["METER_EV"] = "13"
         app.launch()
         XCTAssertTrue(app.buttons["Use on this iPhone"].waitForExistence(timeout: 20))
         shot("1-welcome")

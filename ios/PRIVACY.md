@@ -1,6 +1,6 @@
 # Privacy policy: Glassine for iPhone and iPad
 
-Last updated: 24 December 2026
+Last updated: 26 December 2026
 
 Glassine doesn't collect your data. There's no Glassine account, no advertising, no analytics and no tracking, and nothing you record is sent to the people who make it.
 
@@ -13,7 +13,7 @@ On an iPad paired with your computer, opening a contact sheet gets smaller copie
 ## Permissions
 
 - **Location** saves where a shot was taken, and is used only while a roll is open. You can turn it off in Glassine's Settings or in iPhone Settings.
-- **Camera** scans the pairing code and film boxes, and takes reference photos. Scanning doesn't save a picture.
+- **Camera** scans the pairing code and film boxes, takes reference photos, and reads the light for the light meter. Scanning and metering don't save a picture.
 - **Local network** lets the app find Glassine on your computer.
 
 The app works without location, and without a computer.
