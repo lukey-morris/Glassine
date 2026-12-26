@@ -5,6 +5,8 @@ import SwiftUI
 extension Color {
     /// For fills. Color.accentColor would follow the app's tint, which is black or white.
     static let amber = Color("AccentColor")
+    /// For a thin line, which amber is too pale for on white.
+    static let amberLine = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(named: "AccentColor")! : UIColor(red: 0xE5 / 255, green: 0xA8 / 255, blue: 0x23 / 255, alpha: 1) })
 }
 
 /// The main action: near-black on light, near-white on dark.

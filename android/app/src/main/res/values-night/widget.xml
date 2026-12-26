@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="soft_amber">#4D3F26</color>
     <color name="widget_card">#1C1C1E</color>
     <color name="widget_ink">#F3F3F4</color>
     <color name="widget_faint">#A1A1A8</color>

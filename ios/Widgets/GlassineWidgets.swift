@@ -53,6 +53,7 @@ struct RollWidget: Widget {
 
 private struct RollWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var rendering
     let entry: RollEntry
 
     var body: some View {
@@ -134,7 +135,9 @@ private struct RollWidgetView: View {
                     Text("Log shot").font(.footnote.weight(.semibold))
                     Text("\(r.shots + 1)").font(.system(size: 34, weight: .bold)).monospacedDigit().invalidatableContent()
                 }
-                .foregroundStyle(.black).frame(maxWidth: 124, maxHeight: .infinity).background(amber, in: .rect(cornerRadius: 16))
+                .foregroundStyle(.primary).frame(maxWidth: 124, maxHeight: .infinity)
+                // Tinted, every colour turns into the same one, and only how solid it is shows.
+                .background(rendering == .fullColor ? Color.softAmber : .white.opacity(0.2), in: .rect(cornerRadius: 16))
             }
             .buttonStyle(.plain)
         }

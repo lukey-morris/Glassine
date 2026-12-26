@@ -17,7 +17,9 @@ struct LightMeterView: View {
     @State private var reader = LightReader()
     @State private var spot: CGPoint? // as parts of the picture
     @State private var size = CGSize.zero
+    /// The reading stays as it is, which is as soon as there is one unless it's `constantly`.
     @State private var held = false
+    @AppStorage(Setting.meterConstantly) private var constantly = false
     @State private var light: Double?
     @State private var orDarker = false
     @State private var adjusting = false
@@ -48,9 +50,9 @@ struct LightMeterView: View {
                 if g.size.width > g.size.height {
                     HStack(spacing: 12) {
                         finder
-                        ScrollView { panel }.scrollBounceBehavior(.basedOnSize)
+                        ScrollView { panel(low: true) }.scrollBounceBehavior(.basedOnSize)
                     }
-                } else { VStack(spacing: 10) { finder; panel } }
+                } else { VStack(spacing: 10) { finder; panel() } }
             }
             .padding(.horizontal, 16).padding(.bottom, 8)
             .background(Color(.systemGroupedBackground))
@@ -63,11 +65,8 @@ struct LightMeterView: View {
             try? await Task.sleep(for: .seconds(6))
             if !Task.isCancelled { withAnimation { logged = nil } }
         }
-        .onChange(of: reader.light, initial: true) {
-            guard !held else { return }
-            if case .reads(let ev, let dark) = reader.light { light = LightMeter.smooth(light, ev); orDarker = dark } else { light = nil }
-            if let light { meter.light = light }
-        }
+        .onChange(of: reader.light, initial: true) { take() }
+        .onChange(of: constantly) { held = !constantly && ready; take() }
         .sheet(isPresented: $adjusting) { Adjustments(meter: $meter, hasRoll: roll != nil, camera: store.library.camera(roll?.cameraId)?.name) }
         .sheet(isPresented: Binding(get: { timing != nil }, set: { if !$0 { timing = nil } })) {
             if let roll { LongExposureView(roll: roll, metered: timing) { shoot(shutter: $0) } }
@@ -93,11 +92,25 @@ struct LightMeterView: View {
 
     private func point(at p: CGPoint?) {
         spot = p
+        if p == nil { meter.tone = .midtone }
+        again()
+    }
+
+    /// Reads the light afresh, in the same place.
+    private func again() {
         held = false
         light = nil
-        if p == nil { meter.tone = .midtone }
-        reader.meter(at: p.map { CGPoint(x: $0.x * size.width, y: $0.y * size.height) })
-        if case .reads(let ev, _) = reader.light { light = ev; meter.light = ev } // it's a pretend one, which doesn't change
+        reader.meter(at: spot.map { CGPoint(x: $0.x * size.width, y: $0.y * size.height) })
+        take() // a pretend one is there already
+    }
+
+    private func take() {
+        guard !held else { return }
+        guard case .reads(let ev, let dark, let steady) = reader.light else { light = nil; return }
+        guard constantly || steady else { return }
+        let now = constantly ? LightMeter.smooth(light, ev) : ev
+        light = now; orDarker = dark; meter.light = now
+        held = !constantly
     }
 
     // MARK: What the camera sees, with the reading over it
@@ -122,15 +135,11 @@ struct LightMeterView: View {
         .onTapGesture { p in if ready, reader.canSpot, size.width > 0, size.height > 0 { point(at: CGPoint(x: p.x / size.width, y: p.y / size.height)) } }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .overlay(alignment: .top) {
-            if let light {
-                HStack {
-                    Text("EV \(tenth(light))\(orDarker ? " or darker" : "")  ·  ISO \(plain(meter.iso))").monospacedDigit().tag().accessibilityIdentifier("reading")
-                    Spacer()
-                    Button { held.toggle() } label: {
-                        Text(held ? "Held" : "Hold").fontWeight(held ? .bold : .regular).padding(.horizontal, 16).frame(minHeight: 44)
-                            .background(held ? AnyShapeStyle(.white) : AnyShapeStyle(.black.opacity(0.72)), in: .capsule).foregroundStyle(held ? .black : .white)
-                    }
-                    .buttonStyle(.plain).accessibilityAddTraits(held ? .isSelected : [])
+            if canRead {
+                HStack(spacing: 8) {
+                    if let light { Text("EV\u{a0}\(tenth(light))\(orDarker ? " or darker" : "")  ·  ISO\u{a0}\(plain(meter.iso))").monospacedDigit().tag(minHeight: 44).accessibilityIdentifier("reading") }
+                    Spacer(minLength: 0)
+                    mode
                 }
                 .padding(8)
             }
@@ -151,21 +160,40 @@ struct LightMeterView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if ready {
-                if let said = advice {
+            VStack(spacing: 8) {
+                if ready, let said = advice {
                     HStack(spacing: 8) {
                         Text(said).foregroundStyle(meter.problem == nil ? .white : Color(red: 1, green: 0.76, blue: 0.73)).frame(maxWidth: .infinity, alignment: .leading)
                         if roll != nil, let t = meter.long, meter.problem == nil {
                             Button("Timer") { timing = t }.buttonStyle(.plain).fontWeight(.semibold).padding(.horizontal, 16).frame(minHeight: 44).background(.white, in: .capsule).foregroundStyle(.black)
                         }
                     }
-                    .font(.callout).padding(.leading, 14).padding(.trailing, 4).padding(.vertical, 4).frame(minHeight: 48).background(.black.opacity(0.72), in: .rect(cornerRadius: 14)).padding(10)
-                } else if spot == nil, reader.canSpot { Text("Tap to meter a spot").tag().padding(12).allowsHitTesting(false) }
+                    .font(.callout).padding(.leading, 14).padding(.trailing, 4).padding(.vertical, 4).frame(minHeight: 48).background(.black.opacity(0.72), in: .rect(cornerRadius: 14))
+                } else if ready, constantly, spot == nil, reader.canSpot { Text("Tap to meter a spot").tag().allowsHitTesting(false) }
+                if !constantly, canRead { Button(action: again) { Text(ready ? "Meter again" : "Metering…").fontWeight(.semibold).tag(minHeight: 44).contentShape(.capsule) }.buttonStyle(.plain).disabled(!ready) }
             }
+            .padding(10)
         }
         .foregroundStyle(.white)
         .clipShape(.rect(cornerRadius: 20))
         .frame(minHeight: 120).frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var canRead: Bool { if case .cannot = reader.light { false } else { true } }
+
+    private var mode: some View {
+        HStack(spacing: 0) {
+            ForEach([(false, "Once"), (true, "Live")], id: \.1) { on, name in
+                Button { constantly = on } label: {
+                    Text(name).font(.callout.weight(.semibold)).padding(.horizontal, 14).frame(minWidth: 44, maxHeight: .infinity)
+                        .background { if constantly == on { Capsule().fill(.white) } }.foregroundStyle(constantly == on ? .black : .white)
+                        .padding(3).contentShape(.rect)
+                }
+                .buttonStyle(.plain).accessibilityAddTraits(constantly == on ? .isSelected : [])
+            }
+        }
+        .frame(height: 44).fixedSize().background(.black.opacity(0.72), in: .capsule)
+        .accessibilityElement(children: .contain).accessibilityLabel("Meter the light")
     }
 
     /// One line about the settings that are chosen, when there's something to say.
@@ -184,8 +212,9 @@ struct LightMeterView: View {
 
     // MARK: Under it
 
-    private var panel: some View {
-        VStack(spacing: 10) {
+    /// `low` fits it beside the picture on the smallest iPhone.
+    private func panel(low: Bool = false) -> some View {
+        VStack(spacing: low ? 8 : 10) {
             HStack(spacing: 8) {
                 HStack(spacing: 0) {
                     if spot == nil {
@@ -206,7 +235,7 @@ struct LightMeterView: View {
                 }
                 .buttonStyle(.plain).accessibilityLabel("Adjustments").accessibilityValue(meter.compensation == 0 ? "" : halves(meter.compensation))
             }
-            Dial(meter: $meter, ready: ready)
+            Dial(meter: $meter, ready: ready, low: low)
             if let roll {
                 HStack(spacing: 8) {
                     Button { next = chosen; dismiss() } label: {
@@ -214,7 +243,7 @@ struct LightMeterView: View {
                     }
                     .buttonStyle(.plain)
                     Button { shoot() } label: { Text("Log shot \(roll.nextNumber)").font(.title3.bold()).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, minHeight: 50) }
-                        .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: 20)).tint(Color.amber).foregroundStyle(ready && meter.canShoot ? .black : .secondary)
+                        .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: 20)).tint(Color.softAmber).foregroundStyle(ready && meter.canShoot ? Color.primary : .secondary)
                         .accessibilityIdentifier("logMetered")
                 }
                 .disabled(!ready || !meter.canShoot).opacity(ready && meter.canShoot ? 1 : 0.5)
@@ -225,58 +254,66 @@ struct LightMeterView: View {
     private func segment(_ name: String, _ on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(name).font(.callout.weight(on ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 2).frame(maxWidth: .infinity, minHeight: 44)
-                .background(on ? Color.amber.opacity(0.25) : .clear, in: .rect(cornerRadius: 9)).contentShape(.rect)
+                .background(on ? Color.softAmber : .clear, in: .rect(cornerRadius: 9)).contentShape(.rect)
         }
         .buttonStyle(.plain).disabled(!ready).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
 private extension View {
-    func tag() -> some View { font(.callout).padding(.horizontal, 12).padding(.vertical, 6).background(.black.opacity(0.72), in: .capsule).foregroundStyle(.white) }
+    func tag(minHeight: CGFloat = 0) -> some View { font(.callout).padding(.horizontal, 14).padding(.vertical, 6).frame(minHeight: minHeight).background(.black.opacity(0.72), in: .rect(cornerRadius: 22)).foregroundStyle(.white) }
 }
 
-/// The aperture and shutter, and under them every other pair that gives the same exposure.
+/// The aperture and shutter, and under them every other pair that gives the same exposure, on a scale of stops that moves under a line.
 private struct Dial: View {
     @Binding var meter: LightMeter
-    let ready: Bool
-    @State private var from: Double?
+    let ready: Bool, low: Bool
+    /// Where a drag began, and the slip then: the rows keep their places until it ends.
+    @State private var from: (stops: Double, slip: Double)?
     @State private var width: CGFloat = 0
     @AppStorage(Setting.vibrate) private var vibrate = true
-    private let stop: CGFloat = 62
+    private let stop: CGFloat = 70
 
     var body: some View {
+        let chosen = meter.settled, slip = from?.slip ?? meter.slip
         VStack(spacing: 6) {
             HStack(spacing: 0) {
-                big(ready ? apertureText(meter.aperture)! : "–", "aperture", .aperture)
-                big(ready ? shutterText(meter.shutter) : "–", "shutter", .shutter)
+                big(ready ? apertureText(chosen.aperture)! : "–", "aperture", .aperture)
+                big(ready ? shutterText(chosen.shutter) : "–", "shutter", .shutter)
             }
             ZStack {
-                RoundedRectangle(cornerRadius: 12).fill(Color.amber).frame(width: stop, height: 70)
                 ForEach(meter.apertures, id: \.self) { a in
-                    let off = meter.offset(aperture: a)
-                    mark(plain(a), off, chosen: a == meter.aperture, hidden: abs(LightMeter.stops(aperture: a) - LightMeter.stops(aperture: meter.aperture)) < 0.4).offset(x: off * stop, y: -17)
+                    let off = meter.offset(aperture: a) - (meter.keep == .shutter ? slip : 0)
+                    mark(plain(a), off, chosen: a == chosen.aperture, hidden: abs(LightMeter.stops(aperture: a) - LightMeter.stops(aperture: chosen.aperture)) < 0.4).geometryGroup().offset(x: off * stop, y: low ? -30 : -37)
                 }
                 ForEach(LightMeter.shutters, id: \.self) { s in
-                    let off = meter.offset(shutter: s)
-                    mark(shutterText(s), off, chosen: s == meter.shutter, hidden: false).strikethrough(!meter.canUse(shutter: s)).opacity(meter.canUse(shutter: s) ? 1 : 0.4).offset(x: off * stop, y: 17)
+                    let off = meter.offset(shutter: s) - (meter.keep == .aperture ? slip : 0)
+                    mark(shutterText(s), off, chosen: s == chosen.shutter, hidden: false).strikethrough(!meter.canUse(shutter: s)).opacity(meter.canUse(shutter: s) ? 1 : 0.4).geometryGroup().offset(x: off * stop, y: low ? 30 : 37)
+                    // The scale of stops goes with the shutters, with the thirds after each.
+                    ForEach(0..<(s == LightMeter.shutters.last ? 1 : 3), id: \.self) { i in
+                        Rectangle().fill(.secondary).opacity(0.55).frame(width: 2, height: i == 0 ? 20 : 10).offset(x: (off + Double(i) / 3) * stop)
+                    }
                 }
             }
-            .frame(maxWidth: .infinity).frame(height: 84).contentShape(.rect).clipped().opacity(ready ? 1 : 0.3)
+            .frame(maxWidth: .infinity).frame(height: low ? 86 : 104).contentShape(.rect).clipped()
+            .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.16), .init(color: .black, location: 0.84), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing) }
+            .overlay { Capsule().fill(Color.amberLine).frame(width: 4, height: 30) }
+            .opacity(ready ? 1 : 0.3)
             .animation(from == nil ? .spring(duration: 0.3) : nil, value: meter)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .gesture(DragGesture(minimumDistance: 6).onChanged { d in
-                let start = from ?? meter.apertureStops
+                let start = from ?? (meter.apertureStops, meter.slip)
                 from = start
-                meter.slide(to: start - d.translation.width / stop)
+                meter.slide(to: start.stops - d.translation.width / stop)
             }.onEnded { _ in from = nil; meter.settle() })
             .onTapGesture { p in meter.slide(to: meter.apertureStops + ((p.x - width / 2) / stop).rounded()); meter.settle() }
             .allowsHitTesting(ready)
-            .sensoryFeedback(.selection, trigger: from == nil ? 0 : meter.aperture) { _, new in vibrate && new != 0 }
+            .sensoryFeedback(.selection, trigger: from == nil ? 0 : chosen.aperture) { _, new in vibrate && new != 0 }
             .accessibilityElement(children: .ignore).accessibilityIdentifier("dial").accessibilityLabel("Aperture and shutter pairs")
             .accessibilityValue(ready ? "\(apertureText(meter.aperture)!) at \(shutterText(meter.shutter))" : "")
             .accessibilityAdjustableAction { d in if ready { meter.step(smaller: d == .increment) } }
         }
-        .padding(.top, 10).background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 20))
+        .padding(.top, 10).padding(.bottom, low ? 2 : 6).background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 20))
     }
 
     /// Tapping one keeps it there when the light changes.
@@ -292,10 +329,11 @@ private struct Dial: View {
         .buttonStyle(.plain).disabled(!ready).accessibilityLabel(kept ? "\(text), this \(name) stays when the light changes" : "\(text), keep this \(name)").accessibilityAddTraits(kept ? .isSelected : [])
     }
 
+    /// Needs a geometryGroup, or one that becomes the chosen one, and larger, slides ahead of its row.
     /// One that crowds the chosen one isn't shown.
     private func mark(_ text: String, _ off: Double, chosen: Bool, hidden: Bool) -> some View {
-        Text(text).font(.callout.weight(chosen ? .bold : .regular)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(width: stop - 8)
-            .foregroundStyle(abs(off) < 0.5 ? AnyShapeStyle(.black) : AnyShapeStyle(.secondary)).opacity(abs(off) > 6 || (hidden && !chosen) ? 0 : 1)
+        Text(text).font(chosen ? .title3.bold() : .callout).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(width: stop - 4)
+            .foregroundStyle(chosen ? .primary : .secondary).opacity(abs(off) > 6 || (hidden && !chosen) ? 0 : 1)
     }
 }
 

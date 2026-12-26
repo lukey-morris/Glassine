@@ -655,21 +655,31 @@ class AppTest {
         loaded()
         tapLabel("Light meter")
         assertEquals("f/8 at 1/500", dial())
-        see("EV 13.0  ·  ISO 400")
+        see("EV\u00A013.0  ·  ISO\u00A0400")
         picture("70-meter")
-        // A brighter day, then the reading is held.
+        // It has read the light once, and doesn't follow it until asked.
         light(14.0)
+        assertEquals("f/8 at 1/500", dial())
+        tap("Meter again")
         assertEquals("f/8 at 1/1000", dial())
-        tap("Hold")
         light(9.0)
         assertEquals("f/8 at 1/1000", dial())
-        tap("Held")
+        tap("Live")
+        light(8.9)
+        assertEquals("f/8 at 1/30", dial())
+        tap("Once")
+        assertEquals("f/8 at 1/30", dial())
+        light(14.0)
+        assertEquals("f/8 at 1/30", dial())
+        tap("Live")
+        light(13.4) // between two shutters, which still sit in the middle
+        picture("70b-meter-live")
         light(13.0)
         // Slide to smaller and wider apertures.
-        ui.onNodeWithContentDescription("Aperture and shutter pairs").performTouchInput { swipe(center, center.copy(x = center.x - 62.dp.toPx() * 1.2f), 400) }
+        ui.onNodeWithContentDescription("Aperture and shutter pairs").performTouchInput { swipe(center, center.copy(x = center.x - 70.dp.toPx() * 1.2f), 400) }
         ui.waitForIdle()
         assertEquals("f/11 at 1/250", dial())
-        ui.onNodeWithContentDescription("Aperture and shutter pairs").performTouchInput { click(center.copy(x = center.x - 2 * 62.dp.toPx())) }
+        ui.onNodeWithContentDescription("Aperture and shutter pairs").performTouchInput { click(center.copy(x = center.x - 2 * 70.dp.toPx())) }
         ui.waitForIdle()
         assertEquals("f/5.6 at 1/1000", dial())
         light(15.0)
@@ -693,7 +703,7 @@ class AppTest {
         tapLabel("More, Exposure compensation")
         picture("72-meter-adjust", ShadowDialog.getLatestDialog().window!!)
         closeSheet()
-        ui.onNodeWithContentDescription("Aperture and shutter pairs").performTouchInput { click(center.copy(x = center.x + 2 * 62.dp.toPx())) }
+        ui.onNodeWithContentDescription("Aperture and shutter pairs").performTouchInput { click(center.copy(x = center.x + 2 * 70.dp.toPx())) }
         ui.waitForIdle()
         assertEquals("f/5.6 at 1/500", dial())
         tap("Log shot 1")
@@ -741,7 +751,7 @@ class AppTest {
         tapLabel("Adjustments")
         tapLabel("Less, ISO")
         closeSheet()
-        see("EV 13.0  ·  ISO 320")
+        see("EV\u00A013.0  ·  ISO\u00A0320")
     }
 
     @Test @Config(qualifiers = "w740dp-h360dp-xhdpi") fun `meters with the phone on its side`() {

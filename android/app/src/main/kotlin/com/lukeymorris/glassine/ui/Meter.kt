@@ -1,5 +1,6 @@
 package com.lukeymorris.glassine.ui
 
+import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -22,9 +23,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -34,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,6 +54,7 @@ import com.lukeymorris.glassine.core.Notebook
 import com.lukeymorris.glassine.core.Reciprocity
 import com.lukeymorris.glassine.core.Roll
 import com.lukeymorris.glassine.core.Scales
+import com.lukeymorris.glassine.core.Settling
 import com.lukeymorris.glassine.core.asDouble
 import com.lukeymorris.glassine.core.asInt
 import com.lukeymorris.glassine.core.asText
@@ -55,7 +64,7 @@ import kotlin.math.roundToInt
 
 /** ISO speeds to choose from without a roll. */
 private val speeds = listOf(6, 12, 25, 50, 64, 80, 100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 3200, 6400)
-private val STOP = 62.dp
+private val STOP = 70.dp
 
 /** Reads the light with the phone's camera, for the roll it was opened from or for no film at all. */
 @Composable
@@ -78,32 +87,47 @@ fun MeterScreen(screen: Screen.Meter, back: () -> Unit) {
     }
     var spot by remember { mutableStateOf<Offset?>(null) } // as parts of the picture
     var canSpot by remember { mutableStateOf(true) }
-    var held by remember { mutableStateOf(false) }
+    val live = store.settings.meterLive
+    var settling by remember { mutableStateOf<Settling?>(Settling(SystemClock.elapsedRealtime())) } // until it has read once
+    var take by remember { mutableIntStateOf(0) }
     var reading by remember { mutableStateOf<Light>(Light.Waiting) }
     var light by remember { mutableStateOf<Double?>(null) }
     var adjusting by rememberSaveable { mutableStateOf(false) }
     var logged by remember { mutableStateOf<Frame?>(null) }
     LaunchedEffect(logged) { if (logged != null) { delay(6000); logged = null } }
-    LaunchedEffect(light) { light?.let { meter = meter.copy(light = it) } }
+    LaunchedEffect(light, iso, apertures) { light?.let { meter = meter.copy(light = it) } }
     DisposableEffect(Unit) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
 
-    fun point(to: Offset?) { spot = to; held = false; light = null; if (to == null) meter = meter.copy(tone = Tone.MIDTONE) }
+    fun point(to: Offset?) {
+        spot = to
+        light = null
+        settling = Settling(SystemClock.elapsedRealtime())
+        take++
+        if (to == null) meter = meter.copy(tone = Tone.MIDTONE)
+    }
+    fun read(r: Light) {
+        val live = store.settings.meterLive // now, not when this was drawn
+        if (r !is Light.Reads) { if (live || settling != null || r is Light.Cannot) { reading = r; light = null } }
+        else if (live) { reading = r; light = LightMeter.smooth(light, r.ev); settling = null }
+        else settling?.let { s ->
+            val ev = if (store.pretendLight != null) r.ev else s.add(r.ev, SystemClock.elapsedRealtime())
+            if (ev != null) { reading = r; light = ev; settling = null }
+        }
+    }
     val ready = light != null
     val usable = ready && meter.canShoot
 
     val finder: @Composable (Modifier) -> Unit = { m ->
-        Finder(m, spot, held, light, (reading as? Light.Reads)?.orDarker == true, iso, ready, canSpot, meter, roll, { if (canSpot) point(it) }, { held = !held }, {
+        Finder(m, spot, live, reading, light, (reading as? Light.Reads)?.orDarker == true, iso, ready, canSpot, meter, roll, { if (canSpot) point(it) }, { store.settings.meterLive = it }, { point(spot) }, {
             nav.open(Screen.LongExposure(roll!!.id, next + meter.settings))
         }) {
-            LightReader(spot, Modifier.fillMaxSize(), { canSpot = it }) { r ->
-                if (!held) { reading = r; light = (r as? Light.Reads)?.let { LightMeter.smooth(light, it.ev) } }
-            }
+            LightReader(spot, take, Modifier.fillMaxSize(), { canSpot = it }) { read(it) }
             (reading as? Light.Cannot)?.let { CannotRead(it) }
         }
     }
-    val panel: @Composable ColumnScope.() -> Unit = {
+    val panel: @Composable ColumnScope.(Boolean) -> Unit = { low ->
         Modes(spot != null, canSpot, meter, { on -> point(if (on) Offset(0.5f, 0.5f) else null) }, { meter = meter.copy(tone = it) }) { adjusting = true }
-        Dial(meter, ready) { meter = it }
+        Dial(meter, ready, if (low) 86.dp else 112.dp) { meter = it }
         if (roll != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(
                 { nav.hand(next + meter.settings); back() }, Modifier.heightIn(min = 64.dp), usable, RoundedCornerShape(20.dp),
@@ -116,7 +140,7 @@ fun MeterScreen(screen: Screen.Meter, back: () -> Unit) {
                     nav.hand(emptyMap(), logged?.clientId)
                     if (store.settings.vibrate) view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                 },
-                Modifier.weight(1f).heightIn(min = 64.dp), usable, RoundedCornerShape(20.dp), ButtonDefaults.buttonColors(Amber, OnAmber),
+                Modifier.weight(1f).heightIn(min = 64.dp), usable, RoundedCornerShape(20.dp), softButton(),
             ) { Text("Log shot ${roll.nextNumber}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         }
     }
@@ -125,10 +149,10 @@ fun MeterScreen(screen: Screen.Meter, back: () -> Unit) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(inside).consumeWindowInsets(inside)) {
             if (maxWidth > maxHeight) Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), Arrangement.spacedBy(12.dp)) {
                 finder(Modifier.weight(1f).fillMaxHeight())
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp), content = panel)
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) { panel(true) }
             } else Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), Arrangement.spacedBy(10.dp)) {
                 finder(Modifier.fillMaxWidth().weight(1f))
-                panel()
+                panel(false)
             }
             logged?.let { f ->
                 Surface(Modifier.align(Alignment.TopCenter).padding(top = 60.dp).semantics { liveRegion = LiveRegionMode.Polite }, CircleShape, MaterialTheme.colorScheme.inverseSurface) {
@@ -150,8 +174,8 @@ fun MeterScreen(screen: Screen.Meter, back: () -> Unit) {
 /** What the camera sees, with the reading over it. */
 @Composable
 private fun Finder(
-    modifier: Modifier, spot: Offset?, held: Boolean, light: Double?, orDarker: Boolean, iso: Double, ready: Boolean, canSpot: Boolean, meter: LightMeter, roll: Roll?,
-    onSpot: (Offset) -> Unit, onHold: () -> Unit, onLong: () -> Unit, picture: @Composable BoxScope.() -> Unit,
+    modifier: Modifier, spot: Offset?, live: Boolean, reading: Light, light: Double?, orDarker: Boolean, iso: Double, ready: Boolean, canSpot: Boolean, meter: LightMeter, roll: Roll?,
+    onSpot: (Offset) -> Unit, onLive: (Boolean) -> Unit, onAgain: () -> Unit, onLong: () -> Unit, picture: @Composable BoxScope.() -> Unit,
 ) {
     var size by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current
@@ -160,26 +184,38 @@ private fun Finder(
         detectTapGestures { p -> if (size.width > 0 && size.height > 0) current(Offset(p.x / size.width, p.y / size.height)) }
     }) {
         picture()
-        if (light != null) {
-            if (spot != null) Canvas(spot, size, density)
-            Tag("EV ${tenth(light)}${if (orDarker) " or darker" else ""}  ·  ISO ${plain(iso)}", Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 16.dp))
-            Surface(onHold, Modifier.align(Alignment.TopEnd).padding(8.dp).heightIn(min = 44.dp).semantics { selected = held }, shape = CircleShape, color = if (held) Color.White else Shade, contentColor = if (held) Color.Black else Color.White) {
-                Box(Modifier.padding(horizontal = 16.dp), Alignment.Center) { Text(if (held) "Held" else "Hold", fontWeight = if (held) FontWeight.Bold else null) }
+        if (reading is Light.Cannot) return@Box
+        if (light != null && spot != null) Canvas(spot, size, density)
+        Row(Modifier.fillMaxWidth().padding(8.dp), Arrangement.spacedBy(8.dp, Alignment.End), Alignment.CenterVertically) {
+            if (light != null) Box(Modifier.weight(1f), Alignment.CenterStart) {
+                Box(Modifier.heightIn(min = 48.dp).background(Shade, RoundedCornerShape(24.dp)).padding(horizontal = 12.dp), Alignment.Center) {
+                    Text("EV\u00A0${tenth(light)}${if (orDarker) " or darker" else ""}  ·  ISO\u00A0${plain(iso)}", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                }
             }
+            Row(Modifier.background(Shade, CircleShape).selectableGroup()) { Way("Once", !live) { onLive(false) }; Way("Live", live) { onLive(true) } }
         }
-        if (ready) {
-            val said = advice(meter, roll?.film)
+        Column(Modifier.align(Alignment.BottomCenter).padding(8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+            val said = if (ready) advice(meter, roll?.film) else null
             if (said != null) Row(
-                Modifier.align(Alignment.BottomCenter).padding(10.dp).fillMaxWidth().background(Shade, RoundedCornerShape(14.dp)).heightIn(min = 48.dp).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                Modifier.fillMaxWidth().background(Shade, RoundedCornerShape(14.dp)).heightIn(min = 48.dp).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                 Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
             ) {
                 Text(said, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, color = if (meter.problem != null) Color(0xFFFFC2BA) else Color.White, style = MaterialTheme.typography.bodyMedium)
                 if (roll != null && meter.long != null && meter.problem == null) Button(onLong, Modifier.heightIn(min = 40.dp), colors = ButtonDefaults.buttonColors(Color.White, Color.Black)) { Text("Timer") }
             }
-            else if (spot == null && canSpot) Tag("Tap to meter a spot", Modifier.align(Alignment.BottomCenter).padding(12.dp))
+            if (!live) Surface(onAgain, Modifier.heightIn(min = 48.dp), ready, CircleShape, Shade, Color.White) {
+                Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 20.dp), Alignment.Center) { Text(if (ready) "Meter again" else "Metering…", fontWeight = FontWeight.SemiBold) }
+            }
+            else if (said == null && ready && spot == null && canSpot) Tag("Tap to meter a spot", Modifier.padding(4.dp))
         }
     }
 }
+/** One half of the switch between reading once and following the light. */
+@Composable
+private fun Way(name: String, on: Boolean, onClick: () -> Unit) = Box(
+    Modifier.clip(CircleShape).selectable(on, role = Role.RadioButton, onClick = onClick).heightIn(min = 48.dp).padding(4.dp).background(if (on) Color.White else Color.Transparent, CircleShape).heightIn(min = 40.dp).padding(horizontal = 14.dp),
+    Alignment.Center,
+) { Text(name, color = if (on) Color.Black else Color.White, fontWeight = if (on) FontWeight.SemiBold else null, style = MaterialTheme.typography.bodyMedium) }
 private val Shade = Color(0xB8000000)
 
 @Composable
@@ -232,28 +268,29 @@ private fun Modes(spot: Boolean, canSpot: Boolean, meter: LightMeter, onSpot: (B
 }
 @Composable
 private fun RowScope.Segment(name: String, on: Boolean, onClick: () -> Unit) = Box(
-    Modifier.weight(1f).clip(RoundedCornerShape(9.dp)).background(if (on) Amber.copy(alpha = 0.25f) else Color.Transparent).selectable(on, role = Role.RadioButton, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 2.dp),
+    Modifier.weight(1f).clip(RoundedCornerShape(9.dp)).background(if (on) MaterialTheme.colorScheme.primaryContainer else Color.Transparent).selectable(on, role = Role.RadioButton, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 2.dp),
     Alignment.Center,
 ) { Text(name, fontWeight = if (on) FontWeight.SemiBold else null, maxLines = 1, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center) }
 
 /** The aperture and shutter, and under them every other pair that gives the same exposure. */
 @Composable
-private fun Dial(meter: LightMeter, ready: Boolean, onChange: (LightMeter) -> Unit) = Surface(Modifier.fillMaxWidth(), RoundedCornerShape(20.dp), MaterialTheme.colorScheme.surfaceContainer) {
+private fun Dial(meter: LightMeter, ready: Boolean, height: Dp, onChange: (LightMeter) -> Unit) = Surface(Modifier.fillMaxWidth(), RoundedCornerShape(20.dp), MaterialTheme.colorScheme.surfaceContainer) {
     val now by rememberUpdatedState(meter)
     Column {
         Row {
             Big(if (ready) apertureText(meter.aperture)!! else "–", "aperture", meter.keep == Keep.APERTURE, ready) { onChange(meter.keep(Keep.APERTURE)) }
             Big(if (ready) shutterText(meter.shutter) else "–", "shutter", meter.keep == Keep.SHUTTER, ready) { onChange(meter.keep(Keep.SHUTTER)) }
         }
-        var dragging by remember { mutableStateOf(false) }
+        // While it's dragged, both rows move by the same amount. Then the chosen two are exactly in the middle.
+        var lean by remember { mutableStateOf<Double?>(null) }
         val stop = with(LocalDensity.current) { STOP.toPx() }
         val drag = rememberDraggableState { by -> onChange(now.slide(now.apertureStops - by / stop)) }
-        val move = if (dragging) snap<Float>() else spring(dampingRatio = 0.9f, stiffness = 300f)
-        val a by animateFloatAsState(meter.apertureStops.toFloat(), move, label = "aperture")
-        val t by animateFloatAsState(meter.shutterStops.toFloat(), move, label = "shutter")
+        val move = if (lean != null) snap<Float>() else spring(dampingRatio = 0.9f, stiffness = 300f)
+        val a by animateFloatAsState((if (lean != null) meter.apertureStops else LightMeter.stops(meter.aperture)).toFloat(), move, label = "aperture")
+        val t by animateFloatAsState((lean?.let { meter.shutterStops + it } ?: LightMeter.stops(meter.shutter)!!).toFloat(), move, label = "shutter")
         Box(
-            Modifier.fillMaxWidth().height(84.dp).clipToBounds().alpha(if (ready) 1f else 0.3f)
-                .draggable(drag, Orientation.Horizontal, ready, onDragStarted = { dragging = true }, onDragStopped = { dragging = false; onChange(now.settle()) })
+            Modifier.fillMaxWidth().height(height).fadedEdges().alpha(if (ready) 1f else 0.3f)
+                .draggable(drag, Orientation.Horizontal, ready, onDragStarted = { lean = LightMeter.stops(now.shutter)!! - now.shutterStops }, onDragStopped = { lean = null; onChange(now.settle()) })
                 .pointerInput(ready) { if (ready) detectTapGestures { p -> onChange(now.slide(now.apertureStops + ((p.x - size.width / 2) / stop).roundToInt()).settle()) } }
                 .clearAndSetSemantics {
                     contentDescription = "Aperture and shutter pairs"
@@ -266,9 +303,10 @@ private fun Dial(meter: LightMeter, ready: Boolean, onChange: (LightMeter) -> Un
                 },
             Alignment.TopCenter,
         ) {
-            Box(Modifier.padding(top = 6.dp).size(STOP, 70.dp).background(Amber, RoundedCornerShape(12.dp)))
-            for (f in meter.apertures) Mark(plain(f), f == meter.aperture, (LightMeter.stops(f) - a).toFloat(), 8, true, abs(meter.offset(f)) < 0.4)
-            for (s in LightMeter.shutters) Mark(shutterText(s), s == meter.shutter, (t - LightMeter.stops(s)!!).toFloat(), 40, meter.canUse(s), false)
+            val top = if (height < 100.dp) 0 else 4
+            Scale(t)
+            for (f in meter.apertures) Mark(plain(f), f == meter.aperture, (LightMeter.stops(f) - a).toFloat(), top, true, abs(LightMeter.stops(f) - LightMeter.stops(meter.aperture)) < 0.4)
+            for (s in LightMeter.shutters) Mark(shutterText(s), s == meter.shutter, (t - LightMeter.stops(s)!!).toFloat(), height.value.toInt() - 36 - top, meter.canUse(s), false)
         }
     }
 }
@@ -283,14 +321,36 @@ private fun RowScope.Big(text: String, name: String, kept: Boolean, enabled: Boo
     Icon(Icons.Lock, null, Modifier.size(18.dp).alpha(if (kept) 1f else 0.25f))
 }
 
+/** Stops and their thirds, sliding under a line that stays in the middle, as in a camera's viewfinder. */
+@Composable
+private fun Scale(shutter: Float) {
+    val tick = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+    val line = if (MaterialTheme.colorScheme.background.luminance() > 0.5f) Color(0xFFE5A823) else Amber
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        val stop = STOP.toPx()
+        val y = center.y
+        fun bar(x: Float, wide: Float, high: Float, color: Color) = drawLine(color, Offset(x, y - (high - wide) / 2), Offset(x, y + (high - wide) / 2), wide, StrokeCap.Round)
+        val across = (size.width / 2 / stop * 3).toInt() + 3
+        val near = (shutter * 3).roundToInt()
+        for (third in near - across..near + across) bar(center.x + (shutter - third / 3f) * stop, 2.dp.toPx(), (if (third % 3 == 0) 20 else 10).dp.toPx(), tick)
+        bar(center.x, 4.dp.toPx(), 30.dp.toPx(), line)
+    }
+}
+
+/** What reaches the sides fades out instead of being cut off. */
+private fun Modifier.fadedEdges() = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    drawRect(Brush.horizontalGradient(0.02f to Color.Transparent, 0.22f to Color.Black, 0.78f to Color.Black, 0.98f to Color.Transparent), blendMode = BlendMode.DstIn)
+}
+
 /** A setting on the dial, [off] stops from the middle. One that [crowds] the chosen one isn't shown. */
 @Composable
 private fun Mark(text: String, on: Boolean, off: Float, top: Int, can: Boolean, crowds: Boolean) {
     if (abs(off) > 6 || (crowds && !on)) return
     Text(
         text, Modifier.offset { IntOffset((off * STOP.toPx()).roundToInt(), top.dp.roundToPx()) }.width(STOP).alpha(if (can) 1f else 0.4f), textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
-        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 34.sp), fontWeight = if (on) FontWeight.Bold else null, textDecoration = if (can) null else TextDecoration.LineThrough,
-        color = if (abs(off) < 0.5f) OnAmber else MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 34.sp, fontSize = if (on) 17.sp else 15.sp), fontWeight = if (on) FontWeight.Bold else null, textDecoration = if (can) null else TextDecoration.LineThrough,
+        color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 

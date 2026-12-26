@@ -102,6 +102,10 @@ fun Item(title: String, detail: String? = null, modifier: Modifier = Modifier, o
     end()
 }
 
+/** The main button on a screen: a pale yellow. */
+@Composable
+fun softButton() = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+
 /** The row that's open beside its list. */
 fun Modifier.chosen(on: Boolean) = if (!on) this else semantics { selected = true }.drawBehind {
     val edge = 4.dp.toPx()

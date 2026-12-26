@@ -24,6 +24,11 @@ final class WidgetTests: XCTestCase {
         search.tap()
         search.typeText("Glassine")
         let found = home.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Glassine'")).matching(NSPredicate(format: "elementType == %d", XCUIElement.ElementType.cell.rawValue)).firstMatch
+        // A new simulator can take a while to list a new app's widgets, and doesn't add them to a search that's open.
+        for _ in 0..<6 where !found.waitForExistence(timeout: 10) {
+            home.buttons["Clear text"].firstMatch.tap()
+            search.typeText("Glassine")
+        }
         XCTAssertTrue(found.waitForExistence(timeout: 10), home.debugDescription)
         found.tap()
         sleep(2)
@@ -66,6 +71,17 @@ final class WidgetTests: XCTestCase {
         sleep(2)
         XCTAssertFalse(undo.exists, "the app has the shot now")
         XCTAssertTrue(log.label.contains("16"), log.label)
+
+        // Every colour turns into the same one when the Home Screen is tinted.
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)).press(forDuration: 2)
+        XCTAssertTrue(home.buttons["Edit"].waitForExistence(timeout: 8), home.debugDescription)
+        home.buttons["Edit"].tap()
+        home.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Customi'")).firstMatch.tap() // -ise or -ize
+        let tinted = home.buttons["Tinted"].firstMatch
+        XCTAssertTrue(tinted.waitForExistence(timeout: 8), home.debugDescription)
+        tinted.tap()
+        sleep(3)
+        shot("w8-tinted")
     }
 
     private func shot(_ name: String) {

@@ -151,7 +151,7 @@ private fun Controls(rollId: Int, roll: Roll, lib: Library) {
                     next = emptyMap()
                     if (store.settings.vibrate) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 },
-                Modifier.fillMaxWidth().heightIn(min = 76.dp), shape = RoundedCornerShape(20.dp), colors = ButtonDefaults.buttonColors(Amber, OnAmber),
+                Modifier.fillMaxWidth().heightIn(min = 76.dp), shape = RoundedCornerShape(20.dp), colors = softButton(),
             ) { Text("Log shot ${roll.nextNumber}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                 val mine = roll.shots.firstOrNull { it.clientId == undo }
@@ -175,7 +175,7 @@ private fun <T> RowScope.Chip(name: String, shown: String?, chosen: Boolean, val
     Box(Modifier.weight(if (name == "Lens") 1.6f else 1f)) { // names are longer than numbers
         Surface(
             { open = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { contentDescription = if (shown == null) name else "$name, $shown"; role = Role.DropdownList }, shape = CircleShape,
-            color = if (chosen) Amber else MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = if (chosen) OnAmber else MaterialTheme.colorScheme.onSurface,
+            color = if (chosen) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
             Box(Modifier.padding(horizontal = 8.dp), Alignment.Center) { Text(shown ?: name, autoSize = TextAutoSize.StepBased(13.sp, 16.sp, 1.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (chosen) FontWeight.SemiBold else null) }
         }
