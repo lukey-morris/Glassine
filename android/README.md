@@ -19,6 +19,10 @@ A window narrower than 600 dp, such as beside another app, gets the phone's layo
 
 What differs from the iPhone app: a frame's location opens in your maps app, instead of showing a small map.
 
+## Test it
+
+The app is being tested now, and download links will be added here when they're available. To be a tester, email hello@lukeymorris.com and say which devices you have. See [Be a tester](../README.md#be-a-tester).
+
 ## Pair it with your computer
 
 In Glassine on your computer, open **Settings**, turn on sync and choose **Pair an iPhone or iPad**. That code works for Android too. Scan it from the app.
