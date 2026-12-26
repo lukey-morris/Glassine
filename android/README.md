@@ -13,8 +13,9 @@ On a tablet, the tabs move to the side and what you open stays beside its list:
 - **Cameras**: your cameras, the open roll and one of its frames. A new shot's details open as soon as you log it. Choosing another frame, or turning the tablet, saves what you changed.
 - **Stock**: your films, and the rolls of the one you choose.
 - **Lab** and **Stats** are laid out side by side.
+- **Sheets**: your scanned rolls from the computer, to draw on with a pen. See below.
 
-A window narrower than 600 dp, such as beside another app, gets the phone's layout, and so does a phone on its side. Contact sheets, which the iPad has, aren't on Android yet.
+A window narrower than 600 dp, such as beside another app, gets the phone's layout, and so does a phone on its side.
 
 What differs from the iPhone app: a frame's location opens in your maps app, instead of showing a small map.
 
@@ -24,6 +25,15 @@ In Glassine on your computer, open **Settings**, turn on sync and choose **Pair 
 
 - Stock, Lab, Stats and Gear need desktop version 0.5.0 or later.
 - Taking a phone's own rolls across to the computer needs desktop version 0.6.4 or later. With an older one the app says so and keeps them.
+
+## Contact sheets on a tablet
+
+Needs a paired computer with desktop version 1.1.0 or later, and the same Wi-Fi. Sheets you've opened stay on the tablet, so you can mark them anywhere and sync later.
+
+- A pen draws in red, white or yellow, or draws a crop. Fingers scroll and pinch, and tapping a frame opens it large, with Pick, Reject and stars. Turn on **Finger** to draw without a pen.
+- The pen's eraser end, or its button held down, rubs marks out.
+- **Share** makes a PDF or a picture, with or without the marks.
+- Your scans are never changed. The marks also show on your computer and on an iPad.
 
 ## Build it
 
@@ -49,5 +59,6 @@ The app tests tap through the real app against a real desktop server (`scripts/i
 
 - `core/`: the data, the offline queue and the messages, in plain Kotlin. It mirrors `ios/Core`, and both speak to `server/src/sync`. Change them together.
 - `app/`: the screens, camera, location and network. `ui/Wide.kt` puts the same screens beside each other on a tablet.
+- Contact sheets: `core/.../Marks.kt` and `Sheets.kt` mirror the ones in `ios/Core`, and `ui/MarkDrawing.kt` has to draw a mark as `web/src/Marks.jsx` does. `ui/MarkCanvas.kt` handles the pen and fingers, and `SheetStore.kt` keeps the sheets, apart from the shots.
 - `core/src/main/resources/films.txt` is made from the desktop's film list by `node scripts/android-films.js`.
 - Anything added to `Library` or `Roll` has to be optional. The phone reads back copies saved by earlier versions, and one it can't read may hold unsent shots.

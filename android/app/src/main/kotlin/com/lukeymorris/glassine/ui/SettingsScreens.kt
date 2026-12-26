@@ -65,7 +65,7 @@ fun SettingsScreen(back: () -> Unit) {
             item {
                 Group("App") {
                     Choice("Appearance", s.appearance, Appearance.entries.map { it to it.label }) { s.appearance = it }
-                    Choice("Open on", s.startPage, Tab.entries.map { it to it.label }) { s.startPage = it }
+                    Choice("Open on", store.startPage, store.tabs.map { it to it.label }) { s.startPage = it }
                 }
             }
             item { Group("Sync") { Item("Computer", store.computer?.name ?: "Not paired", onClick = { nav.open(Screen.Sync) }) { Icon(Icons.Right, null) } } }
@@ -88,14 +88,15 @@ fun SyncScreen(back: () -> Unit) {
                 Group(note = status(store.sync), noteIsError = store.sync is SyncState.Failed) {
                     Fact("Computer", store.computer?.name)
                     Fact("Last synced", n.syncedAt?.let(::ago)?.let(::sentence) ?: "Not yet")
-                    Fact("Waiting to sync", listOfNotNull(n.waiting.size.takeIf { it > 0 }?.let { counted(it, "change") }, n.waitingPhotos.size.takeIf { it > 0 }?.let { counted(it, "photo") }).joinToString().ifEmpty { "Nothing" })
+                    Fact("Waiting to sync", listOfNotNull(n.waiting.size.takeIf { it > 0 }?.let { counted(it, "change") }, n.waitingPhotos.size.takeIf { it > 0 }?.let { counted(it, "photo") }, store.sheets.unsent.takeIf { it > 0 }?.let { counted(it, "contact sheet change") }).joinToString().ifEmpty { "Nothing" })
                     RowButton("Sync now", Icons.Sync, enabled = store.sync != SyncState.Syncing) { store.syncSoon() }
                 }
             }
-            if (n.refused.isNotEmpty() || n.refusedPhotos.isNotEmpty()) item {
+            if (store.refused > 0) item {
                 Group("Your computer couldn't save these", "They stay on this $device until you try again or discard them.") {
                     for (c in n.refused) Item(name(c), c.error)
                     for (id in n.refusedPhotos) Item("A reference photo", n.photos[id]?.error)
+                    for (c in store.sheets.book.refused) Item("${if (c.type == "marks") "Marks" else "Stars and picks"} on frame ${c.number}${c.rollCode?.let { " of $it" } ?: ""}", c.error)
                     Line()
                     RowButton("Try again") { store.retryRefused() }
                     RowButton("Discard these", danger = true) { discarding = true }
@@ -103,7 +104,7 @@ fun SyncScreen(back: () -> Unit) {
             }
             item {
                 val relay = n.synced.relay
-                Group(note = if (relay == null) "Optional. This phone and your computer sync on the same Wi-Fi. To sync from anywhere, turn on Cloud sync in Glassine on your computer." else "Away from your Wi-Fi, encrypted messages go through your own website. You can turn this off in Glassine on your computer.") {
+                Group(note = if (relay == null) "Optional. This $device and your computer sync on the same Wi-Fi. To sync from anywhere, turn on Cloud sync in Glassine on your computer." else "Away from your Wi-Fi, encrypted messages go through your own website.${if (store.hasSheets) " Contact sheets only sync on your Wi-Fi." else ""} You can turn this off in Glassine on your computer.") {
                     Fact("Cloud sync", relay?.host ?: "Off")
                 }
             }
@@ -112,7 +113,7 @@ fun SyncScreen(back: () -> Unit) {
     }
     if (discarding) Confirm("Discard them for good?", "They haven't reached your computer.", "Discard", onClose = { discarding = false }) { store.discardRefused() }
     if (forgetting) Confirm(
-        "Forget this computer?", if (n.unsent > 0) "What hasn't synced stays on this $device, and is sent when you pair with the same computer again." else "You can pair again at any time.", "Forget",
+        "Forget this computer?", if (store.unsent > 0) "What hasn't synced stays on this $device, and is sent when you pair with the same computer again." else "You can pair again at any time.", "Forget",
         onClose = { forgetting = false },
     ) { store.unpair() }
 }

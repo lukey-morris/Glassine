@@ -56,6 +56,9 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.7.0")
     implementation("androidx.camera:camera-view:1.7.0")
     implementation("com.google.zxing:core:3.6.0")
+    // Drawing on contact sheets: where the pen will be next, and frames that TalkBack can find.
+    implementation("androidx.input:input-motionprediction:1.0.0")
+    implementation("androidx.customview:customview:1.2.0")
 
     testImplementation(kotlin("test-junit"))
     testImplementation("org.robolectric:robolectric:4.18.1")

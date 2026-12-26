@@ -63,7 +63,7 @@ On an **iPad**, there's room for lists and details side by side, and **Contact s
 
 The app isn't on the App Store yet. For now you install it from Xcode on a Mac: see [`ios/`](ios/README.md).
 
-An **Android app** with the same shot logger and sync is being tested. To try it, build it from [`android/`](android/README.md).
+An **Android app** with the same shot logger and sync is being tested. To try it, build it from [`android/`](android/README.md). On a tablet, it also shows your contact sheets to mark up with a pen.
 
 ### Expired film helper
 When you load an expired roll, Glassine works out how many years past expiry it is and suggests a shot ISO using the usual rule of thumb (about one stop over per decade). The suggestion is pre-filled and you can change it.
@@ -115,7 +115,7 @@ A Lightroom-style view of your photos folder: the folder tree on the left (with 
 
 ### Contact sheets and sleeve labels
 - **Click a frame** on a roll's contact sheet to fill the window with it. Swipe or use the arrow keys for the next one, rate it, and choose **Details** for its settings and metadata.
-- **Export contact sheet** saves a roll as a PDF or an image, with your settings and notes under each frame. Marks drawn on an iPad are included, and you can turn them off.
+- **Export contact sheet** saves a roll as a PDF or an image, with your settings and notes under each frame. Marks drawn on a tablet are included, and you can turn them off.
 - **Sleeve labels** print on common label sheets with a QR code. Use **Scan a label** with your computer's camera to open the roll, or scan it with another device that has Glassine installed.
 - **Negative finder**: give a roll a binder and page, and it shows on the roll, its label and its contact sheet.
 
@@ -236,7 +236,7 @@ Glassine backs this file up every day it's open and keeps the last 30 days. **Se
 
 **Coming next**
 - **iPhone and iPad app on the App Store**, so you don't need Xcode to install it. In progress, no date yet.
-- **Android app**: the same shot logger and sync for Android phones. Being tested now.
+- **Android app**: the same shot logger and sync for Android phones and tablets, with contact sheets to mark up on a tablet. Being tested now.
 
 **Later**
 - Signed Windows builds, so SmartScreen stops warning.

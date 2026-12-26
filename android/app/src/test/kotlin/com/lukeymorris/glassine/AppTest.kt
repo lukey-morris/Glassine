@@ -4,7 +4,9 @@ import android.Manifest
 import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Rect
 import android.location.Location
 import android.location.LocationManager
 import android.net.ConnectivityManager
@@ -12,14 +14,21 @@ import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.os.Looper
 import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.core.net.toUri
+import androidx.core.view.children
+import com.lukeymorris.glassine.core.Mark
 import com.lukeymorris.glassine.core.Wire
 import com.lukeymorris.glassine.core.asDouble
 import com.lukeymorris.glassine.core.asInt
 import com.lukeymorris.glassine.core.asText
+import com.lukeymorris.glassine.ui.MarkCanvas
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -60,6 +69,9 @@ class AppTest {
         val connections = context.getSystemService(ConnectivityManager::class.java)
         val wifi = ShadowNetworkCapabilities.newInstance().also { shadowOf(it).addTransportType(NetworkCapabilities.TRANSPORT_WIFI) }
         shadowOf(connections).setNetworkCapabilities(connections.activeNetwork, wifi)
+        // Robolectric's own code for reading pictures has to start on this thread, or it stops the whole test run.
+        val dot = File(context.cacheDir, "dot.png").apply { outputStream().use { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        BitmapFactory.decodeFile(dot.path)
     }
 
     @After fun stop() {
@@ -123,7 +135,7 @@ class AppTest {
     private fun open(link: String) { ui.runOnUiThread { activity.newIntent(Intent(Intent.ACTION_VIEW, link.toUri())) }; ui.waitForIdle() }
     /** Waits for the store. Its timers run on a clock that only moves when told to. */
     private fun wait(what: String, ready: Store.() -> Boolean) = ui.waitUntil(what, 30_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)); context.store.ready() }
-    private fun synced() = wait("synced") { sync == SyncState.Idle && notebook.unsent == 0 && notebook.syncedAt != null }
+    private fun synced() = wait("synced") { sync == SyncState.Idle && unsent == 0 && notebook.syncedAt != null }
 
     /** A first roll with no computer: add a camera and film, shoot, finish, develop and scan it. */
     private fun useAlone(device: String = "phone") {
@@ -300,7 +312,7 @@ class AppTest {
         picture("28-sync-dark")
         back()
         back()
-        for (t in Tab.entries) { tap(t.label); picture("29-${t.label.lowercase()}-dark") }
+        for (t in context.store.tabs) { tap(t.label); picture("29-${t.label.lowercase()}-dark") }
         assertEquals(Appearance.DARK to Tab.STOCK, Settings(context).run { appearance to startPage })
 
         // With the computer away, shots wait on the phone.
@@ -435,6 +447,162 @@ class AppTest {
         val shots = frames(list("/api/rolls?status=at_lab").single())
         assertEquals(listOf<String?>("Half typed", null, "Typed and left", null), shots.map { it.of("notes")?.asText })
         assertEquals(1.0, shots[0].of("exposure_comp")?.asDouble)
+    }
+
+    // Contact sheets
+
+    private fun canvas(): MarkCanvas {
+        fun find(v: View): MarkCanvas? = v as? MarkCanvas ?: (v as? ViewGroup)?.children?.firstNotNullOfOrNull(::find)
+        var found: MarkCanvas? = null
+        ui.waitUntil("a sheet to draw on", 15_000) { found = find(activity.get().window.decorView); found?.isLaidOut == true }
+        return found!!
+    }
+    /** What TalkBack finds on the sheet: "Frame 1, 1 mark" and where it is. */
+    @Suppress("DEPRECATION")
+    private fun onSheet(): Map<String, Rect> = canvas().let { v ->
+        val host = v.accessibilityNodeProvider
+        (0 until 8).mapNotNull { host.createAccessibilityNodeInfo(it) }.associate { n -> n.contentDescription.toString() to Rect().also(n::getBoundsInParent) }
+    }
+    private fun frame(n: Int) = onSheet().entries.single { it.key == "Frame $n" || it.key.startsWith("Frame $n,") }.value
+    /** One touch across a frame, from and to fractions of it. */
+    private fun stroke(n: Int, from: Pair<Double, Double>, to: Pair<Double, Double>, tool: Int = MotionEvent.TOOL_TYPE_STYLUS, button: Int = 0, end: Int = MotionEvent.ACTION_UP) {
+        val at = frame(n)
+        val start = SystemClock.uptimeMillis()
+        val who = arrayOf(MotionEvent.PointerProperties().apply { id = 0; toolType = tool })
+        fun send(action: Int, k: Double, time: Long) {
+            val where = arrayOf(MotionEvent.PointerCoords().apply {
+                x = (at.left + at.width() * (from.first + (to.first - from.first) * k)).toFloat()
+                y = (at.top + at.height() * (from.second + (to.second - from.second) * k)).toFloat()
+                pressure = (0.2 + 0.5 * k).toFloat()
+            })
+            ui.runOnUiThread { canvas().dispatchTouchEvent(MotionEvent.obtain(start, start + time, action, 1, who, where, 0, button, 1f, 1f, 1, 0, InputDevice.SOURCE_STYLUS, 0)) }
+        }
+        send(MotionEvent.ACTION_DOWN, 0.0, 0)
+        if (from != to) for (i in 1..20) send(MotionEvent.ACTION_MOVE, i / 20.0, i * 8L)
+        send(end, 1.0, 170)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600)) // a hand is let through again half a second after the pen
+        ui.waitForIdle()
+    }
+    private fun marked() = onSheet().keys.filter { "mark" in it }
+    private fun pictures() = ui.waitUntil("the pictures", 30_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)); context.store.sheets.run { !loading && book.sheets.values.any { s -> s.frames.all { picture(it) != null } } } }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-xhdpi") fun `marks a contact sheet`() {
+        startDesktop()
+        launch()
+        open(pairingLink())
+        see("Leica M4")
+        synced()
+        tap("Sheets")
+        see("No roll chosen")
+        picture("60-tablet-sheets")
+        tapRow("Kodak Portra 400")
+        pictures()
+        picture("61-tablet-sheet")
+        assertEquals(8, onSheet().size)
+
+        stroke(1, 0.2 to 0.2, 0.6 to 0.7)
+        assertEquals(listOf("Frame 1, 1 mark"), marked())
+        tapLabel("Yellow pencil")
+        stroke(2, 0.1 to 0.5, 0.9 to 0.5)
+        tapLabel("White pencil")
+        stroke(3, 0.3 to 0.3, 1.2 to 0.6) // over the edge, onto the next frame
+        tapLabel("Crop")
+        stroke(4, 0.25 to 0.25, 0.75 to 0.75) // the upright one
+        assertEquals(4, marked().size)
+        tapLabel("Undo")
+        assertEquals(3, marked().size)
+        tapLabel("Redo")
+        assertEquals(4, marked().size)
+        // A finger or palm draws nothing, and a line Android takes back leaves nothing.
+        stroke(5, 0.2 to 0.2, 0.6 to 0.7, MotionEvent.TOOL_TYPE_FINGER)
+        stroke(5, 0.2 to 0.2, 0.6 to 0.7, end = MotionEvent.ACTION_CANCEL)
+        assertEquals(4, marked().size)
+        // The pen's other end and its button rub out.
+        stroke(2, 0.5 to 0.2, 0.5 to 0.8, MotionEvent.TOOL_TYPE_ERASER)
+        assertEquals(3, marked().size)
+        tapLabel("Undo")
+        assertEquals(4, marked().size)
+        tapLabel("Red pencil")
+        stroke(2, 0.5 to 0.2, 0.5 to 0.8, button = MotionEvent.BUTTON_STYLUS_PRIMARY)
+        assertEquals(3, marked().size)
+        tapLabel("Undo")
+        tapLabel("Draw with a finger")
+        stroke(6, 0.5 to 0.5, 0.5 to 0.5, MotionEvent.TOOL_TYPE_FINGER)
+        assertEquals(5, marked().size, "a dot")
+        tapLabel("Draw with a finger")
+        picture("62-tablet-marked")
+
+        // A tap opens the frame.
+        stroke(1, 0.5 to 0.5, 0.5 to 0.5, MotionEvent.TOOL_TYPE_FINGER)
+        see("Pick")
+        tap("Pick")
+        tapLabel("4 stars")
+        ui.waitUntil("the larger picture", 15_000) { context.noBackupFilesDir.walk().any { it.name.endsWith("-large.jpg") } }
+        stroke(1, 0.2 to 0.8, 0.8 to 0.8)
+        picture("63-tablet-frame")
+        tapLabel("Next frame")
+        see("Frame 2")
+        back()
+        assertTrue("Frame 1, pick, 4 stars, 2 marks" in onSheet().keys)
+        tapLabel("Hide marks")
+        picture("64-tablet-hidden")
+        tapLabel("Show marks")
+
+        // All of it reached the computer.
+        synced()
+        val roll = list("/api/rolls?status=scanned").single { r -> r.of("id")?.asInt == context.store.sheets.book.rolls!!.single().id }
+        val there = frames(roll)
+        assertEquals(listOf(1, 2, 3, 4, 6), there.filter { it.of("marks")?.asText != null }.map { it.of("number")!!.asInt })
+        assertEquals(listOf<Int?>(1, 4), there[0].run { listOf(of("flag")?.asInt, of("rating")?.asInt) })
+        val first = Wire.json.decodeFromString<List<Mark>>(there[0].of("marks")!!.content)
+        assertEquals(listOf(Mark.Colour.RED, Mark.Colour.RED), first.map { it.colour })
+        // Frame 1 is three wide and two high, so 0.7 of the way down is 0.467 of its width.
+        first[0].points.last().let { assertEquals(0.6, it.x, 0.01); assertEquals(0.467, it.y, 0.01) }
+        assertTrue(first[0].points.first().pressure < first[0].points.last().pressure, "the line gets thicker")
+
+        // The copy to share. Robolectric can't make PDFs, so scripts/android-check.js tries that one.
+        val sheet = context.store.sheets.run { book.sheets.values.single() }
+        val paper = SheetPaper(sheet, context.store.sheets.files(sheet), true)
+        File("build/screens/65-shared.jpg").outputStream().use { paper.jpeg(it) }
+        tapLabel("Share")
+        picture("66-tablet-share")
+        tap("Share as a picture")
+        var sent: Intent? = null
+        ui.waitUntil("the share menu", 15_000) { shadowOf(Looper.getMainLooper()).idle(); sent = sent ?: shadowOf(activity.get()).nextStartedActivity; sent != null }
+        assertEquals(Intent.ACTION_CHOOSER, sent!!.action)
+        assertTrue(File(context.cacheDir, "shared").listFiles()!!.single().run { name.startsWith("Glassine ") && length() > 10_000 })
+
+        // Turned, beside another app, and with the computer away.
+        resize("w800dp-h1280dp-xhdpi")
+        pictures()
+        assertEquals(5, marked().size)
+        picture("67-tablet-sheet-upright")
+        tapLabel("Back")
+        see("5 marked", true)
+        picture("68-tablet-sheets-upright")
+        server!!.destroy()
+        server!!.waitFor()
+        tap("Lab")
+        tap("Open contact sheet")
+        ui.runOnUiThread { context.store.settings.appearance = Appearance.DARK }
+        resize("w600dp-h960dp-xhdpi")
+        pictures()
+        stroke(5, 0.2 to 0.2, 0.6 to 0.7)
+        tapLabel("Clear marks")
+        tap("Clear marks")
+        assertEquals(0, marked().size)
+        tapLabel("Undo")
+        assertEquals(6, marked().size)
+        picture("69-small-tablet-sheet-dark")
+        wait("offline") { sync == SyncState.Offline && unsent > 0 }
+        see("Kodak Portra 400")
+        tapLabel("Back")
+        see("to sync", true)
+        // It's all kept on the tablet.
+        val before = context.store.sheets.book.changes
+        var again = SheetStore(context)
+        ui.waitUntil("everything saved", 10_000) { again = SheetStore(context).also { it.use(context.store.computer, { null }, {}) }; again.book.changes == before }
+        assertEquals(6, again.book.waiting.size)
     }
 
     @Test @Config(qualifiers = "w1280dp-h800dp-xhdpi") fun `works on a tablet without a computer`() {

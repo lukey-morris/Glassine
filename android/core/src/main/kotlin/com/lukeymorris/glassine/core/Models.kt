@@ -213,6 +213,8 @@ data class Library(
     val at: Double? = null,
     /** Set when the computer takes cameras, lenses and film added on the phone. */
     val adds: Int? = null,
+    /** Set when the computer sends contact sheets. */
+    val sheets: Int? = null,
 ) {
     /** Rolls that have been in a camera. */
     internal val shot get() = loaded + (parked ?: emptyList()) + (developing ?: emptyList())

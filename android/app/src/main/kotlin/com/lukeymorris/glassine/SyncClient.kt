@@ -6,6 +6,10 @@ import com.lukeymorris.glassine.core.Computer
 import com.lukeymorris.glassine.core.Library
 import com.lukeymorris.glassine.core.Paired
 import com.lukeymorris.glassine.core.PushResult
+import com.lukeymorris.glassine.core.Sheet
+import com.lukeymorris.glassine.core.SheetBook
+import com.lukeymorris.glassine.core.SheetChange
+import com.lukeymorris.glassine.core.SheetRoll
 import com.lukeymorris.glassine.core.Wire
 import com.lukeymorris.glassine.core.fingerprint
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +32,8 @@ sealed class SyncError(message: String) : Exception(message) {
     class Unreachable : SyncError("Your computer didn't answer. Check that Glassine is open there and both are on the same Wi-Fi.")
     class Busy : SyncError("Your website only takes so many requests at a time. Glassine will try again in a few minutes.")
 }
+
+fun explain(e: Exception) = if (e is SyncError) e.message!! else "Something went wrong. (${e.message ?: e.javaClass.simpleName})"
 
 class Reply(val status: Int, val body: ByteArray, private val headers: (String) -> String?) {
     val text get() = String(body)
@@ -59,27 +65,33 @@ class SyncClient(private val computer: Computer, private val token: String?, pri
 
     suspend fun pair(code: String, name: String): Paired {
         val body = JsonObject(mapOf("code" to JsonPrimitive(code), "name" to JsonPrimitive(name)))
-        return Wire.json.decodeFromString(send("POST", "/sync/pair", body.toString().toByteArray()))
+        return Wire.json.decodeFromString(send("POST", "/sync/pair", body.toString().toByteArray()).text)
     }
     /** Finds the computer without waiting long, for when there's another way to sync. */
     suspend fun find() { send("GET", "/sync/state", wait = 3000) }
-    suspend fun state(): Library = Wire.library(send("GET", "/sync/state"))
-    suspend fun push(changes: List<Change>): List<PushResult> = Wire.results(send("POST", "/sync/push", Wire.push(changes).toByteArray()))
+    suspend fun state(): Library = Wire.library(send("GET", "/sync/state").text)
+    suspend fun push(changes: List<Change>): List<PushResult> = Wire.results(send("POST", "/sync/push", Wire.push(changes).toByteArray()).text)
     suspend fun upload(jpeg: ByteArray, clientId: String) { send("PUT", "/sync/photos/$clientId", jpeg, "image/jpeg") }
 
+    suspend fun sheets(): List<SheetRoll> = Wire.sheets(send("GET", "/sync/sheets").text)
+    suspend fun sheet(id: Int): Sheet = Wire.json.decodeFromString(send("GET", "/sync/sheets/$id").text)
+    suspend fun pushSheets(changes: List<SheetChange>): List<PushResult> = Wire.results(send("POST", "/sync/push", SheetBook.message(changes).toByteArray()).text)
+    /** A smaller copy of a scan. The computer may have to make it first, which takes a while for a large file. */
+    suspend fun scan(id: Int, large: Boolean): ByteArray = send("GET", "/sync/scans/$id${if (large) "?size=large" else ""}", answer = 60_000).body
+
     /** Tries each of the computer's addresses until one answers, then stays with it. */
-    private suspend fun send(method: String, path: String, body: ByteArray? = null, type: String = "application/json", wait: Int = 8000): String = withContext(Dispatchers.IO) {
+    private suspend fun send(method: String, path: String, body: ByteArray? = null, type: String = "application/json", wait: Int = 8000, answer: Int = wait): Reply = withContext(Dispatchers.IO) {
         for (h in host?.let(::listOf) ?: computer.hosts) {
             val reply = try {
                 val c = open(URL(computer.url(h, path))) as HttpsURLConnection
                 c.sslSocketFactory = sockets
                 c.hostnameVerifier = pin
                 c.connectTimeout = wait
-                c.readTimeout = wait
+                c.readTimeout = answer
                 c.exchange(method, body, type, token?.let { mapOf("Authorization" to "Bearer $it") } ?: emptyMap())
             } catch (_: IOException) { continue } // including another computer at this address, with its own certificate
             host = h
-            if (reply.status in 200..299) return@withContext reply.text
+            if (reply.status in 200..299) return@withContext reply
             val why = Wire.error(reply.text) ?: "Your computer answered with an error (${reply.status})."
             throw when {
                 reply.status == 401 -> SyncError.Failed("This device isn't paired with Glassine any more. Forget the computer here, then pair again.")

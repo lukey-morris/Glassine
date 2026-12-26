@@ -11,9 +11,9 @@ import androidx.compose.ui.unit.dp
 /** The desktop app's line icons (web/src/icons.jsx): 24 grid, 1.8 stroke, round ends. */
 object Icons {
     private fun circle(x: Double, y: Double, r: Double) = "M${x - r} ${y}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0z"
-    private fun icon(path: String) = lazy {
+    private fun icon(path: String, full: Boolean = false) = lazy {
         ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
-            .addPath(addPathNodes(path), stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round).build()
+            .addPath(addPathNodes(path), fill = if (full) SolidColor(Color.Black) else null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round).build()
     }
 
     val Camera by icon("M4 8h3l2-3h6l2 3h3v11H4z" + circle(12.0, 13.0, 3.5))
@@ -34,6 +34,20 @@ object Icons {
     val Close by icon("M6 6l12 12M18 6L6 18")
     val Check by icon("M5 12.5l4.5 4.5L19 7.5")
     val Undo by icon("M9 14L4.5 9.5 9 5M5 9.5h9a5 5 0 0 1 0 10h-3")
+    val Redo by icon("M15 14l4.5-4.5L15 5M19 9.5h-9a5 5 0 0 0 0 10h3")
+    val Sheet by icon("M4 5h16v14H4zM4 12h16M9.3 5v14M14.7 5v14")
+    val List by icon("M4 5h16v14H4zM10 5v14M6.5 9h1M6.5 12h1")
+    val Share by icon("M12 15V4M8 7.5L12 3.5l4 4M7 11H5v9h14v-9h-2")
+    val Crop by icon("M7 3v14h14M3 7h14v14")
+    val Eraser by icon("M9 19l-5-5 9.5-9.5 6 6L11 19zM8.5 9.5l6 6M9 19h11")
+    val Trash by icon("M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5")
+    val Eye by icon("M3 12c2.5-4 5.5-6 9-6s6.5 2 9 6c-2.5 4-5.5 6-9 6s-6.5-2-9-6z" + circle(12.0, 12.0, 2.5))
+    val EyeOff by icon("M3 12c2.5-4 5.5-6 9-6s6.5 2 9 6c-2.5 4-5.5 6-9 6s-6.5-2-9-6zM4.5 19.5l15-15")
+    val Finger by icon("M9 12.5V5a1.7 1.7 0 0 1 3.4 0v5.5l5 1.2a2 2 0 0 1 1.5 2.3l-.9 4.5a2.5 2.5 0 0 1-2.5 2h-3a3 3 0 0 1-2.3-1.1L5.8 14.8a1.5 1.5 0 0 1 2.2-2z")
+    val Flag by icon("M6 21V4h12l-3 4.5 3 4.5H6")
+    private const val STAR = "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z"
+    val Star by icon(STAR)
+    val StarFull by icon(STAR, full = true)
     val Alert by icon("M12 4l9 16H3zM12 10v4.5M12 17v.2")
     val Pin by icon("M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" + circle(12.0, 10.0, 2.5))
     val Double by icon("M8 8h12v12h-12zM16 8V4H4v12h4")

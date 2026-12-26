@@ -1,4 +1,4 @@
-// Pictures with the grease pencil marks drawn on them with an iPad. How a mark is stored: server/src/sync/marks.js.
+// Pictures with the grease pencil marks drawn on them with a tablet. How a mark is stored: server/src/sync/marks.js.
 import { useState } from 'react';
 
 const COLOURS = { red: '#d6241f', white: '#fff', yellow: '#ffd23e' };
@@ -42,7 +42,7 @@ export function MarkedImage({ marks = [], paper = false, ...img }) {
     <>
       <img {...img} ref={marks.length ? (e) => { if (e?.complete) seen(e); } : undefined} onLoad={(e) => seen(e.currentTarget)} />
       {marks.length > 0 && ratio && (
-        <svg className="marks" viewBox={`0 0 1 ${ratio}`} role="img" aria-label="Marked on the iPad" fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <svg className="marks" viewBox={`0 0 1 ${ratio}`} role="img" aria-label="Marked on a tablet" fill="none" strokeLinecap="round" strokeLinejoin="round">
           {marks.map((m, i) => <Mark key={i} m={m} paper={paper} />)}
         </svg>
       )}
