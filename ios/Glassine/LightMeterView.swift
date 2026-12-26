@@ -123,7 +123,7 @@ struct LightMeterView: View {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .overlay(alignment: .top) {
             if let light {
-                HStack(alignment: .top) {
+                HStack {
                     Text("EV \(tenth(light))\(orDarker ? " or darker" : "")  ·  ISO \(plain(meter.iso))").monospacedDigit().tag().accessibilityIdentifier("reading")
                     Spacer()
                     Button { held.toggle() } label: {
@@ -294,7 +294,7 @@ private struct Dial: View {
 
     /// One that crowds the chosen one isn't shown.
     private func mark(_ text: String, _ off: Double, chosen: Bool, hidden: Bool) -> some View {
-        Text(text).font(.callout.weight(chosen ? .bold : .regular)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(width: stop)
+        Text(text).font(.callout.weight(chosen ? .bold : .regular)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(width: stop - 8)
             .foregroundStyle(abs(off) < 0.5 ? AnyShapeStyle(.black) : AnyShapeStyle(.secondary)).opacity(abs(off) > 6 || (hidden && !chosen) ? 0 : 1)
     }
 }
@@ -332,7 +332,7 @@ private struct Adjustments: View {
             .navigationTitle("Adjustments").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large]).presentationBackground(Color(.systemGroupedBackground)) // the picture is dark behind it
     }
 }
 

@@ -162,7 +162,7 @@ private fun Finder(
         picture()
         if (light != null) {
             if (spot != null) Canvas(spot, size, density)
-            Tag("EV ${tenth(light)}${if (orDarker) " or darker" else ""}  ·  ISO ${plain(iso)}", Modifier.align(Alignment.TopStart).padding(12.dp))
+            Tag("EV ${tenth(light)}${if (orDarker) " or darker" else ""}  ·  ISO ${plain(iso)}", Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 16.dp))
             Surface(onHold, Modifier.align(Alignment.TopEnd).padding(8.dp).heightIn(min = 44.dp).semantics { selected = held }, shape = CircleShape, color = if (held) Color.White else Shade, contentColor = if (held) Color.Black else Color.White) {
                 Box(Modifier.padding(horizontal = 16.dp), Alignment.Center) { Text(if (held) "Held" else "Hold", fontWeight = if (held) FontWeight.Bold else null) }
             }
