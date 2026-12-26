@@ -9,7 +9,7 @@ import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
 enum class Appearance(val label: String) { SYSTEM("Same as Android"), LIGHT("Light"), DARK("Dark") }
-enum class Tab(val label: String) { CAMERAS("Cameras"), STOCK("Stock"), LAB("Lab"), STATS("Stats") }
+enum class Tab(val label: String) { CAMERAS("Cameras"), STOCK("Stock"), LAB("Lab"), SHEETS("Sheets"), STATS("Stats") }
 
 /** What can be changed in Settings, and small things worth remembering. Kept on this phone only. */
 class Settings(context: Context) {
@@ -24,6 +24,9 @@ class Settings(context: Context) {
     var keepAwake by flag("keepAwake", false)
     var appearance by choice("appearance", Appearance.SYSTEM, Appearance.entries)
     var startPage by choice("startPage", Tab.CAMERAS, Tab.entries)
+    /** On contact sheets. Otherwise only a pen draws, and fingers scroll. */
+    var drawWithFinger by flag("drawWithFinger", false)
+    var shareMarks by flag("shareMarks", true)
     /** Where the last film went; empty for not set. */
     var storage by Kept(prefs.getString("storage", "fridge") ?: "") { prefs.edit { putString("storage", it) } }
 

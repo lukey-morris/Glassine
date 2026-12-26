@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.util.writeText
 import com.lukeymorris.glassine.core.*
 import com.lukeymorris.glassine.ui.device
+import com.lukeymorris.glassine.ui.isTablet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -46,6 +47,7 @@ sealed interface SyncState {
 class Store(private val context: Context) {
     val settings = Settings(context)
     val location = LocationFinder(context)
+    val sheets = SheetStore(context)
 
     private val book: Notebook
     /** A snapshot, for reading. */
@@ -85,7 +87,17 @@ class Store(private val context: Context) {
         notebook = book.copy()
         library = book.library
         location.onFix = ::placeFound
+        openSheets()
     }
+
+    /** Contact sheets are for a tablet's larger screen, and come from the computer. */
+    val hasSheets get() = context.isTablet
+    val tabs get() = Tab.entries.filter { it != Tab.SHEETS || hasSheets }
+    val startPage get() = settings.startPage.takeIf { it in tabs } ?: Tab.CAMERAS
+    private fun openSheets() = sheets.use(computer, { computer?.let { c -> token?.let { SyncClient(c, it, ::openLocal) } } }, ::syncSoon)
+    /** Everything the computer doesn't have yet. */
+    val unsent get() = notebook.unsent + sheets.unsent
+    val refused get() = notebook.refused.size + notebook.refusedPhotos.size + sheets.book.refused.size
 
     private fun load(): Notebook {
         val file = AtomicFile(notebookFile)
@@ -118,7 +130,7 @@ class Store(private val context: Context) {
     fun startAlone() { change { book.start() }; settings.alone = true }
     val started get() = computer != null || settings.alone
 
-    private val device get() = context.resources.configuration.device
+    private val device get() = context.device
 
     /** Whether this phone looks after the whole library. Paired, it's a companion: gear, new films and scanning are the computer's. */
     val canAdd get() = computer == null
@@ -149,6 +161,7 @@ class Store(private val context: Context) {
                 cloud = null
                 change(send = false) { paired(c.fingerprint) }
                 computer = c
+                openSheets()
                 settings.alone = false
                 syncSoon()
             } catch (e: Exception) { pairingError = explain(e) } finally { pairing = false }
@@ -162,6 +175,7 @@ class Store(private val context: Context) {
         token = null
         computer = null
         cloud = null
+        openSheets()
         pairingFile.delete()
         sync = SyncState.Idle
     }
@@ -226,12 +240,13 @@ class Store(private val context: Context) {
                 if (gone()) return
                 if (!book.canTake(fresh)) throw SyncError.Failed("Update Glassine on your computer to version 0.6.4 or later to bring across what you've added on this $device. It's safe here until then.")
                 removeFiles(change(send = false) { refresh(fresh, Instant.now()) })
-            } while (again || book.outgoing().isNotEmpty())
+                if ((hasSheets || sheets.unsent > 0) && fresh.sheets != null) { sheets.sync(client); if (gone()) return }
+            } while (again || book.outgoing().isNotEmpty() || (hasSheets && fresh.sheets != null && sheets.unsent > 0))
             SyncState.Idle
         } catch (_: SyncError.Unreachable) { syncByCloud(token) } catch (e: Exception) { SyncState.Failed(explain(e)) }
         if (gone()) return
         sync = result
-        if (book.unsent > 0) {
+        if (unsent > 0) {
             // Web hosts block whoever asks too often, so slow down while waiting for the computer to collect.
             waits = if (result == SyncState.Left || result == SyncState.Busy) min(waits + 1, 4) else 0
             val pause = if (waits == 0) 30L else min(30L shl waits, 300)
@@ -252,15 +267,14 @@ class Store(private val context: Context) {
             if (book.synced.relay == null) return SyncState.Offline // it was turned off
             for (id in book.waitingPhotos) if (!photoFile(book.photos.getValue(id).file).exists()) change(send = false) { refusedPhoto(id, "The photo is missing from this $device") }
             do { again = false; cloud.leave(book.letter(), ::read) } while (again)
-            if (book.unsent > 0) SyncState.Left else SyncState.Idle
+            if (book.unsent > 0) SyncState.Left else if (sheets.unsent > 0) SyncState.Offline else SyncState.Idle // marks only go by Wi-Fi
         } catch (_: SyncError.Busy) { SyncState.Busy } catch (_: SyncError.Unreachable) { SyncState.Offline } catch (e: Exception) { SyncState.Failed(explain(e)) }
     }
 
     private suspend fun read(file: String): ByteArray? = withContext(Dispatchers.IO) { runCatching { photoFile(file).readBytes() }.getOrNull() }
-    private fun explain(e: Exception) = if (e is SyncError) e.message!! else "Something went wrong. (${e.message ?: e.javaClass.simpleName})"
 
-    fun retryRefused() = change { retry() }
-    fun discardRefused() = removeFiles(change { discardRefused() })
+    fun retryRefused() { sheets.retry(); change { retry() } }
+    fun discardRefused() { sheets.discardRefused(); removeFiles(change { discardRefused() }) }
 
     // Logging
 

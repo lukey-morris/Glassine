@@ -142,7 +142,7 @@ export function ExportSheet({ roll, onClose }) {
         </label>
         <label className="check"><input type="checkbox" checked={v.notes} onChange={(e) => set({ notes: e.target.checked })} /> Shot notes under each frame</label>
         <label className="check"><input type="checkbox" checked={v.settings} onChange={(e) => set({ settings: e.target.checked })} /> Lens, aperture, shutter, place and date</label>
-        {roll.frames?.some((f) => f.marks) && <label className="check"><input type="checkbox" checked={v.marks} onChange={(e) => set({ marks: e.target.checked })} /> Marks from the iPad</label>}
+        {roll.frames?.some((f) => f.marks) && <label className="check"><input type="checkbox" checked={v.marks} onChange={(e) => set({ marks: e.target.checked })} /> Marks from your tablet</label>}
         <p className="muted small" style={{ margin: 0 }}>The top of the sheet has the roll's film, camera, development and binder details, and a QR code that opens the roll in Glassine.</p>
         <ErrorBox error={error} />
         {saved && <div className="row"><span className="badge green">Saved</span><span className="mono small">{saved}</span><button className="small" onClick={() => window.glassine.reveal(saved)}>Show in folder</button></div>}

@@ -31,6 +31,8 @@ object Wire {
     fun push(changes: List<Change>): String = JsonObject(mapOf("ops" to JsonArray(changes.map { JsonObject(it.message) }))).toString()
     fun results(text: String): List<PushResult> = json.decodeFromString<Results>(text).results
     fun library(text: String): Library = json.decodeFromString<Library>(text).tidied()
+    @Serializable private class SheetList(val sheets: List<SheetRoll>)
+    fun sheets(text: String): List<SheetRoll> = json.decodeFromString<SheetList>(text).sheets
     fun answer(text: String): Answer = json.decodeFromString<Answer>(text).let { it.copy(state = it.state?.tidied()) }
     fun error(text: String): String? = runCatching { (json.parseToJsonElement(text) as JsonObject)["error"]?.jsonPrimitive?.asText }.getOrNull()
 }

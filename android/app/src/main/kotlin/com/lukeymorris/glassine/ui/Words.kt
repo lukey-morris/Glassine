@@ -1,8 +1,11 @@
 package com.lukeymorris.glassine.ui
 
-import android.content.res.Configuration
+import android.content.Context
+import android.graphics.Point
+import android.hardware.display.DisplayManager
+import android.view.Display
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import com.lukeymorris.glassine.core.LocalTime
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -45,5 +48,13 @@ fun ago(millis: Long): String {
 fun List<String?>.dotted() = filterNotNull().joinToString(" · ")
 
 /** What to call what this runs on. */
-val Configuration.device get() = if (smallestScreenWidthDp >= 600) "tablet" else "phone"
-val device @Composable get() = LocalConfiguration.current.device
+val Context.device get() = if (isTablet) "tablet" else "phone"
+val device @Composable get() = LocalContext.current.device
+/** By the whole screen, not the window: a tablet stays one beside another app. A foldable changes as it opens. */
+@Suppress("DEPRECATION")
+val Context.isTablet: Boolean
+    get() {
+        val screen = Point()
+        getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY).getRealSize(screen)
+        return minOf(screen.x, screen.y) >= 600 * resources.displayMetrics.density
+    }

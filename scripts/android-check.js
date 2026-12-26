@@ -89,6 +89,44 @@ try {
   await tap('Stock');
   await see('Move or edit');
   picture('6-tablet-stock');
+
+  // Marks on a contact sheet, with a pen.
+  await tap('Sheets');
+  await tap('Kodak Portra 400');
+  await see('Frame 1');
+  await sleep(4000); // the pictures arrive
+  const [x, y] = (await see('Frame 1')).at;
+  adb('shell', 'input', 'stylus', 'swipe', ...[x - 80, y - 50, x + 90, y + 60, 400].map(String));
+  await see('Frame 1, 1 mark');
+  await tap('Yellow pencil');
+  const [x2, y2] = (await see('Frame 2')).at;
+  adb('shell', 'input', 'stylus', 'swipe', ...[x2 - 90, y2, x2 + 90, y2, 400].map(String));
+  await see('Frame 2, 1 mark');
+  picture('7-tablet-sheet');
+  await tap('Frame 1, 1 mark');
+  await tap('Pick');
+  await sleep(3000); // the larger picture
+  picture('8-tablet-frame');
+  await tap('Back');
+  await see('Frame 1, pick, 1 mark');
+  await see('Synced');
+  const marks = await (async () => {
+    for (let i = 0; i < 20; i++) {
+      await sleep(1000);
+      const get = async (url) => (await fetch(`http://127.0.0.1:47399${url}`)).json();
+      const rolls = await Promise.all((await get('/api/rolls?status=scanned')).map((r) => get(`/api/rolls/${r.id}`)));
+      const found = rolls.find((r) => r.scans.length).frames.filter((f) => f.marks);
+      if (found.length === 2 && found[0].flag === 1) return found;
+    }
+    return [];
+  })();
+  assert.deepEqual(marks.map((f) => [f.number, JSON.parse(f.marks)[0].c]), [[1, 'red'], [2, 'yellow']], 'the marks reached the computer');
+  await tap('Share');
+  await tap('Share as PDF');
+  let menu = false;
+  for (let i = 0; i < 20 && !menu; i++) { await sleep(1000); menu = /topResumedActivity.*(Chooser|Resolver)/i.test(adb('shell', 'dumpsys', 'activity', 'activities').toString()); }
+  picture('9-tablet-share');
+  assert.ok(menu, 'the share menu opened with the PDF');
   console.log('Shots arrived:', frames.map((f) => [f.number, f.taken_at, f.lat, f.lng]));
 } catch (e) {
   console.log(adb('logcat', '-d', '-s', 'AndroidRuntime:E').toString());

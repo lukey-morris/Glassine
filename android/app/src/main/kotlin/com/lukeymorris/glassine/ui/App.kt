@@ -37,6 +37,9 @@ sealed interface Screen {
     @Serializable data class AddFilm(val stockId: Int? = null, val format: String? = null, val once: Boolean = false) : Screen
     @Serializable data class Finished(val rollId: Int) : Screen
     @Serializable data class NextStep(val rollId: Int, val to: String) : Screen
+    /** A contact sheet, and one of its frames large. */
+    @Serializable data class Sheet(val rollId: Int) : Screen
+    @Serializable data class SheetFrame(val rollId: Int, val frameId: Int) : Screen
     @Serializable data object GearList : Screen
     @Serializable data class NewGear(val kind: Gear) : Screen
     @Serializable data class EditGear(val kind: Gear, val id: Int) : Screen
@@ -59,6 +62,8 @@ class Nav(private val stack: SnapshotStateList<Screen>) {
     /** Only the screen on top can go back, so tapping twice doesn't close two. */
     fun close(s: Screen) { if (top == s) stack.removeAt(stack.lastIndex) }
     fun replace(s: Screen, with: Screen) { if (top == s) stack[stack.lastIndex] = with }
+    /** Goes to another tab. */
+    var showTab: (Tab) -> Unit = {}
     /** Back to the tabs. */
     fun home() = stack.clear()
 }
@@ -70,7 +75,9 @@ val LocalNav = staticCompositionLocalOf<Nav> { error("No nav") }
 fun App(store: Store) {
     val stack = rememberSaveable(saver = listSaver<SnapshotStateList<Screen>, String>({ l -> l.map { Wire.json.encodeToString(it) } }, { l -> l.map { Wire.json.decodeFromString<Screen>(it) }.toMutableStateList() })) { mutableStateListOf() }
     val nav = remember(stack) { Nav(stack) }
-    var tab by rememberSaveable { mutableStateOf(store.settings.startPage) }
+    var chosen by rememberSaveable { mutableStateOf(store.startPage) }
+    val tab = chosen.takeIf { it in store.tabs } ?: Tab.CAMERAS // a foldable has one less when it's closed
+    nav.showTab = { chosen = it }
 
     // Paired or forgotten: start from the tabs, or the welcome screen.
     var home by rememberSaveable { mutableStateOf(store.computer?.fingerprint) }
@@ -87,7 +94,7 @@ fun App(store: Store) {
             // What a wide window has open beside its lists. Only what's above that covers the tabs.
             var last by rememberSaveable(stateSaver = kept<List<Screen>>()) { mutableStateOf(emptyList()) }
             val opened = if (wide) panes(tab, stack) else emptyList()
-            val first = if (wide) opened.firstOrNull() ?: firstPane(tab, store, last) else null
+            val first = if (wide) opened.firstOrNull() ?: firstPane(tab, store, last, size.width) else null
             SideEffect {
                 nav.first = first
                 opened.firstOrNull()?.let { s -> if (s !in last) last = last.filter { it::class != s::class } + s }
@@ -100,10 +107,10 @@ fun App(store: Store) {
                     BackHandler { nav.close(top) }
                     Show(top) { nav.close(top) }
                 } else if (!store.started) WelcomeScreen()
-                else if (wide) WideTabs(tab, { tab = it }, inside, states, size.width)
+                else if (wide) WideTabs(tab, { chosen = it }, inside, states, size.width)
                 else {
-                    BackHandler(tab != store.settings.startPage) { tab = store.settings.startPage }
-                    Tabs(tab) { tab = it }
+                    BackHandler(tab != store.startPage) { chosen = store.startPage }
+                    Tabs(tab) { chosen = it }
                 }
             } }
             // A screen that was closed starts afresh the next time.
@@ -133,6 +140,8 @@ private fun Show(s: Screen, back: () -> Unit) = when (s) {
     is Screen.AddFilm -> AddFilmScreen(s, back)
     is Screen.Finished -> FinishedScreen(s.rollId, back)
     is Screen.NextStep -> StepScreen(s.rollId, s.to, back)
+    is Screen.Sheet -> SheetScreen(s.rollId, back)
+    is Screen.SheetFrame -> SheetFrameScreen(s, back)
     Screen.GearList -> GearScreen(back)
     is Screen.NewGear -> NewGearScreen(s.kind, back)
     is Screen.EditGear -> EditGearScreen(s.kind, s.id, back)
@@ -147,7 +156,7 @@ private fun Tabs(tab: Tab, onTab: (Tab) -> Unit) {
         topBar = { TabBar(tab) },
         bottomBar = {
             NavigationBar {
-                for (t in Tab.entries) NavigationBarItem(
+                for (t in LocalStore.current.tabs) NavigationBarItem(
                     selected = t == tab, onClick = { onTab(t) }, label = { Text(t.label) },
                     icon = { Icon(t.icon, null) },
                 )
@@ -156,7 +165,7 @@ private fun Tabs(tab: Tab, onTab: (Tab) -> Unit) {
     ) { TabBody(tab, null, it) }
 }
 
-val Tab.icon get() = when (this) { Tab.CAMERAS -> Icons.Camera; Tab.STOCK -> Icons.Film; Tab.LAB -> Icons.Flask; Tab.STATS -> Icons.Chart }
+val Tab.icon get() = when (this) { Tab.CAMERAS -> Icons.Camera; Tab.STOCK -> Icons.Film; Tab.LAB -> Icons.Flask; Tab.SHEETS -> Icons.Sheet; Tab.STATS -> Icons.Chart }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -181,7 +190,7 @@ fun TabBody(tab: Tab, chosen: Screen?, inside: PaddingValues = PaddingValues()) 
     val states = rememberSaveableStateHolder()
     states.SaveableStateProvider(tab.name) {
         Refreshable(inside) {
-            when (tab) { Tab.CAMERAS -> CamerasTab(it, chosen as? Screen.RollLog); Tab.STOCK -> StockTab(it, chosen as? Screen.Film); Tab.LAB -> LabTab(it); Tab.STATS -> StatsTab(it) }
+            when (tab) { Tab.CAMERAS -> CamerasTab(it, chosen as? Screen.RollLog); Tab.STOCK -> StockTab(it, chosen as? Screen.Film); Tab.LAB -> LabTab(it); Tab.SHEETS -> SheetsTab(it, chosen as? Screen.Sheet); Tab.STATS -> StatsTab(it) }
         }
     }
 }
@@ -201,8 +210,8 @@ private fun Refreshable(inside: PaddingValues, content: @Composable (PaddingValu
 @Composable
 private fun SyncButton(onClick: () -> Unit) {
     val store = LocalStore.current
-    val n = store.notebook.unsent
-    val trouble = store.sync is SyncState.Failed || store.notebook.refused.isNotEmpty() || store.notebook.refusedPhotos.isNotEmpty()
+    val n = store.unsent
+    val trouble = store.sync is SyncState.Failed || store.refused > 0
     TextButton(onClick) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             val colour = if (trouble) MaterialTheme.colorScheme.error else Color.Unspecified

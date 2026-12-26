@@ -52,7 +52,7 @@ export default function ContactSheet({ roll, reload }) {
   };
   return (
     <>
-      {roll.frames.some((f) => f.marks) && <label className="check marks-switch"><input type="checkbox" checked={shown} onChange={(e) => show(e.target.checked)} /> Show marks from the iPad</label>}
+      {roll.frames.some((f) => f.marks) && <label className="check marks-switch"><input type="checkbox" checked={shown} onChange={(e) => show(e.target.checked)} /> Show marks from your tablet</label>}
       <section className="sleeve" aria-label="Contact sheet" ref={ref}>
         {width > 0 && film && strips.map((strip) => {
           const grid = { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` };

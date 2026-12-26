@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -33,12 +34,13 @@ fun panes(tab: Tab, stack: List<Screen>): List<Screen> {
     return when {
         tab == Tab.CAMERAS && first is Screen.RollLog -> if (second is Screen.EditFrame && second.rollId == first.rollId) stack.take(2) else stack.take(1)
         tab == Tab.STOCK && first is Screen.Film -> stack.take(1)
+        tab == Tab.SHEETS && first is Screen.Sheet -> stack.take(1)
         else -> emptyList()
     }
 }
 
 /** What to show first when nothing's been opened: [last] if it's still there. */
-fun firstPane(tab: Tab, store: Store, last: List<Screen>): Screen? = when (tab) {
+fun firstPane(tab: Tab, store: Store, last: List<Screen>, width: Dp): Screen? = when (tab) {
     Tab.CAMERAS -> {
         val lib = store.library
         last.firstOrNull { s -> s is Screen.RollLog && store.roll(s.rollId)?.let { it.status == "loaded" && it.cameraId != null } == true }
@@ -49,6 +51,8 @@ fun firstPane(tab: Tab, store: Store, last: List<Screen>): Screen? = when (tab) 
         last.firstOrNull { s -> s is Screen.Film && films.any { it.stockId == store.notebook.current(s.stockId) && it.format == s.format } }
             ?: films.firstOrNull()?.let { Screen.Film(it.stockId, it.format) }
     }
+    // Without room for the list beside it, going back has to lead to the list.
+    Tab.SHEETS -> if (width < COLUMNS) null else last.firstOrNull { s -> s is Screen.Sheet && store.sheets.book.rolls.orEmpty().any { it.id == s.rollId } }
     else -> null
 }
 
@@ -58,17 +62,18 @@ fun WideTabs(tab: Tab, onTab: (Tab) -> Unit, open: List<Screen>, states: Saveabl
     val store = LocalStore.current
     val nav = LocalNav.current
     fun choose(t: Tab) { if (t != tab) { nav.home(); onTab(t) } }
-    BackHandler(tab != store.settings.startPage) { choose(store.settings.startPage) }
+    BackHandler(tab != store.startPage) { choose(store.startPage) }
     Row(Modifier.fillMaxSize()) {
         NavigationRail(containerColor = MaterialTheme.colorScheme.background) {
             Spacer(Modifier.weight(1f))
-            for (t in Tab.entries) NavigationRailItem(t == tab, { choose(t) }, { Icon(t.icon, null) }, label = { Text(t.label) })
+            for (t in store.tabs) NavigationRailItem(t == tab, { choose(t) }, { Icon(t.icon, null) }, label = { Text(t.label) })
             Spacer(Modifier.weight(1f))
         }
         // The rail and the bar have already kept clear of these edges.
         BoxWithConstraints(Modifier.weight(1f).consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))) {
             val across = maxWidth
-            Column {
+            if (tab == Tab.SHEETS) Sheets(open.firstOrNull() as? Screen.Sheet, states, width, across)
+            else Column {
                 TabBar(tab)
                 Row(Modifier.weight(1f).consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))) {
                     val first = open.firstOrNull()
@@ -108,6 +113,20 @@ private fun RowScope.Cameras(roll: Screen.RollLog?, chosen: Screen.EditFrame?, s
                 else if (beside) Part(details) { Body(PaddingValues()) { item { Empty(Icons.Lens, "No frame chosen", "Each shot's details appear here once you log it.") } } }
             }
         }
+    }
+}
+
+/** The sheet has the whole height, with a bar of its own, so there's as much as possible to draw on. */
+@Composable
+private fun Sheets(open: Screen.Sheet?, states: SaveableStateHolder, width: Dp, across: Dp) {
+    val nav = LocalNav.current
+    val columns = width >= COLUMNS
+    var listed by rememberSaveable { mutableStateOf(true) }
+    val list = if (!columns) across else if (listed || open == null) 320.dp else 0.dp
+    Row {
+        if (list > 0.dp && (columns || open == null)) Part(list, pane = columns) { Column { TabBar(Tab.SHEETS); Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))) { TabBody(Tab.SHEETS, open) } } }
+        if (open != null) Part(if (columns) across - list else across) { Kept(states, 1, open) { if (columns) SheetScreen(open.rollId, null) { listed = !listed } else SheetScreen(open.rollId, nav::home) } }
+        else if (columns) Part(across - list) { Box(Modifier.safeDrawingPadding()) { Empty(Icons.Sheet, "No roll chosen", "Choose a roll to see its contact sheet.") } }
     }
 }
 
