@@ -3,7 +3,7 @@ import SwiftUI
 
 /// What can be changed in Settings. Kept on this iPhone only.
 enum Setting {
-    static let appearance = "appearance", startPage = "startPage", saveLocation = "saveLocation", vibrate = "vibrate", keepAwake = "keepAwake"
+    static let appearance = "appearance", startPage = "startPage", saveLocation = "saveLocation", vibrate = "vibrate", keepAwake = "keepAwake", meterConstantly = "meterConstantly"
 
     /// Where the light meter starts without a roll, and stops to add to every reading.
     static var meterIso: Int { get { UserDefaults.standard.object(forKey: "meterIso") as? Int ?? 400 } set { UserDefaults.standard.set(newValue, forKey: "meterIso") } }

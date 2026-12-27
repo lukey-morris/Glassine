@@ -147,7 +147,7 @@ struct RollView: View {
             Button {
                 shoot()
             } label: { Text("Log shot \(roll.nextNumber)").font(.title2.bold()).frame(maxWidth: .infinity, minHeight: 76) }
-                .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: 20)).tint(Color.amber).foregroundStyle(.black)
+                .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: 20)).tint(Color.softAmber).foregroundStyle(Color.primary)
                 .accessibilityIdentifier("logShot")
             HStack {
                 Button("Undo", systemImage: "arrow.uturn.backward") {

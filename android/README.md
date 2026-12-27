@@ -8,7 +8,7 @@ The same shot logger as [the iPhone app](../ios/README.md), for Android 9 or lat
 
 Out in the field, it also has:
 
-- **Light meter**, on phones: reads the light with the phone's camera, for the whole scene or a spot you place as a shadow, mid-tone or highlight. One dial has every aperture and shutter pair for it. Use the settings, or log the shot from there. **Match another meter** corrects every reading. No picture is saved.
+- **Light meter**, on phones: reads the light with the phone's camera, for the whole scene or a spot you place as a shadow, mid-tone or highlight. It reads once and keeps the settings, or follows the light with **Live**. One dial has every aperture and shutter pair for it. Use the settings, or log the shot from there. **Match another meter** corrects every reading. No picture is saved.
 - **Long exposure**: the time a film needs once the meter says a second or more, from the maker's own data sheet, with a timer that logs the frame.
 - **Without opening the app**: a home screen widget with the frame count and a button that logs the next frame, a **Log a shot** tile for Quick Settings, and the same on a long press of the app's icon. These shots have no location.
 - **Shot log**: share a roll, or every roll on the phone, as a CSV spreadsheet.

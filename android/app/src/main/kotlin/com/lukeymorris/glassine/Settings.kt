@@ -30,6 +30,8 @@ class Settings(context: Context) {
     var shareMarks by flag("shareMarks", true)
     /** Exposure settings the light meter starts from, and thirds of a stop to add to every reading. */
     var meterIso by Kept(prefs.getInt("meterIso", 400)) { prefs.edit { putInt("meterIso", it) } }
+    /** Whether it keeps following the light, or reads it once. */
+    var meterLive by flag("meterLive", false)
     var meterMatch by Kept(prefs.getFloat("meterMatch", 0f).toDouble()) { prefs.edit { putFloat("meterMatch", it.toFloat()) } }
     /** A camera's fastest shutter, by its name: ids change when the phone is paired. */
     fun fastest(camera: String?) = prefs.getString("fastest:${camera ?: ""}", null)?.takeIf { it in LightMeter.fastestShutters } ?: "1/1000"

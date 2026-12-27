@@ -58,13 +58,13 @@ fun CannotRead(c: Light.Cannot) {
 
 /**
  * The camera's picture, and the light it reads: the exposure the phone chooses by itself, turned back into the light it's right for.
- * [spot] is where to read, as parts of the picture, or null for all of it. No picture is kept.
+ * [spot] is where to read, as parts of the picture, or null for all of it. A new [take] reads there again. No picture is kept.
  */
 @Composable
-fun LightReader(spot: Offset?, modifier: Modifier, onCanSpot: (Boolean) -> Unit, onLight: (Light) -> Unit) {
+fun LightReader(spot: Offset?, take: Int, modifier: Modifier, onCanSpot: (Boolean) -> Unit, onLight: (Light) -> Unit) {
     val context = LocalContext.current
     val current by rememberUpdatedState(onLight)
-    LocalStore.current.pretendLight?.let { ev -> LaunchedEffect(ev, spot) { current(Light.Reads(ev)) }; return }
+    LocalStore.current.pretendLight?.let { ev -> LaunchedEffect(ev, spot, take) { current(Light.Reads(ev)) }; return }
 
     val hasCamera = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
     fun allowed() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -104,7 +104,7 @@ fun LightReader(spot: Offset?, modifier: Modifier, onCanSpot: (Boolean) -> Unit,
         }, main)
         onDispose { gone = true; preview?.let { getting.get().unbind(it) } }
     }
-    LaunchedEffect(camera, spot) {
+    LaunchedEffect(camera, spot, take) {
         val c = camera ?: return@LaunchedEffect
         val points = view.meteringPointFactory
         fun action(at: Offset) = FocusMeteringAction.Builder(points.createPoint(at.x * view.width, at.y * view.height, 0.1f), FocusMeteringAction.FLAG_AE).disableAutoCancel().build()

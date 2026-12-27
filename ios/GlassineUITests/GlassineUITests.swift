@@ -110,7 +110,8 @@ final class GlassineUITests: XCTestCase {
         shot("1h-stats")
         XCTAssertFalse(app.buttons["sync"].exists, "there's nothing to sync with")
         tap(app.buttons["Settings"].firstMatch, toOpen: app.navigationBars["Settings"], in: app)
-        tap(labelled("Computer", in: app), toOpen: app.buttons["Scan the code"], in: app)
+        reach(labelled("Computer", in: app), in: app) // off the bottom of a small screen
+        XCTAssertTrue(app.buttons["Scan the code"].waitForExistence(timeout: 8), app.debugDescription)
         shot("1i-pair")
     }
 
@@ -118,20 +119,22 @@ final class GlassineUITests: XCTestCase {
     func useTheMeter(_ app: XCUIApplication) {
         let log = app.buttons["logShot"], dial = app.descendants(matching: .any)["dial"].firstMatch, metered = app.buttons["logMetered"]
         tap(app.buttons["lightMeter"], toOpen: metered, in: app)
-        XCTAssertEqual(app.staticTexts["reading"].label, "EV 13.0  ·  ISO 200")
+        XCTAssertEqual(app.staticTexts["reading"].label, "EV\u{a0}13.0  ·  ISO\u{a0}200")
         XCTAssertEqual(dial.value as? String, "f/8 at 1/250")
         shot("1j-meter")
         let middle = dial.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: -70, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.3)
         XCTAssertEqual(dial.value as? String, "f/11 at 1/125")
-        for _ in 0..<2 { middle.withOffset(CGVector(dx: -124, dy: 0)).tap() }
+        for _ in 0..<2 { middle.withOffset(CGVector(dx: -140, dy: 0)).tap() }
         XCTAssertEqual(dial.value as? String, "f/2.8 at 1/2000")
         XCTAssertFalse(metered.isEnabled, "too fast for the camera")
+        sleep(1) // the dial slides
         shot("1j-meter-too-bright")
-        middle.withOffset(CGVector(dx: 62, dy: 0)).tap()
+        middle.withOffset(CGVector(dx: 70, dy: 0)).tap()
         app.buttons["Spot"].tap()
         app.buttons["Highlight"].tap()
         XCTAssertEqual(dial.value as? String, "f/4 at 1/250")
+        sleep(1) // the dial slides
         shot("1j-meter-spot")
         app.buttons["Whole"].tap()
         XCTAssertEqual(dial.value as? String, "f/4 at 1/1000")
@@ -157,6 +160,49 @@ final class GlassineUITests: XCTestCase {
         XCTAssertTrue(app.buttons["f/4"].waitForExistence(timeout: 5) && app.buttons["1/500"].exists, app.debugDescription)
         XCTAssertEqual(log.label, "Log shot 4")
         shot("1j-metered-roll")
+    }
+
+    /// One reading that stays, then readings that follow the light. The pretend light changes after 3 seconds.
+    func testMeterOnceOrLive() {
+        let app = XCUIApplication()
+        app.launchEnvironment["METER_EV"] = "13.4,10.4"
+        app.launchEnvironment["DEMO"] = "1" // made-up rolls, unless another test left some
+        app.launch()
+        tap(app.tabBars.buttons["Cameras"], toOpen: app.buttons["Light meter"], in: app)
+        let open = app.buttons["Light meter"], reading = app.staticTexts["reading"], dial = app.descendants(matching: .any)["dial"].firstMatch
+        tap(open, toOpen: reading, in: app)
+        shot("m1-locked")
+        sleep(5)
+        XCTAssertEqual(reading.label, "EV\u{a0}13.4  ·  ISO\u{a0}400")
+        XCTAssertEqual(dial.value as? String, "f/8 at 1/500")
+        app.buttons["Meter again"].tap()
+        XCTAssertEqual(reading.label, "EV\u{a0}10.4  ·  ISO\u{a0}400")
+        XCTAssertEqual(dial.value as? String, "f/8 at 1/60")
+        app.buttons["Spot"].tap()
+        app.buttons["Shadow"].tap()
+        XCTAssertEqual(dial.value as? String, "f/8 at 1/250")
+        sleep(1) // the dial slides
+        shot("m2-spot")
+        app.buttons["Whole"].tap()
+
+        // Too slow to hold by hand, which it says above the button.
+        let middle = dial.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        for _ in 0..<2 { middle.withOffset(CGVector(dx: 140, dy: 0)).tap() }
+        XCTAssertEqual(dial.value as? String, "f/32 at 1/4")
+        sleep(1) // the dial slides
+        shot("m3-advice")
+
+        app.buttons["Live"].tap()
+        XCTAssertFalse(app.buttons["Meter again"].exists)
+        app.buttons["Close"].tap()
+        tap(open, toOpen: reading, in: app)
+        XCTAssertTrue(app.buttons["Live"].isSelected, "it's remembered")
+        expectation(for: NSPredicate(format: "label == 'EV\u{a0}10.4  ·  ISO\u{a0}400'"), evaluatedWith: reading)
+        waitForExpectations(timeout: 10)
+        shot("m4-live")
+        app.buttons["Once"].tap()
+        XCTAssertTrue(app.buttons["Meter again"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(reading.label, "EV\u{a0}10.4  ·  ISO\u{a0}400")
     }
 
     func finishRoll(_ app: XCUIApplication) {
@@ -213,7 +259,8 @@ final class GlassineUITests: XCTestCase {
         let notes = app.descendants(matching: .any)["notes"].firstMatch
         XCTAssertTrue(app.navigationBars["Frame 3"].waitForExistence(timeout: 5), app.debugDescription)
         let map = app.descendants(matching: .any)["frameMap"].firstMatch
-        XCTAssertTrue(map.waitForExistence(timeout: 5), app.debugDescription)
+        for _ in 0..<4 where !map.waitForExistence(timeout: 5) { app.swipeUp() } // off the bottom of a small screen
+        XCTAssertTrue(map.exists, app.debugDescription)
         sleep(4) // for the map's pictures
         shot("5-map")
         reach(notes, in: app)
@@ -305,7 +352,8 @@ final class GlassineUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Stock"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
         app.buttons.matching(identifier: "Stock").allElementsBoundByIndex.last { $0.isHittable }?.tap()
         app.switches["Save location with shots"].switches.firstMatch.tap()
-        tap(labelled("Computer", in: app), toOpen: app.navigationBars["Sync"], in: app)
+        reach(labelled("Computer", in: app), in: app)
+        XCTAssertTrue(app.navigationBars["Sync"].waitForExistence(timeout: 8), app.debugDescription)
         shot("17-settings-sync")
 
         // The choices are still there after a restart.

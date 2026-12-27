@@ -11,8 +11,8 @@ android {
         applicationId = "com.lukeymorris.glassine"
         minSdk = 28
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.2.0"
+        versionCode = 4
+        versionName = "0.2.1"
     }
     // Test builds install beside a released app, and over an earlier test build if they're signed with the same key.
     val testKey = System.getenv("GLASSINE_TEST_KEYSTORE")
