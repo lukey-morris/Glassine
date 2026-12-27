@@ -67,7 +67,7 @@ The app isn't on the App Store yet. It's being tested now: see [Be a tester](#be
 ### Android app
 The same shot logger for Android 9 or later, on phones and tablets, with the light meter, long exposure timer, CSV export, a widget and one-tap logging. Use it on its own, or pair it with your computer and sync over your own Wi-Fi or with cloud sync. Every change is saved on the phone first, and it uses none of Google's services, so it works on phones without them too.
 
-On a **tablet**, lists and details sit side by side, and **Sheets** shows your scanned rolls to mark up with a pen, with the same marks as the iPad. It's being tested now: see [Be a tester](#be-a-tester), or build it yourself from [`android/`](android/README.md).
+On a **tablet**, lists and details sit side by side, and **Sheets** shows your scanned rolls to mark up with a pen, with the same marks as the iPad. A test version is out now: **[download it](https://lukeymorris.com/glassine-download.html#android)**, or see [Be a tester](#be-a-tester). You can also build it yourself from [`android/`](android/README.md).
 
 ### Expired film helper
 When you load an expired roll, Glassine works out how many years past expiry it is and suggests a shot ISO using the usual rule of thumb (about one stop over per decade). The suggestion is pre-filled and you can change it.
@@ -204,9 +204,9 @@ Your rolls carry over between versions. On Linux, updating the `.deb` may ask fo
 The iPhone, iPad and Android apps are being tested now:
 
 - **iPhone and iPad**: a TestFlight beta, waiting on Apple's review before outside testers can join.
-- **Android phones and tablets**: test builds to install directly (Android 9 or later). Google Play comes later.
+- **Android phones and tablets**: **[download the test version](https://lukeymorris.com/glassine-download.html#android)** (Android 9 or later), also on [GitHub](https://github.com/lukey-morris/Glassine/releases/tag/android-1.3.0-6). On your phone, allow installing from your browser when it asks. Test versions don't update themselves, so check back for new ones. Google Play comes later.
 
-Download links will go here as soon as they're available. If you'd like to test before then, email **hello@lukeymorris.com** and say which devices you have, or say so in [Discussions](https://github.com/lukey-morris/Glassine/discussions). Bug reports are especially welcome: [open an issue](https://github.com/lukey-morris/Glassine/issues).
+The iPhone and iPad link will go here as soon as it's available. If you'd like to test before then, email **hello@lukeymorris.com** and say which devices you have, or say so in [Discussions](https://github.com/lukey-morris/Glassine/discussions). Bug reports are especially welcome: [open an issue](https://github.com/lukey-morris/Glassine/issues).
 
 ## Getting started
 
@@ -249,7 +249,7 @@ Glassine backs this file up every day it's open and keeps the last 30 days. **Se
 
 **Coming next**
 - **iPhone and iPad app**: being tested now, with a public TestFlight beta once Apple approves it, then the App Store. No date yet. Want to help? See [Be a tester](#be-a-tester).
-- **Android app** for phones and tablets: being tested now, then Google Play.
+- **Android app** for phones and tablets: a [test version](https://lukeymorris.com/glassine-download.html#android) is out now, then Google Play.
 
 **Later**
 - Signed Windows builds, so SmartScreen stops warning.
