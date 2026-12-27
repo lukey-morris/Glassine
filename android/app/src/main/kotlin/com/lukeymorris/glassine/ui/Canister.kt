@@ -25,6 +25,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.lukeymorris.glassine.core.Film
 import com.lukeymorris.glassine.core.Roll
 
 /*
@@ -78,22 +79,62 @@ private val prints: Map<String, Print> = buildMap {
 /** Whether a film has its real colours here. */
 internal fun hasPrint(film: String) = film.lowercase() in prints
 
-/** A film whose real colours aren't known is plain grey, rather than a guess. */
-private fun print(film: String, iso: Int) = prints[film.lowercase()] ?: Print(shortName(film, iso), iso, Label.PLAIN, Silver, Black)
+/** What a brand's other films look like. Where it has clearly different ranges, a word in the name picks one. */
+private class Brand(val name: String, val usual: Style, vararg val ranges: Pair<String, Style>)
+private typealias Style = (short: String, iso: Int) -> Print
 
-/** What fits on a label: "Kodak Plus-X 125" is "Plus-X", and "Fujifilm 200" is "Fujifilm". */
+private fun plain(bg: Long, right: Color? = null): Style = { short, iso -> Print(short, iso, Label.PLAIN, Color(bg), Color.White, right = right) }
+private val plainBlack: Style = { short, iso -> Print(short, iso, Label.PLAIN, Black, Color.White) }
+private val grey: Style = { short, iso -> Print(short, iso, Label.PLAIN, Silver, Black) }
+
+private val brands = listOf(
+    Brand(
+        "Kodak", { short, iso -> Print(short, iso, Label.PLAIN, Yellow, Black, spine = Black) },
+        "portra|ektar|ektacolor" to { short, iso -> Print(short, iso, Label.PRO, Black, Color.White) },
+        "vision3|double-x" to { short, iso -> Print(short, iso, Label.PLAIN, Black, Color.White, right = Yellow) },
+        "chrome" to plain(0xFF2F6BDC, right = Yellow),
+        "tri-x|t-max|plus-x|panatomic|technical|infrared|verichrome|bw400" to { short, iso -> Print(short, iso, Label.PLAIN, Silver, Black, spine = Yellow, wide = true) },
+    ),
+    Brand(
+        "Fujifilm", { short, iso -> Print(short, iso, Label.PLAIN, White, Black, Color(0xFF2B7D22), spine = Color(0xFF46A536)) },
+        "neopan" to plain(0xFF1F7A3A),
+        "velvia" to { short, iso -> Print(short, iso, Label.VELVIA, White, Color(0xFF0F2A0C), Black) },
+        "provia|astia|sensia|t64" to { short, iso -> Print(short, iso, Label.PROVIA, Color(0xFF3F9F38), Color.White) },
+    ),
+    Brand("Ilford", { short, iso -> Print(short, iso, Label.PLAIN, White, Black, spine = Color(0xFF8B8D93)) }),
+    Brand("Kentmere", plain(0xFF30298F)),
+    Brand("Harman", plain(0xFFDE442F), "azure" to plain(0xFF1F7FC4)),
+    Brand("Foma", plain(0xFF26378F, right = White)),
+    Brand("CineStill", plainBlack, "redrum" to plain(0xFFB0121B)),
+    Brand("Lomography", plainBlack, "purple" to plain(0xFF6D3AA3), "turquoise" to plain(0xFF12908F), "redscale" to plain(0xFFB83222), "grey|kino|orca" to plain(0xFF4A4D53)),
+    Brand("AgfaPhoto", plain(0xFFC8202B)),
+    Brand("Agfa", plain(0xFFD8451F)),
+)
+
+/** A film that hasn't been matched wears its brand's usual colours. From any other brand it's plain grey, rather than a guess. */
+private fun print(film: String, iso: Int): Print {
+    prints[film.lowercase()]?.let { return it }
+    val brand = brands.firstOrNull { film.startsWith("${it.name} ", ignoreCase = true) }
+    val name = film.drop((brand?.name?.length ?: 0)).lowercase()
+    val style = brand?.ranges?.firstOrNull { (words) -> words.split("|").any { it in name } }?.second ?: brand?.usual ?: grey
+    return style(shortName(film, iso), iso)
+}
+
+private val makers by lazy { Film.all.associate { it.title to it.manufacturer } }
+
+/** As many words as fit on a label, without the maker, or the speed under them: "Kodak Plus-X 125" is "Plus-X", and "Fujifilm 200" is "Fujifilm". */
 internal fun shortName(film: String, iso: Int): String {
     val words = film.split(" ").filter { it.isNotEmpty() }
-    val own = words.drop(1).filter { it != "$iso" }
+    val own = words.drop(makers[film]?.split(" ")?.size ?: 1).filter { it != "$iso" }
     var short = own.firstOrNull() ?: words.firstOrNull() ?: ""
-    for (w in own.drop(1)) if (short.length + 1 + w.length <= 9) short += " $w" else break
-    return if (short.length > 11) short.take(10) + "…" else short
+    for (w in own.drop(1)) if (short.length + 1 + w.length <= 10) short += " $w" else break
+    return short.take(12)
 }
 
 @Composable
 fun Canister(roll: Roll, height: Dp, modifier: Modifier = Modifier) = Canister(roll.film, roll.boxIso, roll.format, height, modifier)
 
-/** A film as it looks in the hand: a 35mm canister, a paper-wrapped roll of 120 or a sheet. Its name is always beside it, so TalkBack passes over it. */
+/** A film as it looks in the hand: a 35mm canister, a paper-wrapped roll of 120 or a box of sheets. Its name is always beside it, so TalkBack passes over it. */
 @Composable
 fun Canister(film: String, iso: Int, format: String, height: Dp, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer(4)
@@ -107,7 +148,7 @@ fun Canister(film: String, iso: Int, format: String, height: Dp, modifier: Modif
 }
 
 /** Drawn 92 by 138. The [label] is where a canister's print goes, which is planned for x 9 to 83 and y 25 to 115. */
-private enum class Shape(val label: Rect) { CAN(Rect(9f, 25f, 83f, 115f)), ROLL(Rect(21f, 14f, 71f, 124f)), SHEET(Rect(13f, 17f, 79f, 121f)) }
+private enum class Shape(val label: Rect) { CAN(Rect(9f, 25f, 83f, 115f)), ROLL(Rect(13.4f, 22f, 78.6f, 118f)), SHEET(Rect(9f, 25f, 83f, 115f)) }
 private val planned = Shape.CAN.label
 private fun Shape.x(x: Float) = label.left + (x - planned.left) * label.width / planned.width
 private fun Shape.y(y: Float) = label.top + (y - planned.top) * label.height / planned.height
@@ -122,17 +163,14 @@ private fun DrawScope.film(p: Print, shape: Shape, cap: Color) {
     )
     when (shape) {
         Shape.CAN -> { box(33f, 3f, 26f, 16f, cap, 3f); box(38f, 126f, 16f, 8f, cap, 2f); box(6f, 15f, 80f, 11f, cap, 4f); box(6f, 114f, 80f, 12f, cap, 4f) }
-        Shape.ROLL -> { box(38f, 4f, 16f, 6f, cap, 1f); box(38f, 128f, 16f, 6f, cap, 1f); box(17f, 8f, 58f, 7f, cap, 2f); box(17f, 123f, 58f, 7f, cap, 2f) }
-        Shape.SHEET -> {}
+        Shape.ROLL -> { box(40f, 7f, 12f, 6f, cap); box(40f, 127f, 12f, 6f, cap); box(8f, 13f, 76f, 9f, cap); box(8f, 118f, 76f, 9f, cap) }
+        Shape.SHEET -> box(5f, 21f, 82f, 98f, cap)
     }
     withTransform({ translate(l.left, l.top); scale(l.width / planned.width, l.height / planned.height, Offset.Zero); translate(-planned.left, -planned.top) }) { print(p) }
     when (shape) {
         Shape.CAN -> { round(shine, 6f, 15f, 80f, 11f, 4f); round(shine, 9f, 26f, 74f, 88f); round(shine, 6f, 114f, 80f, 12f, 4f) }
-        Shape.ROLL -> {
-            box(l.right - 9, l.top, 1f, l.height, Color.Black.copy(alpha = .22f)) // where the paper ends
-            round(shine, 17f, 8f, 58f, 7f, 2f); round(shine, l.left, l.top, l.width, l.height); round(shine, 17f, 123f, 58f, 7f, 2f)
-        }
-        Shape.SHEET -> drawRect(Color.Black.copy(alpha = .3f), l.topLeft, l.size, style = Stroke(1f))
+        Shape.ROLL -> { round(shine, 8f, 13f, 76f, 9f); round(shine, l.left, l.top, l.width, l.height); round(shine, 8f, 118f, 76f, 9f) }
+        Shape.SHEET -> {}
     }
 }
 

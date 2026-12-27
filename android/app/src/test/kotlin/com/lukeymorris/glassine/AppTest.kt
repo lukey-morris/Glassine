@@ -641,6 +641,7 @@ class AppTest {
     @Test fun `draws the film in its real colours`() {
         val main = Film.all.filter { hasPrint(it.title) }
         assertEquals(32, main.size, "every film with a drawing is in the list under the same name")
+        val others = listOf("ADOX HR-50", "AgfaPhoto APX 100", "Agfa Vista 200", "Ilford SFX 200", "Fujifilm C200", "Fujifilm Velvia 100", "Fujifilm Neopan 400", "Fujifilm Astia 100F", "Kodak Vision3 500T", "Kodak Plus-X 125", "Kodak Elite Chrome 100", "Kodak ProImage 100", "Kodak Portra 160NC", "CineStill RedRum", "CineStill BwXX", "Lomography LomoChrome Purple XR 100-400", "Lomography Lady Grey 400", "Foma Retropan 320", "Kentmere Pan 200", "Harman Switch Azure 125").map { t -> Film.all.first { it.title == t } }
         launch()
         for (dark in listOf(false, true)) {
             ui.runOnUiThread {
@@ -648,8 +649,8 @@ class AppTest {
                     GlassineTheme(dark) {
                         Surface(Modifier.fillMaxSize()) {
                             FlowRow(Modifier.padding(12.dp), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) {
-                                for (f in main + Film.all.take(4)) Canister(f.title, f.boxIso, "35mm", 78.dp)
-                                for (f in main.take(16)) Canister(f.title, f.boxIso, if (f.name.startsWith("T")) "sheet" else "120", 78.dp)
+                                for (f in main + others) Canister(f.title, f.boxIso, "35mm", 78.dp)
+                                for (f in main.takeLast(12)) Canister(f.title, f.boxIso, if (f.name.startsWith("T")) "sheet" else "120", 78.dp)
                             }
                         }
                     }
