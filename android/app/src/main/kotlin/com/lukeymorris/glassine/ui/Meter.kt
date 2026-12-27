@@ -3,7 +3,6 @@ package com.lukeymorris.glassine.ui
 import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -124,14 +123,14 @@ fun MeterScreen(screen: Screen.Meter, back: () -> Unit) {
         Dial(meter, ready, if (low) 80.dp else 112.dp) { meter = it }
         if (roll != null) Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
             Act("Use settings", enabled = usable) { nav.hand(next + meter.settings); back() }
-            Button(
+            Solid(
                 {
                     logged = store.quickShot(roll.id, next + meter.settings)
                     next = emptyMap()
                     nav.hand(emptyMap(), logged?.clientId)
                     if (store.settings.vibrate) view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                 },
-                Modifier.weight(1f).heightIn(min = 64.dp), usable, RoundedCornerShape(18.dp), softButton(),
+                Modifier.weight(1f).heightIn(min = 64.dp), usable, RoundedCornerShape(18.dp),
             ) { Text("Log shot ${roll.nextNumber}", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)) }
         }
     }
@@ -192,7 +191,7 @@ private fun Finder(
                 Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
             ) {
                 Text(said, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, color = if (meter.problem != null) Color(0xFFFFC2BA) else Color.White, style = MaterialTheme.typography.bodyMedium)
-                if (roll != null && meter.long != null && meter.problem == null) Button(onLong, Modifier.heightIn(min = 40.dp), colors = ButtonDefaults.buttonColors(Color.White, Color.Black)) { Text("Timer") }
+                if (roll != null && meter.long != null && meter.problem == null) Solid(onLong, Modifier.heightIn(min = 40.dp), colors = ButtonDefaults.buttonColors(Color.White, Color.Black)) { Text("Timer") }
             }
             if (!live) Surface(onAgain, Modifier.heightIn(min = 48.dp), ready, CircleShape, Shade, Color.White) {
                 Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 20.dp), Alignment.Center) { Text(if (ready) "Meter again" else "Metering…", fontWeight = FontWeight.SemiBold) }
@@ -268,7 +267,7 @@ private fun Dial(meter: LightMeter, ready: Boolean, height: Dp, onChange: (Light
         var lean by remember { mutableStateOf<Double?>(null) }
         val stop = with(LocalDensity.current) { STOP.toPx() }
         val drag = rememberDraggableState { by -> onChange(now.slide(now.apertureStops - by / stop)) }
-        val move = if (lean != null) snap<Float>() else spring(dampingRatio = 0.9f, stiffness = 300f)
+        val move = if (lean != null) snap<Float>() else glide()
         val a by animateFloatAsState((if (lean != null) meter.apertureStops else LightMeter.stops(meter.aperture)).toFloat(), move, label = "aperture")
         val t by animateFloatAsState((lean?.let { meter.shutterStops + it } ?: LightMeter.stops(meter.shutter)!!).toFloat(), move, label = "shutter")
         Box(

@@ -1,6 +1,7 @@
 package com.lukeymorris.glassine
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.app.Application
 import android.appwidget.AppWidgetManager
 import android.content.Intent
@@ -64,6 +65,7 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowNetworkCapabilities
+import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
@@ -876,6 +878,26 @@ class AppTest {
         picture("81-meter-small")
         tap("Log shot 1")
         assertEquals(1, shots().size)
+    }
+
+    @Test fun `buttons shrink while they're pressed`() {
+        loaded()
+        val button = ui.onNode(hasText("Log shot 1") and hasClickAction())
+        fun width() = button.fetchSemanticsNode().boundsInRoot.width
+        val whole = width()
+        fun pressed(): Float {
+            button.performTouchInput { down(center) }
+            ui.mainClock.advanceTimeBy(400)
+            return width() / whole
+        }
+        assertEquals(0.96f, pressed(), 0.005f)
+        button.performTouchInput { cancel() }
+        ui.mainClock.advanceTimeBy(400)
+        assertEquals(whole, width())
+
+        ReflectionHelpers.callStaticMethod<Unit>(ValueAnimator::class.java, "setDurationScale", ReflectionHelpers.ClassParameter.from(Float::class.javaPrimitiveType, 0f))
+        assertEquals(1f, pressed(), "still when animations are turned off")
+        button.performTouchInput { cancel() }
     }
 
     @Test fun `still has a location after standing still`() {

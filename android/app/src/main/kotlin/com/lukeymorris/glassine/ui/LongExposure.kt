@@ -148,7 +148,7 @@ private fun ExposureTimer(film: String, seconds: Double, number: Int, cancel: ()
                 val white = ButtonDefaults.textButtonColors(contentColor = Color.White)
                 val done = open
                 if (done != null) {
-                    Button({ log(done) }, Modifier.fillMaxWidth().heightIn(min = 52.dp), colors = ButtonDefaults.buttonColors(Color.White, Color.Black)) { Text("Log shot $number at ${exposureText(done)}", style = MaterialTheme.typography.titleMedium) }
+                    Solid({ log(done) }, Modifier.fillMaxWidth().heightIn(min = 52.dp), colors = ButtonDefaults.buttonColors(Color.White, Color.Black)) { Text("Log shot $number at ${exposureText(done)}", style = MaterialTheme.typography.titleMedium) }
                     TextButton(cancel, Modifier.heightIn(min = 48.dp), colors = white) { Text("Don't log it") }
                 } else if (elapsed < 0) TextButton(cancel, Modifier.heightIn(min = 48.dp), colors = white) { Text("Cancel") }
                 else TextButton({ open = maxOf(1.0, if (elapsed < 3) round(elapsed * 10) / 10 else round(elapsed)) }, Modifier.heightIn(min = 48.dp), colors = white) { Text("Shutter closed early") }

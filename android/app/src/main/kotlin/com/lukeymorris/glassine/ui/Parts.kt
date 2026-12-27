@@ -1,5 +1,6 @@
 package com.lukeymorris.glassine.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,6 +20,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -115,17 +117,24 @@ fun Item(
     end()
 }
 
-/** Logging a shot is the one filled button, so it's easy to hit without looking. */
+/** Logging a shot is the one filled button, so it's easy to hit without looking. Over the camera and the timer it's white. */
 @Composable
-fun softButton() = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+fun Solid(
+    onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, shape: Shape = ButtonDefaults.shape,
+    colors: ButtonColors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer), content: @Composable RowScope.() -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    Button(onClick, modifier.shrinks(source), enabled, shape, colors, interactionSource = source, content = content)
+}
 
 /** An action is words with a line under them. The [main] one on a screen has a yellow line. */
 @Composable
 fun Act(text: String, modifier: Modifier = Modifier, main: Boolean = false, label: String? = null, enabled: Boolean = true, style: TextStyle = MaterialTheme.typography.labelLarge, onClick: () -> Unit) {
     val ink = LocalContentColor.current
     val yellow = MaterialTheme.colorScheme.tertiary
+    val source = remember { MutableInteractionSource() }
     Box(
-        modifier.clickable(enabled, role = Role.Button, onClick = onClick).then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier).alpha(if (enabled) 1f else 0.4f).heightIn(min = 48.dp).widthIn(min = 40.dp),
+        modifier.shrinks(source).clickable(source, LocalIndication.current, enabled, role = Role.Button, onClick = onClick).then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier).alpha(if (enabled) 1f else 0.4f).heightIn(min = 48.dp).widthIn(min = 40.dp),
         Alignment.Center,
     ) {
         Text(text, Modifier.drawBehind {

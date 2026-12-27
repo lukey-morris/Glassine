@@ -145,14 +145,14 @@ private fun Controls(rollId: Int, roll: Roll, lib: Library) {
     }
     val high = LocalWindowInfo.current.containerDpSize.height
     val logging = @Composable {
-        Button(
+        Solid(
             {
                 undo = store.quickShot(rollId, next)?.clientId
                 nav.top?.let { if (it is Screen.EditFrame) nav.close(it) } // beside this, the new frame takes its place
                 next = emptyMap()
                 if (store.settings.vibrate) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             },
-            Modifier.fillMaxWidth().heightIn(min = if (high < 640.dp) 56.dp else 68.dp), shape = RoundedCornerShape(18.dp), colors = softButton(),
+            Modifier.fillMaxWidth().heightIn(min = if (high < 640.dp) 56.dp else 68.dp), shape = RoundedCornerShape(18.dp),
         ) { Text("Log shot ${roll.nextNumber}", style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp, fontWeight = FontWeight.SemiBold)) }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             val mine = roll.shots.firstOrNull { it.clientId == undo }
