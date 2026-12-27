@@ -40,7 +40,7 @@ struct LabView: View {
                     if !here.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
                             Text(title).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
-                            LazyVStack(alignment: .leading, spacing: 10) { ForEach(here) { r in link(r) { row(r) } } }
+                            LazyVStack(alignment: .leading, spacing: 10) { ForEach(here) { row($0) } }
                         }
                         .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 8).lightTable()
                     }
@@ -60,7 +60,7 @@ struct LabView: View {
                     let here = at(status, rolls), sheets = status == "scanned" ? scanned : []
                     VStack(alignment: .leading, spacing: 12) {
                         HStack { Text(title).font(.app(.title3)); Text("\(here.count + sheets.count)").foregroundStyle(.secondary) }.accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
-                        ForEach(here) { r in link(r) { card { row(r) } } }
+                        ForEach(here) { r in card { row(r) } }
                         ForEach(sheets) { r in
                             card {
                                 onTable(r.film, r.format, [r.code, r.camera, r.scannedOn.map { "scanned \(dayText($0, .dateTime.day().month(.abbreviated)))" }].compactMap { $0 }.joined(separator: " · ")) {
@@ -80,24 +80,28 @@ struct LabView: View {
     private func card(@ViewBuilder _ content: () -> some View) -> some View { content().padding(14).lightTable() }
 
     /// Paired, finished rolls are looked at on the computer.
-    @ViewBuilder
-    private func link(_ r: Roll, @ViewBuilder _ row: () -> some View) -> some View {
-        if !store.canAdd || r.frames == nil { row() }
-        else { NavigationLink(value: r.id) { row().contentShape(.rect) }.buttonStyle(.plain).accessibilityIdentifier("finished-\(r.film)") }
-    }
+    private func row(_ r: Roll) -> some View { onTable(r.film, r.format, details(r), opens: store.canAdd && r.frames != nil ? r.id : nil) { actions(r) } }
 
-    private func row(_ r: Roll) -> some View { onTable(r.film, r.format, details(r)) { actions(r) } }
-
-    private func onTable(_ film: String, _ format: String, _ details: String, @ViewBuilder _ actions: () -> some View) -> some View {
+    /// The canister and the words open the roll. The buttons are beside that, not in it, so a tap near one can't be taken for the other.
+    private func onTable(_ film: String, _ format: String, _ details: String, opens id: Int? = nil, @ViewBuilder _ actions: () -> some View) -> some View {
         HStack(alignment: .top, spacing: 16) {
-            CanisterView(film, format: format, height: 78)
+            link(id) { CanisterView(film, format: format, height: 78) }.accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(film).font(.app(.title3, .medium))
-                Text(details).font(.app(.subheadline)).foregroundStyle(.secondary)
+                link(id) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(film).font(.app(.title3, .medium))
+                        Text(details).font(.app(.subheadline)).foregroundStyle(.secondary)
+                    }
+                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .accessibilityIdentifier("finished-\(film)")
                 actions().buttonStyle(WordButton(main: true))
             }
-            .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+    @ViewBuilder
+    private func link(_ id: Int?, @ViewBuilder _ label: () -> some View) -> some View {
+        if let id { NavigationLink(value: id) { label().contentShape(.rect) }.buttonStyle(.plain) } else { label() }
     }
 
     @ViewBuilder
