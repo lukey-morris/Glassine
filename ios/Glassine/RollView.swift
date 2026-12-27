@@ -44,7 +44,7 @@ struct RollView: View {
                             Text(roll.film).font(.app(.title2))
                             Text(["ISO \(roll.shotIso ?? roll.boxIso)", roll.code].compactMap { $0 }.joined(separator: " · ")).foregroundStyle(.secondary)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true) // or a long name is cut short in larger text
                         Text("\(roll.nextNumber - 1)").font(.number(76)).lineLimit(1).fixedSize().accessibilityLabel("\(roll.nextNumber - 1) frames shot")
                     }
                     if let of = roll.exposures, of > 0 { FrameScale(shot: roll.nextNumber - 1, of: of) }

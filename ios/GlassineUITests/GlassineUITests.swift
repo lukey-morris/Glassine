@@ -107,8 +107,11 @@ final class GlassineUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Scanned"].waitForExistence(timeout: 5) || app.staticTexts["SCANNED"].exists, app.debugDescription)
         shot("1g-scanned")
         app.tabBars.buttons["Stats"].tap()
-        XCTAssertTrue(labelled("Mamiya 7", in: app).waitForExistence(timeout: 5) || app.descendants(matching: .any)["Mamiya 7, 1 roll"].exists, app.debugDescription)
+        let used = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Mamiya 7'")).firstMatch
+        XCTAssertTrue(app.navigationBars["Stats"].waitForExistence(timeout: 5), app.debugDescription)
         shot("1h-stats")
+        for _ in 0..<3 where !used.waitForExistence(timeout: 2) { app.swipeUp() } // off the bottom of a small screen
+        XCTAssertTrue(used.exists, app.debugDescription)
         XCTAssertFalse(app.buttons["sync"].exists, "there's nothing to sync with")
         tap(app.buttons["Settings"].firstMatch, toOpen: app.navigationBars["Settings"], in: app)
         reach(labelled("Computer", in: app), in: app) // off the bottom of a small screen
@@ -292,8 +295,10 @@ final class GlassineUITests: XCTestCase {
         app.tabBars.buttons["Stock"].tap()
         // It's also listed under Running low, where tapping the name does nothing.
         let hp5 = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'stock-' AND label CONTAINS 'Ilford HP5 Plus'")).firstMatch
-        XCTAssertTrue(hp5.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.navigationBars["Stock"].waitForExistence(timeout: 5), app.debugDescription)
         shot("7-stock")
+        for _ in 0..<4 where !(hp5.waitForExistence(timeout: 2) && hp5.isHittable) { app.swipeUp() } // off the bottom of a small screen
+        XCTAssertTrue(hp5.exists, app.debugDescription)
         let lot = app.buttons["Move or edit"].firstMatch
         tap(hp5, toOpen: lot, in: app)
         tap(lot, toOpen: app.steppers.firstMatch, in: app)
@@ -348,7 +353,8 @@ final class GlassineUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Mark developed"].waitForExistence(timeout: 5), app.debugDescription)
 
         app.tabBars.buttons["Stats"].tap()
-        XCTAssertTrue(labelled("Cost per frame", in: app).waitForExistence(timeout: 10), app.debugDescription)
+        for _ in 0..<4 where !labelled("Cost per frame", in: app).waitForExistence(timeout: 4) { app.swipeUp() } // off the bottom of a small screen
+        XCTAssertTrue(labelled("Cost per frame", in: app).exists, app.debugDescription)
         expectation(for: NSPredicate(format: "label == 'Synced'"), evaluatedWith: app.buttons["sync"].firstMatch)
         waitForExpectations(timeout: 40)
         shot("14-stats")
