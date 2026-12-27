@@ -205,7 +205,7 @@ Your rolls carry over between versions. On Linux, updating the `.deb` may ask fo
 The iPhone, iPad and Android apps are being tested now:
 
 - **iPhone and iPad**: a TestFlight beta, waiting on Apple's review before outside testers can join.
-- **Android phones and tablets**: **[download the test version](https://lukeymorris.com/glassine-download.html#android)** (Android 9 or later), also on [GitHub](https://github.com/lukey-morris/Glassine/releases/tag/android-1.3.0-6). On your phone, allow installing from your browser when it asks. Test versions don't update themselves, so check back for new ones. Google Play comes later.
+- **Android phones and tablets**: **[download the test version](https://lukeymorris.com/glassine-download.html#android)** (Android 9 or later), also on [GitHub](https://github.com/lukey-morris/Glassine/releases/tag/android-1.3.0-7). On your phone, allow installing from your browser when it asks. Test versions don't update themselves, so check back for new ones. Google Play comes later.
 
 The iPhone and iPad link will go here as soon as it's available. If you'd like to test before then, email **hello@lukeymorris.com** and say which devices you have, or say so in [Discussions](https://github.com/lukey-morris/Glassine/discussions). Bug reports are especially welcome: [open an issue](https://github.com/lukey-morris/Glassine/issues).
 
