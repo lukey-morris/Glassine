@@ -152,7 +152,7 @@ struct MarkTools: View {
         }
         .padding(6)
         .background(.regularMaterial, in: .rect(cornerRadius: 28)).clipShape(.rect(cornerRadius: 28)).shadow(color: .black.opacity(0.2), radius: 12, y: 2)
-        .buttonStyle(.plain)
+        .buttonStyle(PressButton())
     }
     private func line(_ room: Double) -> some View { Divider().frame(height: 28).padding(.horizontal, room) }
     @ViewBuilder
@@ -171,14 +171,14 @@ struct MarkTools: View {
         if let clear { button("Clear marks", "trash", clear).disabled(!hasMarks) }
         if !short { line(6) }
         button(showing ? "Hide marks" : "Show marks", showing ? "eye" : "eye.slash") { showing.toggle() }
-        Button { finger.toggle() } label: { HStack(spacing: 6) { Image(systemName: "hand.draw"); if !short { Text("Finger") } }.padding(.horizontal, short ? 0 : 12).frame(minWidth: 44).frame(height: 44).background(finger ? AnyShapeStyle(.fill) : AnyShapeStyle(.clear), in: .capsule) }
+        Button { finger.toggle() } label: { HStack(spacing: 6) { Image(systemName: "hand.draw"); if !short { Text("Finger") } }.padding(.horizontal, short ? 0 : 12).frame(minWidth: 44).frame(height: 44).background(finger ? AnyShapeStyle(.fill.tertiary) : AnyShapeStyle(.clear), in: .capsule) }
             .accessibilityLabel("Draw with a finger").accessibilityAddTraits(finger ? .isSelected : [])
     }
     /// A crop is drawn in the last pencil's colour.
     private var colour: Mark.Colour { switch tool { case .pen(let c), .crop(let c): c; case .eraser: .red } }
     private func choice(_ t: MarkTool, _ name: String, @ViewBuilder _ icon: () -> some View) -> some View {
         let on = switch (t, tool) { case (.crop, .crop): true; default: t == tool }
-        return Button { tool = t; showing = true } label: { icon().frame(width: 44, height: 44).background(on ? AnyShapeStyle(.fill) : AnyShapeStyle(.clear), in: .circle).overlay { if on { Circle().strokeBorder(.primary, lineWidth: 2) } }.contentShape(.circle) }
+        return Button { tool = t; showing = true } label: { icon().frame(width: 44, height: 44).background(on ? AnyShapeStyle(.fill.tertiary) : AnyShapeStyle(.clear), in: .circle).overlay { if on { Circle().strokeBorder(.primary, lineWidth: 2) } }.contentShape(.circle) }
             .accessibilityLabel(name).accessibilityAddTraits(on ? .isSelected : [])
     }
     private func button(_ name: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
@@ -247,13 +247,13 @@ private struct FrameSheet: View {
             ForEach(1...5, id: \.self) { n in
                 let on = n <= (f.rating ?? 0)
                 Button { store.sheets.rate(rollId, f.id, stars: f.rating == n ? 0 : n) } label: { Image(systemName: on ? "star.fill" : "star").frame(width: 40, height: 44).contentShape(.rect) }
-                    .buttonStyle(.plain).accessibilityLabel(counted(n, "star")).accessibilityAddTraits(on ? .isSelected : [])
+                    .buttonStyle(PressButton()).accessibilityLabel(counted(n, "star")).accessibilityAddTraits(on ? .isSelected : [])
             }
         }
     }
     private func toggle(_ name: String, _ icon: String, on: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) { Label(name, systemImage: icon).lineLimit(1).fixedSize().padding(.horizontal, 16).frame(minHeight: 44).foregroundStyle(.primary).background(on ? AnyShapeStyle(Color.softAmber) : AnyShapeStyle(.fill.tertiary), in: .capsule) }
-            .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+            .buttonStyle(PressButton()).accessibilityAddTraits(on ? .isSelected : [])
     }
     private func steps(_ i: Int, _ frames: [SheetFrame]) -> some View {
         HStack(spacing: 8) {

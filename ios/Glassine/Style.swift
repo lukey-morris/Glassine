@@ -15,6 +15,21 @@ extension Color {
     UITabBarItem.appearance().setTitleTextAttributes([.font: UIFont(name: "Barlow-Medium", size: 12) ?? .systemFont(ofSize: 11)], for: .normal)
 }
 
+/// How a pressed button looks. The same in the desktop and Android apps.
+private struct Press: ViewModifier {
+    let down: Bool, faded: Double
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var still
+    func body(content: Content) -> some View {
+        content.animation(.easeOut(duration: down ? 0.1 : 0.2)) { $0.opacity(enabled && down ? faded : 1).scaleEffect(down && !still ? 0.96 : 1) }
+    }
+}
+/// For a button that draws itself. Rows of a list keep `.plain`, so they only fade.
+struct PressButton: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration c: Configuration) -> some View { c.label.opacity(enabled ? 1 : 0.4).modifier(Press(down: c.isPressed, faded: 0.7)) }
+}
+
 /// The main action, when it's one that has to be easy to hit.
 struct BigButton: ButtonStyle {
     var height: CGFloat = 56
@@ -22,8 +37,8 @@ struct BigButton: ButtonStyle {
     func makeBody(configuration c: Configuration) -> some View {
         c.label.font(.app(.title3, .semibold)).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: height)
             .foregroundStyle(.primary).background(Color.softAmber, in: .rect(cornerRadius: 18)).contentShape(.rect)
-            .opacity(enabled ? (c.isPressed ? 0.7 : 1) : 0.4)
-            .scaleEffect(c.isPressed ? 0.98 : 1)
+            .opacity(enabled ? 1 : 0.4)
+            .modifier(Press(down: c.isPressed, faded: 0.7))
     }
 }
 
@@ -31,7 +46,7 @@ struct BigButton: ButtonStyle {
 struct WordButton: ButtonStyle {
     var main = false
     @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration c: Configuration) -> some View { Word(main: main) { c.label }.opacity(enabled ? (c.isPressed ? 0.5 : 1) : 0.4) }
+    func makeBody(configuration c: Configuration) -> some View { Word(main: main) { c.label }.opacity(enabled ? 1 : 0.4).modifier(Press(down: c.isPressed, faded: 0.5)) }
 }
 struct Word<Label: View>: View {
     var main = false

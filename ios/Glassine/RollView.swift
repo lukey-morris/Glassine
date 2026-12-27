@@ -125,7 +125,7 @@ struct RollView: View {
                 }
                 .padding(.horizontal, 16).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 48).background(.fill.quaternary, in: .rect(cornerRadius: 14)).contentShape(.rect)
             }
-            .buttonStyle(.plain).accessibilityIdentifier("longExposure")
+            .buttonStyle(PressButton()).accessibilityIdentifier("longExposure")
         }
     }
 

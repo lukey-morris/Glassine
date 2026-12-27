@@ -64,7 +64,7 @@ struct LightMeterView: View {
         .task(id: logged?.id) {
             guard logged != nil else { return }
             try? await Task.sleep(for: .seconds(LightReader.isPretend ? 40 : 6)) // a slow test machine can need longer to press Undo
-            if !Task.isCancelled { withAnimation { logged = nil } }
+            if !Task.isCancelled { withAnimation(.easeOut(duration: 0.3)) { logged = nil } }
         }
         .onChange(of: reader.light, initial: true) { take() }
         .onChange(of: constantly) { held = !constantly && ready; take() }
@@ -87,7 +87,7 @@ struct LightMeterView: View {
         let f = store.quickShot(rollId, set: set)
         next = [:]
         undo = f
-        withAnimation { logged = f }
+        withAnimation(.easeOut(duration: 0.3)) { logged = f }
         taps += 1
     }
 
@@ -152,7 +152,7 @@ struct LightMeterView: View {
                     Button("Undo") {
                         if let roll { store.delete(f, in: roll) }
                         if undo?.id == f.id { undo = nil }
-                        withAnimation { logged = nil }
+                        withAnimation(.easeOut(duration: 0.3)) { logged = nil }
                     }
                     .fontWeight(.bold).frame(minHeight: 44).contentShape(.rect).accessibilityIdentifier("undoMetered")
                 }
@@ -166,12 +166,12 @@ struct LightMeterView: View {
                     HStack(spacing: 8) {
                         Text(said).foregroundStyle(meter.problem == nil ? .white : Color(red: 1, green: 0.76, blue: 0.73)).frame(maxWidth: .infinity, alignment: .leading)
                         if roll != nil, let t = meter.long, meter.problem == nil {
-                            Button("Timer") { timing = t }.buttonStyle(.plain).fontWeight(.semibold).padding(.horizontal, 16).frame(minHeight: 44).background(.white, in: .capsule).foregroundStyle(.black)
+                            Button { timing = t } label: { Text("Timer").fontWeight(.semibold).padding(.horizontal, 16).frame(minHeight: 44).background(.white, in: .capsule).foregroundStyle(.black).contentShape(.capsule) }.buttonStyle(PressButton())
                         }
                     }
                     .font(.app(.callout)).padding(.leading, 14).padding(.trailing, 4).padding(.vertical, 4).frame(minHeight: 48).background(.black.opacity(0.72), in: .rect(cornerRadius: 14))
                 } else if ready, constantly, spot == nil, reader.canSpot { Text("Tap to meter a spot").tag().allowsHitTesting(false) }
-                if !constantly, canRead { Button(action: again) { Text(ready ? "Meter again" : "Metering…").fontWeight(.semibold).tag(minHeight: 44).contentShape(.capsule) }.buttonStyle(.plain).disabled(!ready) }
+                if !constantly, canRead { Button(action: again) { Text(ready ? "Meter again" : "Metering…").fontWeight(.semibold).tag(minHeight: 44).contentShape(.capsule) }.buttonStyle(PressButton()).disabled(!ready) }
             }
             .padding(10)
         }
@@ -190,7 +190,7 @@ struct LightMeterView: View {
                         .background { if constantly == on { Capsule().fill(.white) } }.foregroundStyle(constantly == on ? .black : .white)
                         .padding(3).contentShape(.rect)
                 }
-                .buttonStyle(.plain).accessibilityAddTraits(constantly == on ? .isSelected : [])
+                .buttonStyle(PressButton()).accessibilityAddTraits(constantly == on ? .isSelected : [])
             }
         }
         .frame(height: 44).fixedSize().background(.black.opacity(0.72), in: .capsule)
@@ -234,7 +234,7 @@ struct LightMeterView: View {
                     }
                     .padding(.horizontal, 14).frame(minHeight: 50).background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 12)).contentShape(.rect)
                 }
-                .buttonStyle(.plain).accessibilityLabel("Adjustments").accessibilityValue(meter.compensation == 0 ? "" : halves(meter.compensation))
+                .buttonStyle(PressButton()).accessibilityLabel("Adjustments").accessibilityValue(meter.compensation == 0 ? "" : halves(meter.compensation))
             }
             Dial(meter: $meter, ready: ready, low: low)
             if let roll {
@@ -242,12 +242,12 @@ struct LightMeterView: View {
                     Button { next = chosen; dismiss() } label: {
                         Text("Use settings").font(.app(.callout, .semibold)).lineLimit(1).padding(.horizontal, 16).frame(minHeight: 64).background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 20)).contentShape(.rect)
                     }
-                    .buttonStyle(.plain)
-                    Button { shoot() } label: { Text("Log shot \(roll.nextNumber)").font(.app(.title3, .semibold)).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, minHeight: 50) }
-                        .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: 20)).tint(Color.softAmber).foregroundStyle(ready && meter.canShoot ? Color.primary : .secondary)
+                    .buttonStyle(PressButton())
+                    Button { shoot() } label: { Text("Log shot \(roll.nextNumber)").font(.app(.title3, .semibold)).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 64).background(Color.softAmber, in: .rect(cornerRadius: 20)).contentShape(.rect) }
+                        .buttonStyle(PressButton())
                         .accessibilityIdentifier("logMetered")
                 }
-                .disabled(!ready || !meter.canShoot).opacity(ready && meter.canShoot ? 1 : 0.5)
+                .disabled(!ready || !meter.canShoot)
             }
         }
     }
@@ -257,7 +257,7 @@ struct LightMeterView: View {
             Text(name).font(.app(.callout, on ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 2).frame(maxWidth: .infinity, minHeight: 44)
                 .background(on ? Color.softAmber : .clear, in: .rect(cornerRadius: 9)).contentShape(.rect)
         }
-        .buttonStyle(.plain).disabled(!ready).accessibilityAddTraits(on ? .isSelected : [])
+        .buttonStyle(PressButton()).disabled(!ready).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -327,7 +327,7 @@ private struct Dial: View {
             }
             .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 50).contentShape(.rect)
         }
-        .buttonStyle(.plain).disabled(!ready).accessibilityLabel(kept ? "\(text), this \(name) stays when the light changes" : "\(text), keep this \(name)").accessibilityAddTraits(kept ? .isSelected : [])
+        .buttonStyle(PressButton()).disabled(!ready).accessibilityLabel(kept ? "\(text), this \(name) stays when the light changes" : "\(text), keep this \(name)").accessibilityAddTraits(kept ? .isSelected : [])
     }
 
     /// Needs a geometryGroup, or one that becomes the chosen one, and larger, slides ahead of its row.
