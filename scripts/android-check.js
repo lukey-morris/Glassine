@@ -103,6 +103,15 @@ try {
   await see('Move or edit');
   picture('6-tablet-stock');
 
+  // Every film to choose from, with the canister colours that come from a list inside the app.
+  await tap('Add film');
+  await tap('Add without a barcode');
+  await tap('Choose a film');
+  await see('ADOX CHS 100 II');
+  picture('6b-tablet-films');
+  await tap('Back');
+  await tap('Cancel');
+
   // Marks on a contact sheet, with a pen.
   await tap('Sheets');
   await tap('Kodak Portra 400');
