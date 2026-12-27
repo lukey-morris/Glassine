@@ -22,6 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # The tests' desktop server uses these two. Without this, any program's outgoing connection can be given one first.
+      - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=47398,47399
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -51,6 +53,8 @@ jobs:
     env:
       ANDROID_AVD_HOME: ${{ github.workspace }}/avd # avdmanager and the emulator look in different places otherwise
     steps:
+      # The tests' desktop server uses these two. Without this, any program's outgoing connection can be given one first.
+      - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=47398,47399
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -73,6 +77,13 @@ jobs:
           nohup "$ANDROID_HOME/emulator/emulator" -avd check -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back virtualscene > emulator.log 2>&1 &
           timeout 400 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -50 emulator.log; exit 1; }
       - run: node scripts/android-check.js "$(find app -name '*.apk')" pictures
+      - name: Say why the emulator stopped
+        if: failure()
+        run: |
+          tail -60 emulator.log
+          pgrep -a qemu || echo "The emulator isn't running"
+          free -m
+          sudo dmesg | tail -20
       - uses: actions/upload-artifact@v4
         if: always()
         with:

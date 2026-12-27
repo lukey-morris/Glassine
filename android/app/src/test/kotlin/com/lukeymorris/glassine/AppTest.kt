@@ -146,7 +146,11 @@ class AppTest {
         val dir = File("build/desktop").apply { deleteRecursively(); mkdirs() }.canonicalFile
         val log = File(dir, "log.txt")
         server = ProcessBuilder("node", "scripts/ios-test-server.js", "serve", dir.path).directory(root).redirectErrorStream(true).redirectOutput(log).start()
-        repeat(300) { if (File(dir, "pair-url").run { exists() && length() > 0 }) return; Thread.sleep(100) }
+        repeat(300) {
+            if (File(dir, "pair-url").run { exists() && length() > 0 }) return
+            if (!server!!.isAlive) error("The desktop server stopped: ${log.readText()}")
+            Thread.sleep(100)
+        }
         error("The desktop server didn't start: ${log.readText()}")
     }
     private fun desktop(path: String, method: String = "GET"): JsonElement {

@@ -11,8 +11,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -27,6 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lukeymorris.glassine.core.Film
 import com.lukeymorris.glassine.core.Roll
+import kotlin.math.ceil
 
 /*
  * Plain canisters in each film's real colours, without logos or copied artwork. The desktop and iPhone apps draw the same
@@ -143,7 +147,13 @@ fun Canister(film: String, iso: Int, format: String, height: Dp, modifier: Modif
     Spacer(modifier.size(height * (92f / 138), height).drawWithCache {
         val print = print(film, iso)
         val texts = texts(print, shape, measurer, size.height / 138, this)
-        onDrawBehind { withTransform({ scale(size.height / 138, size.height / 138, Offset.Zero) }) { film(print, shape, cap) }; for (t in texts) t(this) }
+        // Drawn once and kept as a picture: a screen full of these gradients is slow to redraw, and closes Android's own emulator.
+        val picture = ImageBitmap(ceil(size.width).toInt().coerceAtLeast(1), ceil(size.height).toInt().coerceAtLeast(1))
+        CanvasDrawScope().draw(this, layoutDirection, Canvas(picture), size) {
+            withTransform({ scale(size.height / 138, size.height / 138, Offset.Zero) }) { film(print, shape, cap) }
+            for (t in texts) t(this)
+        }
+        onDrawBehind { drawImage(picture) }
     })
 }
 
