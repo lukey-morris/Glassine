@@ -158,5 +158,12 @@ final class IPadTests: XCTestCase {
         resize(app, to: 0.998, 0.998)
         shot("roll-3-wide-again")
         XCTAssertTrue(app.buttons["logShot"].isHittable, app.debugDescription)
+        // The dial's line is still on the chosen value: one stop along from f/8 is f/11.
+        let aperture = app.descendants(matching: .any)["dial-Aperture"].firstMatch
+        XCTAssertEqual(aperture.value as? String, "f/8")
+        let middle = aperture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: -72, dy: 0)), withVelocity: 100, thenHoldForDuration: 0.3)
+        sleep(1)
+        XCTAssertEqual(aperture.value as? String, "f/11")
     }
 }

@@ -29,7 +29,7 @@ final class StoreScreenshots: XCTestCase {
 
         app.buttons["frame-14"].firstMatch.tap()
         XCTAssertTrue(app.descendants(matching: .any)["frameMap"].firstMatch.waitForExistence(timeout: 8), app.debugDescription)
-        sleep(6) // for the map's pictures
+        sleep(30) // for the map's pictures, slow to come on a new simulator
         shot("4-frame")
         if !pad { // the iPad shows them side by side
             app.navigationBars.buttons["Cancel"].tap()
