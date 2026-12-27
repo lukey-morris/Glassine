@@ -110,7 +110,7 @@ private fun OnBoard(p: BoardRoll, up: () -> Unit, moved: (Offset) -> Unit, down:
                 if (p.to.isEmpty()) Modifier else Modifier.pointerInput(p.key) {
                     var at = Offset.Zero
                     fun root(o: Offset) = here?.takeIf { it.isAttached }?.localToRoot(o) ?: Offset.Unspecified
-                    fun back() { lifted = false; scope.launch { by.animateTo(Offset.Zero) } }
+                    fun back() { lifted = false; scope.launch { by.animateTo(Offset.Zero, glide()) } }
                     detectDragGestures(
                         onDragStart = { at = it; if (now.to.isNotEmpty()) { lifted = true; onUp() } },
                         onDragEnd = { back(); onDown(root(at)) },

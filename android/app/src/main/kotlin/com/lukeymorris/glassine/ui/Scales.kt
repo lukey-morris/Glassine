@@ -2,7 +2,6 @@ package com.lukeymorris.glassine.ui
 
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -125,7 +124,7 @@ fun <T : Any> ScaleDial(name: String, options: List<T>, value: T?, chosen: Boole
     var held by remember { mutableStateOf(false) }
     val change by rememberUpdatedState(onChange)
     val now by rememberUpdatedState(value)
-    LaunchedEffect(at, index) { if (!held && at.targetValue.roundToInt() != index) at.animateTo(index.toFloat()) }
+    LaunchedEffect(at, index) { if (!held && at.targetValue.roundToInt() != index) at.animateTo(index.toFloat(), glide()) }
 
     fun set(i: Int, even: Boolean = false) {
         val v = options[i.coerceIn(options.indices)]
@@ -133,10 +132,10 @@ fun <T : Any> ScaleDial(name: String, options: List<T>, value: T?, chosen: Boole
         if (tick && v != now) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         change(v)
     }
-    fun rest(i: Int, velocity: Float = 0f) {
+    fun rest(i: Int) {
         val to = i.coerceIn(options.indices)
         set(to, even = true) // before it has finished moving, as the shot may be logged straight away
-        scope.launch { at.animateTo(to.toFloat(), spring(dampingRatio = 0.9f, stiffness = 300f), velocity) }
+        scope.launch { at.animateTo(to.toFloat(), glide()) }
     }
     val drag = rememberDraggableState { by ->
         val to = (at.value - by / apart).coerceIn(0f, options.lastIndex.toFloat())
@@ -153,7 +152,7 @@ fun <T : Any> ScaleDial(name: String, options: List<T>, value: T?, chosen: Boole
     val unset = remember(name, plain) { measurer.measure(name, plain, softWrap = false, maxLines = 1) }
     Canvas(
         modifier.fillMaxWidth().height(24.dp + with(density) { 30.sp.toDp() }).fadedEdges()
-            .draggable(drag, Orientation.Horizontal, onDragStarted = { held = true }, onDragStopped = { v -> held = false; rest((at.value - v / apart * 0.12f).roundToInt(), -v / apart) })
+            .draggable(drag, Orientation.Horizontal, onDragStarted = { held = true }, onDragStopped = { v -> held = false; rest((at.value - v / apart * 0.12f).roundToInt()) })
             .pointerInput(options) { detectTapGestures { p -> rest((at.value + (p.x - size.width / 2) / apart).roundToInt()) } }
             .clearAndSetSemantics {
                 contentDescription = name

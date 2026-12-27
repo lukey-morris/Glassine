@@ -11,8 +11,8 @@ android {
         applicationId = "com.lukeymorris.glassine"
         minSdk = 28
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.3.0"
+        versionCode = 9
+        versionName = "1.3.2"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") } // for the map
     }
     packaging.jniLibs.useLegacyPackaging = true // squeezed, or the map would make the download three times as big
