@@ -68,12 +68,13 @@ export function Menu({ label, children }) {
 export const ErrorBox = ({ error }) => (error ? <div className="error" role="alert">{error.message || String(error)}</div> : null);
 
 export function Modal({ title, onClose, wide, children }) {
+  const back = useDialogMotion(title);
   useEffect(() => {
-    const k = (e) => e.key === 'Escape' && onClose();
+    // Only the dialog on top closes when one was opened from another.
+    const k = (e) => e.key === 'Escape' && [...document.querySelectorAll('.modal-back:not(.leaving)')].at(-1) === back.current && onClose();
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, [onClose]);
-  const back = useDialogMotion(title);
+  }, [onClose]); // eslint-disable-line react-hooks/exhaustive-deps
   // On the body, so a dialog opened from a table row or card isn't styled or clipped by it.
   return createPortal(
     <div className="modal-back" ref={back} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
