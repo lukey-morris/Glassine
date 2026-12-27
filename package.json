@@ -1,8 +1,8 @@
 {
   "name": "glassine",
   "productName": "Glassine",
-  "version": "1.3.2",
-  "buildNumber": 7,
+  "version": "1.3.3",
+  "buildNumber": 8,
   "description": "Film inventory, shot log and scan catalogue for your desktop",
   "author": {
     "name": "Luke Morris",

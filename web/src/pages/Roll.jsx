@@ -444,7 +444,7 @@ function Details({ roll, reload }) {
             <div key={i} className="row" style={{ marginBottom: 8 }}>
               <div style={{ width: 260 }}><GearPicker label={cams.length > 1 ? `Camera ${i + 1}` : 'Camera'} kind="cameras" list={cameras.data} format={v.format} value={c.camera_id} onAdded={cameras.reload} onChange={(x) => change({ camera_id: x })} /></div>
               {cams.length > 1 && <span className="row">from frame {i === 0 ? '1' : <input aria-label="First frame" type="number" min="2" style={{ width: 80 }} value={c.start_frame} onChange={(e) => change({ start_frame: Number(e.target.value) })} />}</span>}
-              {i > 0 && <button type="button" className="ghost small" onClick={() => setCams(cams.filter((_, j) => j !== i))}>Remove</button>}
+              {i > 0 && <button type="button" className="ghost small danger" onClick={() => setCams(cams.filter((_, j) => j !== i))}>Remove</button>}
             </div>
           );
         })}

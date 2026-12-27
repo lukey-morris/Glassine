@@ -96,7 +96,7 @@ export default function PhoneCard() {
           {s.devices.map((d) => (
             <div key={d.id} className="row spread">
               <span>{d.name} <span className="muted small">{d.last_seen ? `last synced ${local(d.last_seen)}` : `paired ${local(d.paired_at)}`}</span></span>
-              <button onClick={() => setRemoving(d)}>Remove</button>
+              <button className="danger" onClick={() => setRemoving(d)}>Remove</button>
             </div>
           ))}
           <div><button className={s.devices.length ? '' : 'primary'} onClick={show}>Pair an iPhone or iPad</button></div>
@@ -120,7 +120,7 @@ export default function PhoneCard() {
         <Modal title={`Remove ${removing.name}?`} onClose={() => setRemoving(null)}>
           <div className="stack">
             <p style={{ margin: 0 }}>It can't sync until you pair it again. Shots already synced stay here, and any still waiting on the phone stay there.</p>
-            <button className="primary" onClick={() => run(async () => { setS(await del(`/api/phone/devices/${removing.id}`)); setRemoving(null); })}>Remove</button>
+            <button className="danger" onClick={() => run(async () => { setS(await del(`/api/phone/devices/${removing.id}`)); setRemoving(null); })}>Remove</button>
           </div>
         </Modal>
       )}

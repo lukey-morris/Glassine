@@ -19,7 +19,7 @@ export default function ReferencePhoto({ frame, onRemoved }) {
           <div className="stack">
             <img src={src} alt={`Reference photo for frame ${frame.number}`} style={{ width: '100%', maxHeight: '65vh', objectFit: 'contain' }} />
             <ErrorBox error={error} />
-            {onRemoved && <div><button onClick={remove}>Remove this photo</button></div>}
+            {onRemoved && <div><button className="danger" onClick={remove}>Remove this photo</button></div>}
           </div>
         </Modal>
       )}
