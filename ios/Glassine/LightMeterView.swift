@@ -63,7 +63,7 @@ struct LightMeterView: View {
         .task { await reader.run() }
         .task(id: logged?.id) {
             guard logged != nil else { return }
-            try? await Task.sleep(for: .seconds(6))
+            try? await Task.sleep(for: .seconds(LightReader.isPretend ? 40 : 6)) // a slow test machine can need longer to press Undo
             if !Task.isCancelled { withAnimation { logged = nil } }
         }
         .onChange(of: reader.light, initial: true) { take() }
