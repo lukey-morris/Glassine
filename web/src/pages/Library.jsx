@@ -137,7 +137,7 @@ function SyncReport({ report, onOpen, onClose, onChanged }) {
       {report.missing.length > 0 && (
         <div className="row">
           <span>{report.missing.length} catalogued file{report.missing.length > 1 ? 's are' : ' is'} no longer on disk.</span>
-          <button disabled={busy} onClick={forget} title="Removes them from Glassine only">Forget them</button>
+          <button className="danger" disabled={busy} onClick={forget} title="Removes them from Glassine only">Forget them</button>
         </div>
       )}
       {report.unlinked.length > 0 && (
