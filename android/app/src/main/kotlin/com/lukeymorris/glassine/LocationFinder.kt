@@ -5,11 +5,13 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
-import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationListenerCompat
+import androidx.core.location.LocationManagerCompat
+import androidx.core.location.LocationRequestCompat
 import com.lukeymorris.glassine.core.Spot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -23,7 +25,7 @@ class LocationFinder(private val context: Context) {
     var onFix: () -> Unit = {}
     private val manager = context.getSystemService(LocationManager::class.java)
     private var last: Location? = null
-    private val listener = LocationListener { l ->
+    private val listener = LocationListenerCompat { l ->
         last = l
         if (recent != null) onFix()
     }
@@ -42,9 +44,16 @@ class LocationFinder(private val context: Context) {
     @SuppressLint("MissingPermission") // checked by `allowed`
     fun start() {
         if (!allowed) return
-        for (p in providers()) manager.requestLocationUpdates(p, 5000, 10f, listener, context.mainLooper)
+        listen(5000, 10f, listener)
     }
     fun stop() = manager.removeUpdates(listener)
+
+    /** Asks for high accuracy, because Android 12 and later otherwise only look for the right block, and may never use GPS. */
+    @SuppressLint("MissingPermission") // checked by `allowed`
+    private fun listen(millis: Long, metres: Float, to: LocationListenerCompat) {
+        val request = LocationRequestCompat.Builder(millis).setQuality(LocationRequestCompat.QUALITY_HIGH_ACCURACY).setMinUpdateDistanceMeters(metres).build()
+        for (p in providers()) LocationManagerCompat.requestLocationUpdates(manager, p, request, to, context.mainLooper)
+    }
 
     private fun providers(): List<String> {
         val all = manager.allProviders
@@ -57,9 +66,9 @@ class LocationFinder(private val context: Context) {
     suspend fun here(): Spot? {
         if (!allowed) return null
         val found = MutableStateFlow<Location?>(null)
-        val once = LocationListener { l -> if (l.hasAccuracy() && l.accuracy < (found.value?.accuracy ?: 1000f)) found.value = l }
+        val once = LocationListenerCompat { l -> if (l.hasAccuracy() && l.accuracy < (found.value?.accuracy ?: 1000f)) found.value = l }
         try {
-            for (p in providers()) manager.requestLocationUpdates(p, 1000, 0f, once, context.mainLooper)
+            listen(1000, 0f, once)
             // The first answer can be rough, so it waits a while for a good one.
             withTimeoutOrNull(15_000) { found.first { it != null && it.accuracy <= 30 } }
         } finally { manager.removeUpdates(once) }

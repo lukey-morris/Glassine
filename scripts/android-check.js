@@ -88,13 +88,14 @@ try {
   picture('4-roll');
 
   let frames;
-  for (let i = 0; i < 30 && frames?.length !== 2; i++) {
+  for (let i = 0; i < 30 && !(frames?.length === 2 && frames.every((f) => f.lat)); i++) {
     await sleep(1000);
     const get = async (url) => (await fetch(`http://127.0.0.1:47399${url}`)).json();
     const [roll] = await get('/api/rolls?status=loaded');
     frames = roll && (await get(`/api/rolls/${roll.id}`)).frames;
   }
   assert.deepEqual(frames?.map((f) => f.number), [1, 2], 'both shots reached the computer');
+  for (const f of frames) assert.ok(Math.abs(f.lat + 37.8136) < 0.001 && Math.abs(f.lng - 144.9631) < 0.001, `shot ${f.number} says where the phone was, not ${f.lat}, ${f.lng}`);
 
   // Move the first shot on the map. Only here does the map itself run.
   await tap('1');
@@ -104,7 +105,7 @@ try {
   picture('4a-frame');
   await tap(/^(Change|Add a) location$/);
   await see('Where was frame 1?');
-  if (screen().some((n) => n.words === 'No spot chosen yet')) await tap('Where I am now');
+  await tap('Where I am now');
   const from = (await see(/^[\d.]+° [NS], [\d.]+° [EW]$/)).words;
   let drawn = 0;
   for (let i = 0; i < 20 && drawn < 40; i++) { await sleep(2000); drawn = colours(); }
@@ -213,7 +214,10 @@ try {
   picture('9b-tablet-lab');
   console.log('Shots arrived:', frames.map((f) => [f.number, f.taken_at, f.lat, f.lng]));
 } catch (e) {
-  if (there()) console.log(adb('logcat', '-d', '-s', 'AndroidRuntime:E').toString());
+  if (there()) {
+    console.log(adb('logcat', '-d', '-s', 'AndroidRuntime:E').toString());
+    console.log(adb('shell', 'dumpsys', 'location').toString().split('\n').slice(0, 120).join('\n')); // what was asked for, and whether it was found
+  }
   throw e;
 } finally {
   desktop.kill();
