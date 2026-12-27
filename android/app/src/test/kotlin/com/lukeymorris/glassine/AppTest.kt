@@ -258,7 +258,7 @@ class AppTest {
         type("Notes", "From the phone")
         // Move it. The map itself can't run here, but everything around it can.
         tap("Change location")
-        see("Where was frame 3?")
+        see("Place frame 3")
         see("Where it was saved")
         fun window() = ShadowDialog.getLatestDialog().window!!
         picture("15-move", window())

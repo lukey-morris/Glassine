@@ -154,7 +154,7 @@ private fun Picker(frame: Frame, roll: Roll, start: Spot?, onClose: () -> Unit, 
         if (store.location.allowed) here() else note = "Precise location is off for Glassine. You can allow it in Settings."
     }
 
-    Page("Where was frame ${frame.number}?", onClose, close = true, actions = { BarAction("Set", at != null) { onSet(at) } }, bottom = {
+    Page("Place frame ${frame.number}", onClose, close = true, actions = { BarAction("Set", at != null) { onSet(at) } }, bottom = {
         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal).exclude(WindowInsets.ime)).padding(horizontal = GUTTER, vertical = 10.dp)) {

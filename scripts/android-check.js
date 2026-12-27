@@ -104,7 +104,7 @@ try {
   await sleep(6000);
   picture('4a-frame');
   await tap(/^(Change|Add a) location$/);
-  await see('Where was frame 1?');
+  await see('Place frame 1');
   await tap('Where I am now');
   const from = (await see(/^[\d.]+° [NS], [\d.]+° [EW]$/)).words;
   let drawn = 0;
