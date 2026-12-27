@@ -1,9 +1,10 @@
 /**
  * A drawing of a roll of film, in the colours of the real one. No logos or copied artwork.
- * The first list was matched to product photos. Other films from the big brands wear the brand's usual colours, and the
- * rest are plain grey until someone has matched them.
+ * The first list and canisters.txt were matched to product photos. Other films from the big brands wear the brand's usual
+ * colours, and a film nobody has matched is plain grey.
  */
 import { useId } from 'react';
+import COLOURS from './canisters.txt?raw';
 
 const Y = '#f2b430', K = '#1c1c1e', W = '#f4f4f1', AG = '#cdd0d6';
 const kodak = { bg: Y, ink: K, spine: K }, tmax = { bg: AG, spine: Y, wide: 1 }, ilford = { bg: W, ink: K };
@@ -25,9 +26,15 @@ const FILMS = new Map([
   ['Lomography', 'Color Negative 400', 'Lomo', '', { bg: K }], ['Lomography', 'Color Negative 800', 'Lomo', '', { bg: K }], ['Harman', 'Phoenix 200', 'Phoenix', '', { bg: '#de442f' }],
 ].map(([brand, name, short, kind, c = {}]) => [`${brand} ${name}`.toLowerCase(), { short, kind, c }]));
 
+// One film a line, the same list in every app: "Maker Name|bg=…|two=…". `two` colours the label below the name, `fade` is what bg fades into.
+const MORE = new Map(COLOURS.trim().split('\n').map((line) => {
+  const [film, ...parts] = line.trim().split('|');
+  return [film.toLowerCase(), Object.fromEntries(parts.map((p) => p.split('=')).map(([k, v]) => [k, `#${v}`]))];
+}));
+
 // Other films from these brands: the brand's usual colours. Where a brand has clearly different ranges, a word in the name picks one.
 const BRANDS = [
-  ['Kodak', kodak, [[/portra|ektar|ektacolor/i, 'pro'], [/vision3|double-x/i, { bg: K, right: Y }], [/chrome/i, { bg: '#2f6bdc', right: Y }], [/tri-x|t-max|plus-x|panatomic|technical|infrared|verichrome|bw400/i, { ...tmax, ink: K }]]],
+  ['Kodak', kodak, [[/portra|ektar|ektacolor/i, 'pro'], [/vision3|double-x/i, { bg: K, right: Y }], [/tri-x|t-max|plus-x|panatomic|technical|infrared|verichrome|bw400/i, { ...tmax, ink: K }], [/chrome/i, { bg: '#2f6bdc', right: Y }]]],
   ['Fujifilm', { ...ilford, name: '#2b7d22', spine: '#46a536' }, [[/neopan/i, { bg: '#1f7a3a' }], [/velvia/i, 'velvia'], [/provia|astia|sensia|t64/i, 'provia']]],
   ['Ilford', { ...ilford, spine: '#8b8d93' }], ['Kentmere', { bg: '#30298f' }], ['Harman', { bg: '#de442f' }, [[/azure/i, { bg: '#1f7fc4' }]]], ['Foma', { bg: '#26378f', right: W }], ['CineStill', { bg: K }, [[/redrum/i, { bg: '#b0121b' }]]],
   ['Lomography', { bg: K }, [[/purple/i, { bg: '#6d3aa3' }], [/turquoise/i, { bg: '#12908f' }], [/redscale/i, { bg: '#b83222' }], [/grey|kino|orca/i, { bg: '#4a4d53' }]]],
@@ -44,10 +51,10 @@ function look(film) {
   const name = brand ? full.slice(brand[0].length + 1) : f.stock_name ?? f.name ?? '';
   const iso = String(f.box_iso ?? known?.c.iso ?? full.match(/\d{2,4}/g)?.at(-1) ?? '');
   if (known) return { full, iso, ...known };
-  const style = brand?.[2]?.find(([re]) => re.test(name))?.[1] ?? brand?.[1] ?? PLAIN;
+  const style = MORE.get(full.toLowerCase()) ?? brand?.[2]?.find(([re]) => re.test(name))?.[1] ?? brand?.[1] ?? PLAIN;
   // Only as many words as fit, without the speed that's written underneath.
   const words = name.split(/\s+/).filter((w) => w !== iso);
-  let short = words[0] || brand?.[0] || name;
+  let short = words[0] || brand?.[0] || f.stock_manufacturer || f.manufacturer || name;
   for (const w of words.slice(1)) if (`${short} ${w}`.length <= 10) short += ` ${w}`; else break;
   return { full, iso, short: short.slice(0, 12), ...(typeof style === 'string' ? { kind: style, c: {} } : { kind: '', c: style }) };
 }
@@ -66,7 +73,8 @@ export default function Canister({ film, format = '35mm', size = 44 }) {
   else if (kind === 'provia') { art.push(box(9, 25, 74, 90, '#3f9f38'), box(9, 43, 74, 52, '#2622a6'), box(9, 25, 13, 90, W)); left = 22; nameAt = 60; isoAt = 87; }
   else if (kind === 'foma') { art.push(box(9, 25, 74, 90, '#26378f'), box(70, 25, 8, 90, W)); right = 70; }
   else {
-    art.push(box(9, 25, 74, 90, bg, 'bg'));
+    art.push(box(9, 25, 74, 90, c.fade ? `url(#${id}f)` : bg, 'bg'));
+    if (c.two) { art.push(box(9, 62, 74, 53, c.two)); nameAt = 53; }
     if (c.spine) { const w = c.wide ? 21 : 13; art.push(box(9, 25, w, 90, c.spine)); left = 9 + w; }
     if (c.right) { const w = c.wide ? 7 : 11; art.push(box(83 - w, 25, w, 90, c.right)); right = 83 - w; }
   }
@@ -91,7 +99,7 @@ export default function Canister({ film, format = '35mm', size = 44 }) {
           <stop stopColor="#000" stopOpacity=".3" /><stop offset=".14" stopColor="#000" stopOpacity=".04" /><stop offset=".27" stopColor="#fff" stopOpacity=".3" />
           <stop offset=".44" stopColor="#fff" stopOpacity="0" /><stop offset=".78" stopColor="#000" stopOpacity=".03" /><stop offset="1" stopColor="#000" stopOpacity=".36" />
         </linearGradient>
-        {kind === 'fade' && <linearGradient id={`${id}f`} x2="0" y2="1"><stop stopColor={bg} /><stop offset="1" stopColor={c.bg2} /></linearGradient>}
+        {(kind === 'fade' || c.fade) && <linearGradient id={`${id}f`} x2="0" y2="1"><stop stopColor={bg} /><stop offset="1" stopColor={c.fade ?? c.bg2} /></linearGradient>}
       </defs>
       <g fill={cap}>{shell}</g>
       <g transform={label}>
