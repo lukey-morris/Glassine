@@ -56,7 +56,7 @@ export default function RollBoard({ rolls, onAll }) {
 function Piece({ roll: r, onHold, onOver, onDrop }) {
   const el = useRef(null), hand = useRef(null), moved = useRef(false);
   const place = useRef(null);
-  place.current ??= ['x', 'y'].map(() => new Spring(0, { ms: 380, eps: 0.2, paint: () => {
+  place.current ??= ['x', 'y'].map(() => new Spring(0, { ms: 300, eps: 0.2, paint: () => {
     const [x, y] = place.current;
     if (el.current) el.current.style.transform = x.x || y.x ? `translate(${x.x}px, ${y.x}px)` : '';
   } }));
