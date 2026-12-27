@@ -37,7 +37,7 @@ extension Font {
     }
 }
 
-/// A film as you'd recognise it: a 35mm canister, a roll of 120 in its paper, or a flat label for sheets. `Canister` has the colours.
+/// A film as you'd recognise it: a 35mm canister, 120 on its spool, or a flat box of sheets. `Canister` has the colours.
 struct CanisterView: View {
     let film: String, format: String
     let height: CGFloat
@@ -47,19 +47,18 @@ struct CanisterView: View {
         Canvas { c, size in
             let look = Canister(film: film), k = size.height / 138
             c.scaleBy(x: k, y: k)
-            let metal = Color(light: 0x26272A, dark: 0x5B5E65)
+            let metal = Color(light: 0x26272A, dark: 0x5B5E66)
             func box(_ x: Double, _ y: Double, _ w: Double, _ h: Double, _ r: Double = 0) -> Path { Path(roundedRect: CGRect(x: x, y: y, width: w, height: h), cornerRadius: r) }
             let ends: [Path] = switch format {
-            case "120": [box(24, 8, 44, 10, 2), box(6, 16, 80, 6, 2), box(6, 118, 80, 6, 2), box(24, 122, 44, 10, 2)]
-            case "sheet": []
+            case "120": [box(8, 13, 76, 9), box(8, 118, 76, 9), box(40, 7, 12, 6), box(40, 127, 12, 6)]
+            case "sheet": [box(5, 21, 82, 98)]
             default: [box(33, 3, 26, 16, 3), box(38, 126, 16, 8, 2), box(6, 15, 80, 11, 4), box(6, 114, 80, 12, 4)]
             }
             for p in ends { c.fill(p, with: .color(metal)) }
-            if format == "120" { c.fill(box(11, 21, 70, 98), with: .color(Color(hex: 0xF4F4F1))) } // the backing paper, past the label
 
             // 120 is a little slimmer than its ends.
             var label = c
-            if format == "120" { label.translateBy(x: 46, y: 0); label.scaleBy(x: 70.0 / 74, y: 1); label.translateBy(x: -46, y: 0) }
+            if format == "120" { label.translateBy(x: 5.5, y: -1.4); label.scaleBy(x: 0.88, y: 1.02) }
             for b in look.blocks {
                 let p = box(b.x, b.y, b.width, b.height, b.width == 6 ? 1 : 0)
                 if let to = b.fade { label.fill(p, with: .linearGradient(Gradient(colors: [Color(hex: b.color), Color(hex: to)]), startPoint: CGPoint(x: 0, y: b.y), endPoint: CGPoint(x: 0, y: b.y + b.height))) }
@@ -77,7 +76,7 @@ struct CanisterView: View {
             guard format != "sheet" else { return }
             let shine = Gradient(stops: [.init(color: .black.opacity(0.3), location: 0), .init(color: .black.opacity(0.04), location: 0.14), .init(color: .white.opacity(0.3), location: 0.27), .init(color: .white.opacity(0), location: 0.44),
                                          .init(color: .black.opacity(0.03), location: 0.78), .init(color: .black.opacity(0.36), location: 1)])
-            let round = format == "120" ? [box(11, 21, 70, 98)] : [box(6, 15, 80, 11, 4), box(9, 26, 74, 88), box(6, 114, 80, 12, 4)]
+            let round = format == "120" ? [box(8, 13, 76, 9), box(13.4, 22, 65.2, 96), box(8, 118, 76, 9)] : [box(6, 15, 80, 11, 4), box(9, 26, 74, 88), box(6, 114, 80, 12, 4)]
             for p in round { let b = p.boundingRect; c.fill(p, with: .linearGradient(shine, startPoint: CGPoint(x: b.minX, y: 0), endPoint: CGPoint(x: b.maxX, y: 0))) }
         }
         .frame(width: height * 92 / 138, height: height)

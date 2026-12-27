@@ -22,9 +22,9 @@ public struct Canister: Equatable, Sendable {
     public var blocks: [Block] = []
     public var words: [Words] = []
 
-    /// `film` is the maker and name, like "Kodak Portra 400". A film that hasn't been matched gets a plain grey canister.
+    /// `film` is the maker and name, like "Kodak Portra 400". A film that hasn't been matched wears its brand's usual colours, or plain grey.
     public init(film: String) {
-        let look = Self.looks[film] ?? Look(short: Self.short(film), iso: Self.speed(film), kind: .plain, bg: Self.grey, ink: Self.black)
+        let look = Self.looks[film] ?? Self.usual(film)
         var l = 9.0, r = 83.0, name = look.name ?? look.ink, number = look.ink, nameY = 58.0, numberY = 91.0
         func block(_ x: Double, _ y: Double, _ w: Double, _ h: Double, _ c: UInt32, fade: UInt32? = nil) { blocks.append(Block(x, y, w, h, c, fade: fade)) }
         switch look.kind {
@@ -59,20 +59,50 @@ public struct Canister: Equatable, Sendable {
     public static func isMatched(_ film: String) -> Bool { looks[film] != nil }
 
     private static let yellow: UInt32 = 0xF2B430, black: UInt32 = 0x1C1C1E, white: UInt32 = 0xF4F4F1, silver: UInt32 = 0xCDD0D6
-    private static let grey = silver
 
     private static let listed = Dictionary(Film.all.map { ($0.title, $0) }) { a, _ in a }
 
-    /// "Rollei RPX 25" as "RPX".
+    /// As many words of the name as fit, without the maker, or the speed that's written underneath: "Rollei RPX 25" as "RPX".
     static func short(_ film: String) -> String {
         var words = film.split(separator: " ").map(String.init)
         let maker = listed[film]?.manufacturer.split(separator: " ").count ?? 1
         if words.count > maker { words.removeFirst(maker) }
-        let named = words.filter { Int($0) == nil }
-        return (named.isEmpty ? words : named).prefix(2).joined(separator: " ")
+        let iso = speed(film).map(String.init), named = words.filter { $0 != iso }
+        var short = named.first ?? film.split(separator: " ").first.map(String.init) ?? film
+        for w in named.dropFirst() { if short.count + 1 + w.count <= 10 { short += " " + w } else { break } }
+        return String(short.prefix(12))
     }
     static func speed(_ film: String) -> Int? {
         listed[film]?.boxIso ?? film.split(separator: " ").compactMap { Int($0) }.last { (3...6400).contains($0) }
+    }
+
+    /// The brand's usual colours. Where a brand has clearly different ranges, a word in the name picks one.
+    private static func usual(_ film: String) -> Look {
+        let name = film.lowercased(), has = { (words: String...) in words.contains { name.contains($0) } }
+        var look = Look(short: short(film), iso: speed(film))
+        switch name.split(separator: " ").first ?? "" {
+        case "kodak":
+            if has("portra", "ektar", "ektacolor") { look.kind = .pro }
+            else if has("vision3", "double-x") { look.end = yellow }
+            else if has("chrome") && !has("verichrome") { look.bg = 0x2F6BDC; look.end = yellow }
+            else if has("tri-x", "t-max", "plus-x", "panatomic", "technical", "infrared", "verichrome", "bw400") { look.bg = silver; look.ink = black; look.spine = yellow; look.wide = true }
+            else { look.bg = yellow; look.ink = black; look.spine = black }
+        case "fujifilm":
+            if has("neopan") { look.bg = 0x1F7A3A }
+            else if has("velvia") { look.kind = .velvia }
+            else if has("provia", "astia", "sensia", "t64") { look.kind = .provia }
+            else { look.bg = white; look.ink = black; look.name = 0x2B7D22; look.spine = 0x46A536 }
+        case "ilford": look.bg = white; look.ink = black; look.spine = 0x8B8D93
+        case "kentmere": look.bg = 0x30298F
+        case "harman": look.bg = has("azure") ? 0x1F7FC4 : 0xDE442F
+        case "foma": look.bg = 0x26378F; look.end = white
+        case "cinestill": look.bg = has("redrum") ? 0xB0121B : black
+        case "lomography": look.bg = has("purple") ? 0x6D3AA3 : has("turquoise") ? 0x12908F : has("redscale") ? 0xB83222 : has("grey", "kino", "orca") ? 0x4A4D53 : black
+        case "agfaphoto": look.bg = 0xC8202B
+        case "agfa": look.bg = 0xD8451F
+        default: look.bg = silver; look.ink = black
+        }
+        return look
     }
 
     private enum Kind { case plain, pro, fade(UInt32), velvia, provia, foma(UInt32), holes, pin, lines }

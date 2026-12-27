@@ -19,7 +19,11 @@ final class CanisterTests: XCTestCase {
     func testAFilmThatIsNotMatched() {
         XCTAssertEqual(Canister(film: "Agfa APX 25").words.map(\.text), ["APX", "25"])
         XCTAssertEqual(Canister(film: "My Own Film").words.map(\.text), ["Own Film"])
+        XCTAssertEqual(Canister(film: "My Own Film").blocks.map(\.color), [0xCDD0D6])
         XCTAssertEqual(Canister(film: "Mystery").words.map(\.text), ["Mystery"])
-        XCTAssertEqual(Canister(film: "Agfa APX 25").blocks.map(\.color), [0xCDD0D6])
+        // The brand's colours, and the range's where the brand has several.
+        XCTAssertEqual(Canister(film: "Agfa APX 25").blocks.map(\.color), [0xD8451F])
+        XCTAssertEqual(Canister(film: "Kodak Vision3 500T").blocks.map(\.color), [0x1C1C1E, 0xF2B430])
+        XCTAssertEqual(Canister(film: "Kodak Verichrome Pan").blocks.map(\.color), [0xCDD0D6, 0xF2B430])
     }
 }
