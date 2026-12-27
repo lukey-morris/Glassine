@@ -40,7 +40,7 @@ import kotlin.math.ceil
 private enum class Label { PLAIN, PRO, PIN, LINES, FADE, HOLES, VELVIA, PROVIA, FOMA }
 
 /** What's printed on a canister: its [short] name and speed, and the colours of its parts. */
-private class Print(val short: String, val iso: Int, val label: Label, val bg: Color, val ink: Color, val name: Color = ink, val number: Color = ink, val spine: Color? = null, val right: Color? = null, val wide: Boolean = false)
+private class Print(val short: String, val iso: Int, val label: Label, val bg: Color, val ink: Color, val name: Color = ink, val number: Color = ink, val spine: Color? = null, val right: Color? = null, val wide: Boolean = false, val two: Color? = null, val fade: Color? = null)
 
 private val Yellow = Color(0xFFF2B430)
 private val Black = Color(0xFF1C1C1E)
@@ -81,7 +81,17 @@ private val prints: Map<String, Print> = buildMap {
 }.mapKeys { it.key.lowercase() }
 
 /** Whether a film has its real colours here. */
-internal fun hasPrint(film: String) = film.lowercase() in prints
+internal fun hasPrint(film: String) = film.lowercase().let { it in prints || it in more }
+
+/** The rest, from the same list as the desktop and iPhone apps: "Maker Name|bg=…|two=…". `two` colours the label below the name, `fade` is what `bg` fades into. */
+private val more: Map<String, Map<String, Color>> by lazy {
+    Brand::class.java.getResourceAsStream("/canisters.txt")!!.bufferedReader().useLines { lines ->
+        lines.filter { it.isNotBlank() }.associate { line ->
+            val parts = line.trim().split("|")
+            parts[0].lowercase() to parts.drop(1).associate { p -> p.substringBefore("=") to Color(0xFF000000 or p.substringAfter("=").toLong(16)) }
+        }
+    }
+}
 
 /** What a brand's other films look like. Where it has clearly different ranges, a word in the name picks one. */
 private class Brand(val name: String, val usual: Style, vararg val ranges: Pair<String, Style>)
@@ -96,8 +106,8 @@ private val brands = listOf(
         "Kodak", { short, iso -> Print(short, iso, Label.PLAIN, Yellow, Black, spine = Black) },
         "portra|ektar|ektacolor" to { short, iso -> Print(short, iso, Label.PRO, Black, Color.White) },
         "vision3|double-x" to { short, iso -> Print(short, iso, Label.PLAIN, Black, Color.White, right = Yellow) },
-        "chrome" to plain(0xFF2F6BDC, right = Yellow),
         "tri-x|t-max|plus-x|panatomic|technical|infrared|verichrome|bw400" to { short, iso -> Print(short, iso, Label.PLAIN, Silver, Black, spine = Yellow, wide = true) },
+        "chrome" to plain(0xFF2F6BDC, right = Yellow),
     ),
     Brand(
         "Fujifilm", { short, iso -> Print(short, iso, Label.PLAIN, White, Black, Color(0xFF2B7D22), spine = Color(0xFF46A536)) },
@@ -118,6 +128,10 @@ private val brands = listOf(
 /** A film that hasn't been matched wears its brand's usual colours. From any other brand it's plain grey, rather than a guess. */
 private fun print(film: String, iso: Int): Print {
     prints[film.lowercase()]?.let { return it }
+    more[film.lowercase()]?.let { c ->
+        val ink = c["ink"] ?: Color.White
+        return Print(shortName(film, iso), iso, Label.PLAIN, c["bg"] ?: Black, ink, c["name"] ?: ink, c["num"] ?: ink, c["spine"], c["right"], two = c["two"], fade = c["fade"])
+    }
     val brand = brands.firstOrNull { film.startsWith("${it.name} ", ignoreCase = true) }
     val name = film.drop((brand?.name?.length ?: 0)).lowercase()
     val style = brand?.ranges?.firstOrNull { (words) -> words.split("|").any { it in name } }?.second ?: brand?.usual ?: grey
@@ -195,7 +209,8 @@ private fun DrawScope.print(p: Print) {
         Label.PROVIA -> { box(9f, 25f, 74f, 90f, p.bg); box(9f, 43f, 74f, 52f, Color(0xFF2622A6)); box(9f, 25f, 13f, 90f, White) }
         Label.FOMA -> { box(9f, 25f, 74f, 90f, p.bg); box(70f, 25f, 8f, 90f, White) }
         else -> {
-            box(9f, 25f, 74f, 90f, p.bg)
+            if (p.fade == null) box(9f, 25f, 74f, 90f, p.bg) else drawRect(Brush.verticalGradient(listOf(p.bg, p.fade), 25f, 115f), Offset(9f, 25f), Size(74f, 90f))
+            p.two?.let { box(9f, 62f, 74f, 53f, it) }
             p.spine?.let { box(9f, 25f, left - 9, 90f, it) }
             p.right?.let { box(right, 25f, 83 - right, 90f, it) }
         }
@@ -232,6 +247,6 @@ private fun texts(p: Print, shape: Shape, measurer: TextMeasurer, k: Float, dens
         }
     }
     if (p.label == Label.HOLES) return listOf(word(p.short, 80f, fit(p.short, 30f), p.ink, FontWeight.SemiBold))
-    val (ny, sy) = when (p.label) { Label.VELVIA -> 106f to 68f; Label.PROVIA -> 60f to 87f; else -> 58f to 91f }
+    val (ny, sy) = when (p.label) { Label.VELVIA -> 106f to 68f; Label.PROVIA -> 60f to 87f; else -> (if (p.two == null) 58f else 53f) to 91f }
     return listOf(word(p.short, ny, fit(p.short, 17f), p.name, FontWeight.Medium), word("${p.iso}", sy, fit("${p.iso}", 36f), p.number, FontWeight.SemiBold, Yellow.takeIf { p.label == Label.PIN }))
 }
