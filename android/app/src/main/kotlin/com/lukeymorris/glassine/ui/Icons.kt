@@ -52,6 +52,7 @@ object Icons {
     val Star by icon(STAR)
     val StarFull by icon(STAR, full = true)
     val Alert by icon("M12 4l9 16H3zM12 10v4.5M12 17v.2")
+    val Map by icon("M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14")
     val Pin by icon("M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" + circle(12.0, 10.0, 2.5))
     val Meter by icon(circle(12.0, 12.0, 8.5) + "M12 14l3-5")
     val Lock by icon("M6 11h12v9h-12zM8.5 11V8a3.5 3.5 0 0 1 7 0v3")

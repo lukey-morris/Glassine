@@ -21,6 +21,9 @@ import com.lukeymorris.glassine.core.Ids
 import com.lukeymorris.glassine.core.Lens
 import com.lukeymorris.glassine.core.Library
 import com.lukeymorris.glassine.core.Scales
+import com.lukeymorris.glassine.core.Spot
+import com.lukeymorris.glassine.core.at
+import com.lukeymorris.glassine.core.spot
 import com.lukeymorris.glassine.core.value
 import kotlinx.serialization.json.JsonNull
 
@@ -53,6 +56,7 @@ fun FrameScreen(rollId: Int, clientId: String, beside: Boolean = false, back: ()
     var draft by rememberSaveable(stateSaver = kept<Frame>()) { mutableStateOf(now) }
     var focus by rememberSaveable { mutableStateOf(Focus.shown(now.focus)) }
     var deleting by rememberSaveable { mutableStateOf(false) }
+    var moving by rememberSaveable { mutableStateOf(false) }
     val photo = rememberPhotoTaker()
 
     fun changes(): Fields = buildMap {
@@ -62,6 +66,7 @@ fun FrameScreen(rollId: Int, clientId: String, beside: Boolean = false, back: ()
         if (draft.aperture != before.aperture) put("aperture", value(draft.aperture))
         if (draft.shutter != before.shutter) put("shutter", value(draft.shutter))
         if (draft.exposureComp != before.exposureComp) put("exposure_comp", value(draft.exposureComp))
+        if (draft.spot != before.spot) { put("lat", value(draft.lat)); put("lng", value(draft.lng)) }
         if (draft.filter != before.filter) put("filter", value(draft.filter))
         if (draft.notes != before.notes) put("notes", value(draft.notes))
         if (focus != Focus.shown(before.focus)) put("focus", value(Focus.stored(focus)))
@@ -107,9 +112,7 @@ fun FrameScreen(rollId: Int, clientId: String, beside: Boolean = false, back: ()
                     Field("Notes", draft.notes ?: "", capitals = KeyboardCapitalization.Sentences, lines = 3) { draft = draft.copy(notes = it.ifEmpty { null }) }
                 }
             }
-            val lat = now.lat
-            val lng = now.lng
-            if (lat != null && lng != null) item { Location(now, lat, lng) }
+            item { Location(draft, before.spot) { moving = true } }
             if (lib.canLogDetails) item {
                 Group("Double exposure") {
                     now.exposures?.forEachIndexed { i, e ->
@@ -128,22 +131,36 @@ fun FrameScreen(rollId: Int, clientId: String, beside: Boolean = false, back: ()
             if (roll.status == "loaded") item { Group { RowButton("Delete frame ${now.number}", danger = true) { deleting = true } } }
         }
     }
+    if (moving) SpotPicker(now, roll, draft.spot, { moving = false }) { moving = false; if (it != draft.spot) draft = draft.at(it) }
     if (deleting) Confirm("Delete frame ${now.number}?", "Its settings, notes and reference photo are deleted.", "Delete", onClose = { deleting = false }) { back(); store.delete(now, roll) }
 }
 
 private fun fields(f: Frame): Fields = mapOf(
     "lens_id" to value(f.lensId), "aperture" to value(f.aperture), "shutter" to value(f.shutter), "exposure_comp" to value(f.exposureComp),
-    "filter" to value(f.filter), "notes" to value(f.notes), "focus" to value(f.focus), "exposure_mode" to value(f.exposureMode),
+    "lat" to value(f.lat), "lng" to value(f.lng), "filter" to value(f.filter), "notes" to value(f.notes), "focus" to value(f.focus), "exposure_mode" to value(f.exposureMode),
 )
 
+/** [f] is as it's being edited, and [saved] where it was before that. */
 @Composable
-private fun Location(f: Frame, lat: Double, lng: Double) {
+private fun Location(f: Frame, saved: Spot?, change: () -> Unit) {
     val context = LocalContext.current
     var none by remember { mutableStateOf(false) }
-    Group("Location", if (none) "There's no maps app on this $device." else if (f.placePoint == 1 && !f.location.isNullOrEmpty()) "Somewhere in ${f.location}. The point is the middle of it." else null) {
-        Fact(if (f.location.isNullOrEmpty()) "Point" else f.location!!, "%.5f, %.5f".format(java.util.Locale.ROOT, lat, lng))
-        RowButton("Open in Maps", Icons.Pin) {
-            try { context.startActivity(Intent(Intent.ACTION_VIEW, "geo:$lat,$lng?q=$lat,$lng(Frame ${f.number})".toUri())) } catch (_: ActivityNotFoundException) { none = true }
+    val spot = f.spot
+    val near = f.placePoint == 1 && !f.location.isNullOrEmpty()
+    val note = when {
+        spot != saved -> (if (spot == null) "Location removed." else if (saved == null) "Location added." else "Moved ${distance(saved.metresTo(spot))}.") + " Save to keep it${if (spot == null) " that way" else ""}."
+        none -> "There's no maps app on this $device."
+        near -> "Somewhere in ${f.location}. The point is the middle of it."
+        else -> null
+    }
+    Group("Location", note) {
+        if (spot != null) {
+            SpotPicture(spot, near, "Map of where this frame was taken")
+            Fact(if (f.location.isNullOrEmpty()) "Point" else f.location!!, spot.text)
+        } else Fact("No location saved", "")
+        RowButton(if (spot == null) "Add a location" else "Change location", Icons.Pin, onClick = change)
+        if (spot != null) RowButton("Open in Maps", Icons.Map) {
+            try { context.startActivity(Intent(Intent.ACTION_VIEW, "geo:$spot?q=$spot(Frame ${f.number})".toUri())) } catch (_: ActivityNotFoundException) { none = true }
         }
     }
 }

@@ -43,6 +43,15 @@ async function see(words) { // or a pattern
   throw new Error(`"${words}" isn't on screen. What is: ${all.map((n) => n.words).filter(Boolean).join(' | ')}`);
 }
 const tap = async (words) => adb('shell', 'input', 'tap', ...(await see(words)).at.map(String));
+/** How many colours are in the middle of the screen. A map has many, and one that didn't load has a few. */
+function colours() {
+  const raw = adb('exec-out', 'screencap');
+  const [w, h] = [raw.readUInt32LE(0), raw.readUInt32LE(4)];
+  const start = raw.length - w * h * 4;
+  const seen = new Set();
+  for (let y = Math.round(h * 0.3); y < h * 0.65; y += 2) for (let x = 0; x < w; x += 2) seen.add(raw.readUIntLE(start + (y * w + x) * 4, 3));
+  return seen.size;
+}
 const picture = (name) => fs.writeFileSync(path.join(out, `${name}.png`), adb('exec-out', 'screencap', '-p'));
 
 fs.mkdirSync(out, { recursive: true });
@@ -70,19 +79,56 @@ try {
   await tap('Load film in Leica M4');
   await tap('Ilford HP5 Plus');
   await tap('Load');
+  await see('Log shot 1');
+  adb('emu', 'geo', 'fix', '144.9631', '-37.8136');
+  await sleep(6000);
   await tap('Log shot 1');
   await tap('Log shot 2');
   await see('Log shot 3');
   picture('4-roll');
 
   let frames;
-  for (let i = 0; i < 30 && frames?.length !== 2; i++) {
+  for (let i = 0; i < 30 && !(frames?.length === 2 && frames.every((f) => f.lat)); i++) {
     await sleep(1000);
     const get = async (url) => (await fetch(`http://127.0.0.1:47399${url}`)).json();
     const [roll] = await get('/api/rolls?status=loaded');
     frames = roll && (await get(`/api/rolls/${roll.id}`)).frames;
   }
   assert.deepEqual(frames?.map((f) => f.number), [1, 2], 'both shots reached the computer');
+  for (const f of frames) assert.ok(Math.abs(f.lat + 37.8136) < 0.001 && Math.abs(f.lng - 144.9631) < 0.001, `shot ${f.number} says where the phone was, not ${f.lat}, ${f.lng}`);
+
+  // Move the first shot on the map. Only here does the map itself run.
+  await tap('1');
+  await see('Frame 1');
+  for (let i = 0; i < 3; i++) { adb('shell', 'input', 'swipe', '500', '1500', '500', '500', '300'); await sleep(500); }
+  await sleep(6000);
+  picture('4a-frame');
+  await tap(/^(Change|Add a) location$/);
+  await see('Place frame 1');
+  await tap('Where I am now');
+  const from = (await see(/^[\d.]+° [NS], [\d.]+° [EW]$/)).words;
+  let drawn = 0;
+  for (let i = 0; i < 20 && drawn < 40; i++) { await sleep(2000); drawn = colours(); }
+  picture('4a-map');
+  console.log(`The map has ${drawn} colours`);
+  assert.ok(drawn >= 40, 'the map is drawn');
+  adb('shell', 'input', 'swipe', '500', '1000', '350', '1150', '800');
+  await sleep(2500);
+  const to = (await see(/^[\d.]+° [NS], [\d.]+° [EW]$/)).words;
+  console.log(`Moved from ${from} to ${to}`);
+  assert.notEqual(to, from, 'sliding the map moves the shot');
+  picture('4a-moved');
+  await tap('Set');
+  await see(/Save to keep it/);
+  await tap('Save');
+  await see('Log shot 3');
+  let lat;
+  for (let i = 0; i < 30 && !(lat && to.startsWith(Math.abs(lat).toFixed(5))); i++) {
+    await sleep(1000);
+    const get = async (url) => (await fetch(`http://127.0.0.1:47399${url}`)).json();
+    lat = (await get(`/api/rolls/${(await get('/api/rolls?status=loaded'))[0].id}`)).frames[0].lat;
+  }
+  assert.ok(lat && to.startsWith(Math.abs(lat).toFixed(5)), `the computer has the new spot, not ${lat}`);
 
   // The light, from the emulator's own camera, which can't meter a spot.
   await tap('Light meter');
@@ -168,7 +214,10 @@ try {
   picture('9b-tablet-lab');
   console.log('Shots arrived:', frames.map((f) => [f.number, f.taken_at, f.lat, f.lng]));
 } catch (e) {
-  if (there()) console.log(adb('logcat', '-d', '-s', 'AndroidRuntime:E').toString());
+  if (there()) {
+    console.log(adb('logcat', '-d', '-s', 'AndroidRuntime:E').toString());
+    console.log(adb('shell', 'dumpsys', 'location').toString().split('\n').slice(0, 120).join('\n')); // what was asked for, and whether it was found
+  }
   throw e;
 } finally {
   desktop.kill();

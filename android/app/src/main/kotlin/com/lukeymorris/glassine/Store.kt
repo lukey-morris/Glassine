@@ -325,7 +325,10 @@ class Store(private val context: Context) {
         }
     }
 
-    fun edit(f: Frame, roll: Roll, fields: Fields) = change { edit(f, roll, fields) }
+    fun edit(f: Frame, roll: Roll, fields: Fields) {
+        if ("lat" in fields) needPlace = needPlace.filter { it.clientId != f.clientId } // or a late fix would undo it
+        change { edit(f, roll, fields) }
+    }
     fun delete(f: Frame, roll: Roll) {
         needPlace = needPlace.filter { it.clientId != f.clientId }
         removeFiles(listOfNotNull(change { delete(f, roll) }))

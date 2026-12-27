@@ -2,9 +2,9 @@ name: Android app
 on:
   push:
     branches: [main]
-    paths: ['android/**', 'server/src/sync/**', 'server/src/seed.js', 'scripts/ios-test-server.js', 'scripts/android-check.js', '.github/workflows/android.yml']
+    paths: ['android/**', 'server/src/sync/**', 'server/src/seed.js', 'web/src/mapstyle.js', 'scripts/ios-test-server.js', 'scripts/android-check.js', '.github/workflows/android.yml']
   pull_request:
-    paths: ['android/**', 'server/src/sync/**', 'server/src/seed.js', 'scripts/ios-test-server.js', 'scripts/android-check.js', '.github/workflows/android.yml']
+    paths: ['android/**', 'server/src/sync/**', 'server/src/seed.js', 'web/src/mapstyle.js', 'scripts/ios-test-server.js', 'scripts/android-check.js', '.github/workflows/android.yml']
   workflow_dispatch:
 
 permissions:

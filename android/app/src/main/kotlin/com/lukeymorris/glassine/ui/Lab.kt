@@ -55,8 +55,7 @@ fun LabTab(inside: PaddingValues) {
             return@Rolls
         }
                for (r in list) {
-            val open = store.canAdd && r.frames != null // paired, finished rolls are looked at on the computer
-            OnTable(r.film, r.boxIso, r.format, details(r), if (open) { { nav.open(Screen.Finished(r.id)) } } else null) {
+            OnTable(r.film, r.boxIso, r.format, details(r), if (r.frames != null) { { nav.open(Screen.Finished(r.id)) } } else null) {
                 steps.forEachIndexed { i, (text, to) -> Pill(text, main = i == 0) { nav.open(Screen.NextStep(r.id, to)) } }
             }
         }
@@ -71,12 +70,14 @@ fun LabTab(inside: PaddingValues) {
     Body(inside, full = wide) {
         if (!lib.canManageStock && store.notebook.syncedAt != null) item { UpdateNote("follow rolls to the lab and back") }
         else if (rolls.isEmpty() && sheets.isEmpty()) item { Empty(Icons.Flask, "Nothing to develop", if (store.canAdd) "Rolls appear here when you finish them, with every frame you logged." else "Rolls appear here when you finish them, and leave once they're scanned.") }
+        // Desktop 1.3.0 and earlier leave out the shots of finished rolls. Ones logged on this phone are here anyway.
+        else if (!store.canAdd && rolls.any { it.frames == null }) item { UpdateNote("see and edit the shots on every finished roll", "a version newer than 1.3.0") }
         if (wide) item { LabBoard(::details) }
         else for ((title, list, steps) in sections) if (list.isNotEmpty() || (title == SCANNED && sheets.isNotEmpty())) item { Section(title, list, steps) }
     }
 }
 
-/** A finished roll with its frames, without a computer. */
+/** A finished roll with its frames. */
 @Composable
 fun FinishedScreen(rollId: Int, back: () -> Unit) {
     val store = LocalStore.current
