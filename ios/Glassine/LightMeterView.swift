@@ -59,6 +59,7 @@ struct LightMeterView: View {
             .navigationTitle("Light meter").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge) // everything has to fit around the picture
         .task { await reader.run() }
         .task(id: logged?.id) {
             guard logged != nil else { return }

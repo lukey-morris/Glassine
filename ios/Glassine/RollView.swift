@@ -179,6 +179,7 @@ struct RollView: View {
             }
             .buttonStyle(WordButton()).padding(.top, 4)
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge) // larger, and there would be no room left for the frames
         .padding(.horizontal, 20).padding(.top, 4).background(Color.paper).overlay(alignment: .top) { Rectangle().fill(Color.hairline).frame(height: 1) }
     }
 }

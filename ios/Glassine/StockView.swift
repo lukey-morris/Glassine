@@ -220,7 +220,7 @@ private struct GroupView: View {
                             Text(counted(lot.rolls.count, "roll")).font(.app(.body, .medium))
                             Text([lot.first.storage?.capitalized ?? "No place set", lot.first.exposures.map { "\($0) exposures" }].compactMap { $0 }.joined(separator: " · ")).font(.app(.subheadline)).foregroundStyle(.secondary)
                             ExpiryText(expires: lot.first.expiresOn)
-                            HStack(spacing: 20) {
+                            Actions {
                                 Button("Load in camera") { loading = lot.first }
                                 if store.library.canManageStock { Button("Move or edit") { editing = lot } }
                             }

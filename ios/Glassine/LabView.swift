@@ -108,12 +108,10 @@ struct LabView: View {
     private func actions(_ r: Roll) -> some View {
         switch r.status {
         case "exposed":
-            let buttons = Group {
+            Actions {
                 Button("Send to lab") { step = Step(roll: r, to: "at_lab") }
                 Button("Developed at home") { step = Step(roll: r, to: "developed") }.buttonStyle(WordButton())
             }
-            // A column can be too narrow for both.
-            ViewThatFits(in: .horizontal) { HStack(spacing: 18) { buttons }; VStack(alignment: .leading, spacing: 0) { buttons } }
         case "at_lab": Button("Mark developed") { step = Step(roll: r, to: "developed") }
         case "developed": if store.canAdd { Button("Mark scanned") { step = Step(roll: r, to: "scanned") } }
         default: EmptyView()

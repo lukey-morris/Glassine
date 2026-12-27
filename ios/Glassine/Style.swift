@@ -36,12 +36,19 @@ struct WordButton: ButtonStyle {
 struct Word<Label: View>: View {
     var main = false
     @ViewBuilder let label: Label
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
-        label.font(.app(.body, .medium)).lineLimit(1).foregroundStyle(.primary)
+        label.font(.app(.body, .medium)).lineLimit(type.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.7).multilineTextAlignment(.leading).foregroundStyle(.primary)
             .padding(.vertical, 5)
             .overlay(alignment: .bottom) { Rectangle().fill(main ? AnyShapeStyle(Color.amberLine) : AnyShapeStyle(.primary.opacity(0.42))).frame(height: main ? 2.5 : 1.5) }
             .frame(minWidth: 44, minHeight: 44).contentShape(.rect)
     }
+}
+
+/// Buttons beside each other, or below each other where the text is too large for that.
+struct Actions<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View { ViewThatFits(in: .horizontal) { HStack(spacing: 20) { content }; VStack(alignment: .leading, spacing: 4) { content } } }
 }
 
 /// The corners of a viewfinder.

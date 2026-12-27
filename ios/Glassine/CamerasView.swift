@@ -77,23 +77,28 @@ struct CamerasView: View {
 /// What's in a camera, framed as if you were looking through it.
 private struct CameraCard: View {
     let name: String, roll: Roll, open: Bool
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
-        let shot = roll.nextNumber - 1, counts = roll.logMode != "roll_only"
+        let shot = roll.nextNumber - 1, counts = roll.logMode != "roll_only", large = type.isAccessibilitySize
         VStack(spacing: 12) {
             HStack(spacing: 16) {
                 CanisterView(roll.film, format: roll.format, height: 92)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(roll.film).font(.app(.title3, .medium))
-                    Text(name).foregroundStyle(.secondary)
-                    Text("ISO \(String(roll.shotIso ?? roll.boxIso))").foregroundStyle(.secondary)
-                }
-                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                if large { Spacer(minLength: 0) } else { words }
                 if counts { Text("\(shot)").font(.number(76)).lineLimit(1).fixedSize().accessibilityLabel(roll.exposures.map { "\(shot) of \($0) frames shot" } ?? "\(shot) frames shot") }
             }
+            if large { words } // they need the whole width
             if counts, let of = roll.exposures, of > 0 { FrameScale(shot: shot, of: of) }
         }
         .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 12)
         .overlay { Corners().stroke(open ? AnyShapeStyle(Color.amberLine) : AnyShapeStyle(.primary), lineWidth: open ? 3 : 1.5) }
+    }
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(roll.film).font(.app(.title3, .medium))
+            Text(name).foregroundStyle(.secondary)
+            Text("ISO \(String(roll.shotIso ?? roll.boxIso))").foregroundStyle(.secondary)
+        }
+        .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

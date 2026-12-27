@@ -15,6 +15,7 @@ struct SettingDial: View {
     @State private var width: CGFloat = 0
     @AppStorage(Setting.vibrate) private var vibrate = true
     @ScaledMetric(relativeTo: .body) private var stop: CGFloat = 72
+    @ScaledMetric(relativeTo: .subheadline) private var label: CGFloat = 66
     private static let none = "–"
 
     private var all: [String] { blank ? [Self.none] + values : values }
@@ -22,7 +23,7 @@ struct SettingDial: View {
     var body: some View {
         HStack(spacing: 8) {
             Menu { ForEach(values, id: \.self) { v in Button(v) { pick(v) } } } label: {
-                Text(name).font(.app(.subheadline)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7).frame(width: 66, alignment: .leading).frame(minHeight: 44).contentShape(.rect)
+                Text(name).font(.app(.subheadline)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7).frame(width: label, alignment: .leading).frame(minHeight: 44).contentShape(.rect)
             }
             .menuOrder(.fixed).accessibilityLabel(name).accessibilityValue(value ?? "Not set")
             scale
