@@ -29,7 +29,7 @@ What differs from the iPhone app: a frame's location opens in your maps app, ins
 
 ## Test it
 
-The app is being tested now, and download links will be added here when they're available. To be a tester, email hello@lukeymorris.com and say which devices you have. See [Be a tester](../README.md#be-a-tester).
+A test version is out now: **[download it](https://lukeymorris.com/glassine-download.html#android)** (also on [GitHub](https://github.com/lukey-morris/Glassine/releases/tag/android-1.3.0-6)). On your phone, allow installing from your browser when it asks. Test versions don't update themselves, so check back for new ones. Tell us how it goes: email hello@lukeymorris.com or [open an issue](https://github.com/lukey-morris/Glassine/issues). See [Be a tester](../README.md#be-a-tester).
 
 ## Pair it with your computer
 
