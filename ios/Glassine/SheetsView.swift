@@ -171,14 +171,14 @@ struct MarkTools: View {
         if let clear { button("Clear marks", "trash", clear).disabled(!hasMarks) }
         if !short { line(6) }
         button(showing ? "Hide marks" : "Show marks", showing ? "eye" : "eye.slash") { showing.toggle() }
-        Button { finger.toggle() } label: { HStack(spacing: 6) { Image(systemName: "hand.draw"); if !short { Text("Finger") } }.padding(.horizontal, short ? 0 : 12).frame(minWidth: 44).frame(height: 44).background(finger ? AnyShapeStyle(.fill) : AnyShapeStyle(.clear), in: .capsule) }
+        Button { finger.toggle() } label: { HStack(spacing: 6) { Image(systemName: "hand.draw"); if !short { Text("Finger") } }.padding(.horizontal, short ? 0 : 12).frame(minWidth: 44).frame(height: 44).background(finger ? AnyShapeStyle(.fill.tertiary) : AnyShapeStyle(.clear), in: .capsule) }
             .accessibilityLabel("Draw with a finger").accessibilityAddTraits(finger ? .isSelected : [])
     }
     /// A crop is drawn in the last pencil's colour.
     private var colour: Mark.Colour { switch tool { case .pen(let c), .crop(let c): c; case .eraser: .red } }
     private func choice(_ t: MarkTool, _ name: String, @ViewBuilder _ icon: () -> some View) -> some View {
         let on = switch (t, tool) { case (.crop, .crop): true; default: t == tool }
-        return Button { tool = t; showing = true } label: { icon().frame(width: 44, height: 44).background(on ? AnyShapeStyle(.fill) : AnyShapeStyle(.clear), in: .circle).overlay { if on { Circle().strokeBorder(.primary, lineWidth: 2) } }.contentShape(.circle) }
+        return Button { tool = t; showing = true } label: { icon().frame(width: 44, height: 44).background(on ? AnyShapeStyle(.fill.tertiary) : AnyShapeStyle(.clear), in: .circle).overlay { if on { Circle().strokeBorder(.primary, lineWidth: 2) } }.contentShape(.circle) }
             .accessibilityLabel(name).accessibilityAddTraits(on ? .isSelected : [])
     }
     private func button(_ name: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
