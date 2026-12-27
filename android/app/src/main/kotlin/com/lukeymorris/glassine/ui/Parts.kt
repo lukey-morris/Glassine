@@ -61,7 +61,7 @@ fun Page(title: String, onBack: (() -> Unit)?, close: Boolean = false, actions: 
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() }) },
                 navigationIcon = { if (onBack != null) IconButton(onBack) { Icon(if (close) Icons.Close else Icons.Left, if (close) "Cancel" else "Back") } },
                 actions = actions,
-                colors = TopAppBarDefaults.topAppBarColors(scrolledContainerColor = MaterialTheme.colorScheme.surface),
+                colors = TopAppBarDefaults.topAppBarColors(scrolledContainerColor = MaterialTheme.colorScheme.surface, actionIconContentColor = MaterialTheme.colorScheme.onSurface),
             )
         },
         bottomBar = bottom,

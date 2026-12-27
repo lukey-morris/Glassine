@@ -66,8 +66,11 @@ The app tests tap through the real app against a real desktop server (`scripts/i
 
 - `core/`: the data, the offline queue and the messages, in plain Kotlin. It mirrors `ios/Core`, and both speak to `server/src/sync`. Change them together.
 - `app/`: the screens, camera, location and network. `ui/Wide.kt` puts the same screens beside each other on a tablet.
+- The look: `ui/Theme.kt` has the colours and lettering, `ui/Parts.kt` the rows and underlined actions, `ui/Scales.kt` the scales to slide and `ui/Bed.kt` the light table, which is only for film. `ui/Canister.kt` draws each film in its real colours, the same as the desktop and iPhone apps, so change a colour in all of them. Films it doesn't know are plain grey.
 - The light meter: `core/.../LightMeter.kt` is the arithmetic and mirrors the iPhone's, `ui/LightReader.kt` the camera and `ui/Meter.kt` the screen.
 - `Outside.kt`: the widget, the tile and the shortcut. They use the same `Store` as the screens.
 - Contact sheets: `core/.../Marks.kt` and `Sheets.kt` mirror the ones in `ios/Core`, and `ui/MarkDrawing.kt` has to draw a mark as `web/src/Marks.jsx` does. `ui/MarkCanvas.kt` handles the pen and fingers, and `SheetStore.kt` keeps the sheets, apart from the shots.
 - `core/src/main/resources/films.txt` is made from the desktop's film list by `node scripts/android-films.js`.
 - Anything added to `Library` or `Roll` has to be optional. The phone reads back copies saved by earlier versions, and one it can't read may hold unsent shots.
+
+The lettering is [Barlow](https://github.com/jpt/barlow), under the SIL Open Font License, which is in `app/src/main/assets/barlow-licence.txt`.
