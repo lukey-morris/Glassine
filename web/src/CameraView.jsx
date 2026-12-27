@@ -46,7 +46,7 @@ export default function CameraView({ read, hint }) {
   return (
     <div className="stack">
       <ErrorBox error={error} />
-      {!error && <video ref={video} muted playsInline style={{ width: '100%', borderRadius: 8, background: '#000', aspectRatio: '16 / 9' }} />}
+      {!error && <video ref={video} muted playsInline style={{ width: '100%', background: '#000', aspectRatio: '16 / 9' }} />}
       {!error && <p className="muted small" style={{ margin: 0 }}>{hint}</p>}
     </div>
   );

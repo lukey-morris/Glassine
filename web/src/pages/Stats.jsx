@@ -3,6 +3,7 @@ import { get } from '../api.js';
 import { useLoad, Loading, PageHead, Empty } from '../ui.jsx';
 import { money, isoLabel, plural, MONTHS } from '../format.js';
 import { Stars } from '../rating.jsx';
+import { FilmName } from '../canister.jsx';
 
 const TABS = { overview: 'Overview', compare: 'Compare film' };
 
@@ -65,7 +66,7 @@ function Overview({ query }) {
               </div>
             </section>
             <div className="cards">
-              <Meters title="Film" unit="roll" rows={s.films} />
+              <Meters title="Film" unit="roll" rows={s.films} film />
               <Meters title="Cameras" unit="roll" rows={s.cameras} />
               <Meters title="Lenses" unit="frame" rows={s.lenses} />
             </div>
@@ -87,7 +88,7 @@ function Stems({ title, points, onPick }) {
       <h2 style={{ fontSize: 15 }}>{title}</h2>
       <div className="stems">
         {points.map((p) => {
-          const body = <>{p.value ? <><b>{p.value}</b><span className="dot" /><span className="rod" style={{ height: `${(p.value / max) * 150}px` }} /></> : <span className="none" />}<small>{p.label}</small></>;
+          const body = <>{p.value ? <><b>{p.value}</b><span className="rod" style={{ height: `${(p.value / max) * 150}px` }} /></> : <span className="none" />}<small>{p.label}</small></>;
           return onPick ? <button key={p.key} type="button" className="stem" title={tip(p)} aria-label={tip(p)} onClick={() => onPick(p)}>{body}</button> : <div key={p.key} className="stem" title={tip(p)}>{body}</div>;
         })}
       </div>
@@ -102,7 +103,7 @@ function Stems({ title, points, onPick }) {
   );
 }
 
-function Meters({ title, unit, rows }) {
+function Meters({ title, unit, rows, film }) {
   const max = Math.max(1, ...rows.map((r) => r.count));
   return (
     <section className="card">
@@ -110,8 +111,8 @@ function Meters({ title, unit, rows }) {
       {rows.length === 0 && <p className="muted small">Nothing yet.</p>}
       {rows.map((r) => (
         <div key={r.id} className="meter" title={`${r.name}: ${plural(r.count, unit)}`}>
-          <div><span>{r.name}</span><b className="num">{r.count.toLocaleString()}</b></div>
-          <span className="track"><i style={{ width: `${(r.count / max) * 100}%` }} /><span className="dot" style={{ left: `${(r.count / max) * 100}%` }} /></span>
+          <div>{film ? <FilmName film={r.name} size={34}>{r.name}</FilmName> : <span>{r.name}</span>}<b className="num">{r.count.toLocaleString()}</b></div>
+          <span className="track"><i style={{ width: `${(r.count / max) * 100}%` }} /></span>
         </div>
       ))}
     </section>

@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { post } from './api.js';
+import Canister from './canister.jsx';
 import { useFormats } from './formats.js';
 import { formatLabel, TYPE_LABEL, PROCESSES, splitCameraName } from './format.js';
 
@@ -171,7 +172,7 @@ export default function GearPicker({ kind, label, list, value, onChange, onAdded
                 <div role="option" id={`${id}-${i}`} aria-selected={i === active} aria-disabled={!!(o.row && disabled?.(o.row))} className={`picker-option${o.add ? ' add' : ''}`}
                   onMouseMove={() => i !== active && setActive(i)} onClick={() => choose(o)}>
                   {o.none ? <span className="muted">{empty}</span> : o.add ? <span>+ Add “{typed}”</span>
-                    : <><span>{nameOf(o.row)}</span><span className="muted small">{disabled?.(o.row) || sub(o.row)}</span></>}
+                    : <><span className={kind === 'stocks' ? 'film-name' : ''}>{kind === 'stocks' && <Canister film={o.row} size={34} />}{nameOf(o.row)}</span><span className="muted small">{disabled?.(o.row) || sub(o.row)}</span></>}
                 </div>
               </div>
             ))}

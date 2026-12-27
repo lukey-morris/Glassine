@@ -11,8 +11,9 @@ import FrameMap from '../FrameMap.jsx';
 import PlaceInput from '../PlaceInput.jsx';
 import GearPicker from '../picker.jsx';
 import BulkEdit from '../BulkEdit.jsx';
-import { Stars, FlagButtons, ratingKey } from '../rating.jsx';
+import { Stars, FlagButtons, Pencil, ratingKey } from '../rating.jsx';
 import Viewer from '../Viewer.jsx';
+import Canister from '../canister.jsx';
 import { dialogOpen } from '../motion.js';
 
 const desktop = typeof window !== 'undefined' && !!window.glassine?.desktop;
@@ -67,9 +68,9 @@ export default function Library({ query }) {
   const actions = (
     <>
       <button onClick={sync} disabled={syncing} title={`Rescan the photos folder for new, moved and missing images${lib ? `. Last synced ${dateTime(lib.synced_at).slice(11)}` : ''}`}>
-        <Icon name="sync" size={18} />{syncing ? 'Syncing…' : 'Sync'}
+        {syncing ? 'Syncing…' : 'Sync'}
       </button>
-      <button className="primary" style={{ minHeight: 44 }} onClick={() => setImporting({})}><Icon name="import" size={18} />Import</button>
+      <button className="primary" onClick={() => setImporting({})}>Import scans</button>
     </>
   );
   const notes = (
@@ -187,9 +188,9 @@ function Overview({ lib, notes, onOpen, onAdd, onImport, onBulk }) {
         </div>
       )}
       {rolls.length > 0 && (
-        <div className="sheet">
+        <div className="bed"><div className="sheet">
           {rolls.map((r) => <RollTile key={r.id} roll={r} onOpen={onOpen} />)}
-        </div>
+        </div></div>
       )}
     </section>
   );
@@ -201,7 +202,7 @@ function RollTile({ roll, onOpen }) {
   return (
     <figure>
       <button type="button" onClick={() => onOpen(roll.folder)} aria-label={`${roll.code} ${roll.stock}`}>{first ? <img loading="lazy" src={thumb(first.path)} alt="" /> : <div className="thumb-empty" />}</button>
-      <figcaption><strong>{roll.folder.split('/').pop()}</strong><div className="small muted"><span className="mono">{roll.code}</span> · {roll.stock}</div></figcaption>
+      <figcaption className="film-name"><Canister film={roll.stock} size={44} /><span><strong>{roll.folder.split('/').pop()}</strong><br /><span className="small muted">{[roll.code, roll.stock].filter(Boolean).join(', ')}</span></span></figcaption>
     </figure>
   );
 }
@@ -330,7 +331,7 @@ function Folder({ path, lib, notes, onAdd, onRename }) {
             <FolderName path={path} name={path.split('/').pop() || lib.tree.name} onRename={onRename} />
             {data.rolls.length ? data.rolls.map((r) => (
               <div key={r.id}>
-                <div className="muted small"><a href={`#/rolls/${r.id}`} className="mono">{r.code}</a>{[`${r.stock_manufacturer} ${r.stock_name}`, r.camera_names || r.camera_name, r.loaded_on && month(r.loaded_on), STATUS_LABEL[r.status]].filter(Boolean).map((x) => ` · ${x}`).join('')}</div>
+                <div className="muted small"><a href={`#/rolls/${r.id}`} className="mono">{r.code || 'Open the roll'}</a>{[`${r.stock_manufacturer} ${r.stock_name}`, r.camera_names || r.camera_name, r.loaded_on && month(r.loaded_on), STATUS_LABEL[r.status]].filter(Boolean).map((x) => `, ${x}`).join('')}</div>
               </div>
             )) : <div className="muted small">{plural(all.length, 'image')}{node?.dirs.length ? ` · ${plural(node.dirs.length, 'subfolder')}` : ''}</div>}
           </div>
@@ -366,18 +367,17 @@ function Folder({ path, lib, notes, onAdd, onRename }) {
         <ErrorBox error={error} />
         {!images.length && all.length > 0 && <Empty icon="grid" action={<button onClick={() => setFilter({ stars: 0, flag: '' })}>Show all</button>}>No images match this filter.</Empty>}
         {!all.length && <Empty icon="folder">No images directly in this folder{node?.dirs.length ? '. Pick a subfolder on the left.' : '.'}</Empty>}
-        <div className="lib-thumbs" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(${size}px, 100%), 1fr))` }}>
+        {images.length > 0 && <div className="bed"><div className="lib-thumbs" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(${size}px, 100%), 1fr))` }}>
           {images.map((img, i) => (
             <figure key={img.path} data-i={i} title={img.name} className={`${sel.includes(img.path) ? 'on' : ''} ${img.scan?.flag === -1 ? 'rejected' : ''}`} onClick={(e) => click(e, i)} onDoubleClick={() => setLoupe(i)}>
-              <img loading="lazy" src={thumb(img.path)} alt={img.name} draggable={false} />
-              {img.scan?.flag === 1 && <span className="pick-mark"><Icon name="flag" size={14} label="Pick" /></span>}
+              <div className="thumb corners"><img loading="lazy" src={thumb(img.path)} alt={img.name} draggable={false} /><Pencil flag={img.scan?.flag} /></div>
               <figcaption>
                 {img.scan?.frame_number != null ? <span className="mono">{img.scan.frame_number}</span> : <span>Not in a roll</span>}
-                <span>{img.scan?.flag === -1 && <Icon name="x" size={14} label="Reject" />}{img.scan?.exif_written_at && <Icon name="check" size={14} label="Metadata written to the file" />}<Stars value={img.scan?.rating} /></span>
+                <span>{img.scan?.exif_written_at && <Icon name="check" size={14} label="Metadata written to the file" />}<Stars value={img.scan?.rating} /></span>
               </figcaption>
             </figure>
           ))}
-        </div>
+        </div></div>}
         {data.missing.length > 0 && <p className="muted small">{data.missing.length} catalogued file{data.missing.length > 1 ? 's are' : ' is'} missing from this folder. Run Sync to review.</p>}
       </section>
       <aside className="lib-panel">

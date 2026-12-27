@@ -20,6 +20,7 @@ import { finishRoll } from '../next.jsx';
 import { clearToast, notify } from '../toast.jsx';
 import EditDate, { RollDate } from '../EditDate.jsx';
 import Icon from '../icons.jsx';
+import Canister from '../canister.jsx';
 
 const STEP_DATE = { in_stock: 'purchased_on', loaded: 'loaded_on', exposed: 'finished_on', at_lab: 'sent_on', developed: 'returned_on', scanned: 'scanned_on' };
 const TABS = { sheet: 'Contact sheet', frames: 'Frames', scans: 'Scans', metadata: 'Metadata', details: 'Details', history: 'History' };
@@ -92,7 +93,8 @@ function RollView({ roll, tab, reload }) {
     <div className="page">
       <div className="with-crumbs">
       <Crumbs roll={roll} />
-      <PageHead title={stockName(roll)} sub={<><span className="mono">{roll.code || 'No code yet'}</span> · {formatLabel(roll.format)}{roll.exposures ? ` · ${plural(roll.exposures, 'frame')}` : ''}{roll.cost_per_frame_cents != null ? ` · ${money(roll.cost_per_frame_cents)} a frame` : ''}</>}>
+      <PageHead title={stockName(roll)} art={<Canister film={roll} format={roll.format} size={96} />}
+        sub={[roll.code || 'No code yet', formatLabel(roll.format), roll.exposures && plural(roll.exposures, 'frame'), roll.cost_per_frame_cents != null && `${money(roll.cost_per_frame_cents)} a frame`].filter(Boolean).join(', ')}>
         {['expired', 'expiring'].includes(roll.expiry_state) && <ExpiryBadge state={roll.expiry_state} date={roll.expires_on} />}
         {steps.slice(1).map(([l, act]) => <button key={l} onClick={act}>{l}</button>)}
         {steps[0] && <button className="primary" onClick={steps[0][1]}>{steps[0][0]}</button>}
@@ -107,7 +109,7 @@ function RollView({ roll, tab, reload }) {
         )}
       </PageHead>
       </div>
-      <section className="card" style={{ display: 'grid', gap: 24 }}>
+      <section style={{ display: 'grid', gap: 28 }}>
         <Timeline roll={roll} />
         <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt className="lbl">{k}</dt><dd>{v}</dd></div>)}</dl>
       </section>
@@ -116,10 +118,10 @@ function RollView({ roll, tab, reload }) {
         <div className="tabs" role="group" aria-label="Roll sections">
           {Object.entries(TABS).map(([k, l]) => <button key={k} className={tab === k ? 'active' : ''} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
         </div>
-        {tab === 'sheet' && roll.folder && roll.scans.length > 0 && <a className="btn ghost" href={`#/library?path=${encodeURIComponent(roll.folder)}`}><Icon name="grid" size={18} />Edit in Library</a>}
+        {tab === 'sheet' && roll.folder && roll.scans.length > 0 && <a className="btn" href={`#/library?path=${encodeURIComponent(roll.folder)}`}>Edit in Library</a>}
       </div>
 
-      <div>
+      <div className="tab-body">
         {tab === 'sheet' && <ContactSheet roll={roll} reload={reload} />}
         {tab === 'frames' && <Frames roll={roll} reload={reload} />}
         {tab === 'scans' && <ScanIngest roll={roll} onDone={() => { reload(); setTab('metadata'); }} onRenamed={reload} />}
@@ -278,7 +280,7 @@ function Frames({ roll, reload }) {
     <div className="stack">
       <div className="row">
         {roll.status === 'loaded' && roll.log_mode !== 'roll_only' && <button onClick={() => go(`/log/${roll.id}`)}>Open shot logger</button>}
-        <button onClick={() => { setError(null); setEdit({ number: (roll.frames.at(-1)?.number ?? 0) + 1, lens_id: roll.frames.at(-1)?.lens_id ?? roll.camera?.default_lens_id ?? '' }); }}><Icon name="plus" size={18} />Add frame</button>
+        <button onClick={() => { setError(null); setEdit({ number: (roll.frames.at(-1)?.number ?? 0) + 1, lens_id: roll.frames.at(-1)?.lens_id ?? roll.camera?.default_lens_id ?? '' }); }}>Add frame</button>
         <button onClick={() => { setError(null); setRange({ from: 1, to: roll.exposures || 36 }); }}>Add several</button>
         <span className="grow" />
         {sel.length > 0 && <><span className="muted small">{sel.length} selected</span><button className="primary" onClick={() => setBulk(true)}>Edit together</button>{deleting(sel) && <button className="danger" onClick={() => removeFrames(sel)}>{deleting(sel).label}</button>}<button className="ghost" onClick={() => setSel([])}>Deselect</button></>}

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useRoute, match, go, startPage } from './router.js';
 import { onQueueChange, pendingQueue, sync } from './api.js';
 import Cameras from './pages/Cameras.jsx';
@@ -27,16 +27,14 @@ import { themePref, resolvedTheme, setThemePref, onThemeChange } from './theme.j
 const MapPage = lazy(() => import('./pages/Map.jsx')); // the map library is only loaded when it's opened
 
 const NAV = [
-  ['/', 'Cameras', 'camera'],
-  ['/inventory', 'Inventory', 'box'],
-  ['/rolls', 'Rolls', 'film'],
-  ['/library', 'Library', 'grid'],
-  ['/map', 'Map', 'pin'],
-  ['/stats', 'Stats', 'chart'],
-];
-const NAV_END = [
-  ['/gear', 'Gear', 'lens'],
-  ['/settings', 'Settings', 'gear'],
+  ['/', 'Cameras'],
+  ['/inventory', 'Inventory'],
+  ['/rolls', 'Rolls'],
+  ['/library', 'Library'],
+  ['/map', 'Map'],
+  ['/stats', 'Stats'],
+  ['/gear', 'Gear'],
+  ['/settings', 'Settings'],
 ];
 const mac = /Mac/.test(navigator.platform);
 
@@ -63,30 +61,28 @@ function ThemeToggle() {
   const dark = resolvedTheme(pref) === 'dark';
   const label = dark ? 'Light mode' : 'Dark mode';
   return (
-    <button className="side-btn side-end" onClick={() => setThemePref(dark ? 'light' : 'dark')} title={label} aria-label={label}>
-      <Icon name={dark ? 'sun' : 'moon'} size={18} /><span>{label}</span>
-    </button>
+    <button className="icon-btn" onClick={() => setThemePref(dark ? 'light' : 'dark')} title={label} aria-label={label}><Icon name={dark ? 'sun' : 'moon'} /></button>
   );
 }
 
-function Sidebar({ active }) {
+/** Every page as a word on one line across the top. In a narrow window the line slides. */
+function TopLine({ active }) {
+  const here = useRef(null);
+  useEffect(() => { here.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [active]);
   useEffect(() => {
     const k = (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); go('/search'); } };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, []);
-  const item = ([to, label, icon]) => (
-    <a key={to} href={'#' + to} title={label} className={active === to ? 'active' : ''} aria-current={active === to ? 'page' : undefined}><Icon name={icon} size={18} /><span>{label}</span></a>
-  );
   return (
-    <nav className="side" aria-label="Main">
+    <nav className="topline" aria-label="Main">
       <a className="brand" href={`#${startPage()}`} title="Go to your start page" onClick={(e) => { e.preventDefault(); go(startPage()); }}><img src="/icon.svg" alt="" /><span>Glassine</span></a>
-      <a className={`side-search ${active === '/search' ? 'active' : ''}`} href="#/search" title="Search"><Icon name="search" size={18} /><span>Search</span><kbd>{mac ? '⌘K' : 'Ctrl K'}</kbd></a>
-      {NAV.map(item)}
-      <hr />
-      {NAV_END.map(item)}
-      <SyncButton />
-      <ThemeToggle />
+      {NAV.map(([to, label]) => <a key={to} href={'#' + to} ref={active === to ? here : null} aria-current={active === to ? 'page' : undefined}>{label}</a>)}
+      <div className="topline-end">
+        <SyncButton />
+        <a href="#/search" title="Search" aria-current={active === '/search' ? 'page' : undefined}><Icon name="search" /><span>Search</span><kbd>{mac ? '⌘K' : 'Ctrl K'}</kbd></a>
+        <ThemeToggle />
+      </div>
     </nav>
   );
 }
@@ -127,17 +123,15 @@ function Shell({ path, query }) {
   const active = section === '/log' ? '/' : ['/labels', '/open'].includes(section) ? '/rolls' : section;
   return (
     <div className={`shell ${busy ? 'busy' : ''}`}>
-      <Sidebar active={active} />
-      <div className="shell-main">
-        {((!online && !desktop) || pending > 0) && (
-          <div className="offline">
-            {!online && !desktop ? 'Offline. ' : ''}{pending > 0 ? `${pending} change${pending > 1 ? 's' : ''} saved here, waiting to sync` : 'Showing saved data'}
-          </div>
-        )}
-        <UpdateBanner />
-        <main className={['/map', '/library'].includes(path) && !setup ? 'wide' : ''}>{page}</main>
-        <StatusBar onShown={setBusy} />
-      </div>
+      <TopLine active={active} />
+      {((!online && !desktop) || pending > 0) && (
+        <div className="offline">
+          {!online && !desktop ? 'Offline. ' : ''}{pending > 0 ? `${pending} change${pending > 1 ? 's' : ''} saved here, waiting to sync` : 'Showing saved data'}
+        </div>
+      )}
+      <UpdateBanner />
+      <main className={['/map', '/library'].includes(path) && !setup ? 'wide' : ''}>{page}</main>
+      <StatusBar onShown={setBusy} />
       <Toasts />
     </div>
   );

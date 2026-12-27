@@ -59,7 +59,7 @@ Log shots in the field with the Glassine iPhone app (iOS 17 or later), then sync
 
 On an **iPad**, there's room for lists and details side by side, and **Contact sheets** shows your scanned rolls to mark up with an Apple Pencil: red, white and yellow grease pencil, crops, picks and stars. The marks show on the computer's contact sheet and in its PDF, and your scans are never changed. Contact sheets need the computer on the same Wi-Fi.
 
-**Syncing:** turn on **Settings → iPhone and iPad** on the computer, choose **Pair an iPhone or iPad** and scan the code with the phone. They sync over your own Wi-Fi, and **Sync iPhone** in the sidebar shows how many changes are waiting. For syncing from anywhere, **cloud sync** is optional and off by default. It works through one small file on a website of your own, and messages are encrypted with a key only your phone and computer have. There's no Glassine account, and cloud sync never sends your scans. See [`relay/`](relay/README.md).
+**Syncing:** turn on **Settings → iPhone and iPad** on the computer, choose **Pair an iPhone or iPad** and scan the code with the phone. They sync over your own Wi-Fi, and **Sync iPhone** on the top line shows how many changes are waiting. For syncing from anywhere, **cloud sync** is optional and off by default. It works through one small file on a website of your own, and messages are encrypted with a key only your phone and computer have. There's no Glassine account, and cloud sync never sends your scans. See [`relay/`](relay/README.md).
 
 The app isn't on the App Store yet. For now you install it from Xcode on a Mac: see [`ios/`](ios/README.md).
 
@@ -120,7 +120,7 @@ A Lightroom-style view of your photos folder: the folder tree on the left (with 
 - **Negative finder**: give a roll a binder and page, and it shows on the roll, its label and its contact sheet.
 
 ### Light and dark mode
-Follows your computer's setting by default. Choose Light or Dark in **Settings → Appearance**, or switch with the button at the bottom of the sidebar. The accent colour marks what's selected or needs you, and can be Yellow, Green, Red or Purple. The same settings choose the **start page**: where Glassine opens, and where clicking its logo takes you.
+Follows your computer's setting by default. Choose Light or Dark in **Settings → Appearance**, or switch with the button at the right of the top line. The accent colour marks what's selected or needs you, and can be Yellow, Green, Red or Purple. The same settings choose the **start page**: where Glassine opens, and where clicking its logo takes you.
 
 ### Import from a lab
 Got your scans back by email? Download them, then **Import…** (or drag the folder or `.zip` onto the Library). Glassine copies the images into a year folder inside your photos folder, keeping the name the lab or you gave the download, files them under the roll you logged (or a new one, for rolls you never logged) and marks it scanned. If the download has `JPEG/` and `TIFF/` subfolders, you choose which to import. The download itself is left as it is, and existing files are never overwritten.

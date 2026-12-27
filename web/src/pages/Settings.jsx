@@ -76,14 +76,15 @@ function SettingsForm({ s, reload, onSaved }) {
 
       <div className="card stack">
         <h2>Prices</h2>
-        <label>Currency (ISO code)
-          <input value={cur} maxLength={3} style={{ maxWidth: 120 }} onChange={(e) => setCur(e.target.value.toUpperCase())}
+        <label style={{ maxWidth: 160 }}>Currency (ISO code)
+          <input value={cur} maxLength={3} onChange={(e) => setCur(e.target.value.toUpperCase())}
             onBlur={() => { if (/^[A-Z]{3}$/.test(cur)) localStorage.setItem('currency', cur); }} />
         </label>
       </div>
 
       <div className="card stack small">
         <h2>About</h2>
+        <div className="num">Version {__VERSION__}</div>
         <div>ExifTool: {s.exiftool ? <span className="badge green">{s.exiftool}</span> : <span className="badge red">not found</span>}</div>
         {!s.exiftool && <p className="muted" style={{ margin: 0 }}>Metadata write-back needs ExifTool. The Mac app bundles it; in development install it with <span className="mono">brew install exiftool</span>.</p>}
         <div className="muted">Library database: <span className="mono">{s.data_dir}</span></div>
@@ -202,7 +203,7 @@ function Appearance() {
           </button>
         ))}
       </div>
-      <p className="muted small" style={{ margin: 0 }}>System follows your computer's light or dark setting. The button at the bottom of the sidebar switches quickly. The accent colour marks what's selected and what needs you.</p>
+      <p className="muted small" style={{ margin: 0 }}>System follows your computer's light or dark setting. The button at the right of the top line switches quickly. The accent colour marks what's selected and what needs you.</p>
       <label style={{ maxWidth: 260 }}>Start page
         <select value={start} onChange={(e) => { setStartPage(e.target.value); setStart(e.target.value); }}>
           {START_PAGES.map(([to, l]) => <option key={to} value={to}>{l}</option>)}

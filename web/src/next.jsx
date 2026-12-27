@@ -4,6 +4,7 @@ import { useLoad, ErrorBox } from './ui.jsx';
 import { stockName, nowLocal, day, plural, formatLabel } from './format.js';
 import { go } from './router.js';
 import { notify, clearToast } from './toast.jsx';
+import Canister from './canister.jsx';
 import PurchaseDialog from './PurchaseDialog.jsx';
 import ImportDialog from './pages/Import.jsx';
 import { MoveRollDialog } from './pages/Cameras.jsx';
@@ -83,24 +84,24 @@ export function NeedsYou({ onChange }) {
   const items = [
     ...Object.keys(waiting).flatMap((s) => rolls.filter((r) => r.status === s)).map((r) => {
       const [title, sub] = waiting[r.status](r);
-      return { key: r.id, title: <a href={`#/rolls/${r.id}`}>{title}</a>, sub: <><span className="mono">{r.code}</span> · {sub}</>,
+      return { key: r.id, film: r, format: r.format, title: <a href={`#/rolls/${r.id}`}>{title}</a>, sub: <>{r.code}, {sub}</>,
         action: <span className="row"><NextStep roll={r} reload={reload} />{r.status === 'exposed' && <button className="pill" onClick={() => setHome(r)}>Developed at home</button>}</span> };
     }),
     ...reminders.filter((r) => r.kind !== 'low').map((r) => {
       const roll = stock.find((x) => x.stock_id === r.stock_id && x.format === r.format && x.expires_on === r.expires_on);
-      return { key: r.key, bad: r.kind === 'expired', title: `${plural(r.count, 'roll')} of ${r.stock} ${r.kind === 'expired' ? 'just expired' : `expire${r.count === 1 ? 's' : ''} soon`}`, sub: day(r.expires_on),
+      return { key: r.key, film: r.stock, format: r.format, bad: r.kind === 'expired', title: `${plural(r.count, 'roll')} of ${r.stock} ${r.kind === 'expired' ? 'just expired' : `expire${r.count === 1 ? 's' : ''} soon`}`, sub: day(r.expires_on),
         action: <span className="row">{roll && <NextStep roll={roll} reload={reload} />}<NotNeeded r={r} /></span> };
     }),
-    ...reminders.filter((r) => r.kind === 'low').map((r) => ({ key: r.key, title: `${r.left ? `${plural(r.left, 'roll')} of` : 'No'} ${r.stock} left`, sub: formatLabel(r.format),
+    ...reminders.filter((r) => r.kind === 'low').map((r) => ({ key: r.key, film: r.stock, format: r.format, title: `${r.left ? `${plural(r.left, 'roll')} of` : 'No'} ${r.stock} left`, sub: formatLabel(r.format),
       action: <span className="row"><button className="primary pill" onClick={() => setBuying(r)}>Add purchase</button><NotNeeded r={r} /></span> })),
   ];
   if (!items.length) return null;
   const shown = all ? items : items.slice(0, 5);
   return (
-    <aside className="card needs" aria-label="Needs you">
-      <header><h2>Needs you</h2><span className="muted">{items.length}</span></header>
+    <aside className="needs" aria-label="Needs you">
+      <h2>Needs you <span className="muted num">{items.length}</span></h2>
       <ul>
-        {shown.map((i) => <li key={i.key} className={i.bad ? 'bad' : ''}><strong>{i.title}</strong><div className="muted small">{i.sub}</div>{i.action}</li>)}
+        {shown.map((i) => <li key={i.key} className={i.bad ? 'bad' : ''}><Canister film={i.film} format={i.format} /><div className="grow">{i.title}<div className="muted small num">{i.sub}</div></div>{i.action}</li>)}
       </ul>
       <footer className="row spread">
         {items.length > shown.length ? <button className="pill" onClick={() => setAll(true)}>Show all {items.length}</button> : <span />}
