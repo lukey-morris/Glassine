@@ -295,6 +295,8 @@ final class GlassineUITests: XCTestCase {
         find.typeText("Flinders Street Station")
         if app.buttons["place"].firstMatch.waitForExistence(timeout: 15) { // needs the internet
             shot("5-find")
+            let finder = app.descendants(matching: .any)["spotMap"].firstMatch.frame
+            XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == '2' OR label == 'Frame 2'")).allElementsBoundByIndex.contains { abs($0.frame.midX - finder.midX) < 3 && abs($0.frame.midY - finder.midY) < 3 }, "the keyboard doesn't move the map under the viewfinder")
             app.buttons["place"].firstMatch.tap()
             sleep(3)
             shot("5-found")

@@ -41,8 +41,7 @@ struct SpotPicker: View {
                 panel
             }
             .background(Color.paper)
-            .ignoresSafeArea(.keyboard) // or the map would shrink, and its middle move
-            .navigationTitle("Where was frame \(frame.number)?").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Place frame \(frame.number)").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { set(at); dismiss() }.disabled(at == nil) }
