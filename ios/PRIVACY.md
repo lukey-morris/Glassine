@@ -1,6 +1,6 @@
 # Privacy policy: Glassine for iPhone and iPad
 
-Last updated: 26 December 2026
+Last updated: 27 December 2026
 
 Glassine doesn't collect your data. There's no Glassine account, no advertising, no analytics and no tracking, and nothing you record is sent to the people who make it.
 
@@ -12,7 +12,7 @@ On an iPad paired with your computer, opening a contact sheet gets smaller copie
 
 ## Permissions
 
-- **Location** saves where a shot was taken, and is used only while a roll is open. You can turn it off in Glassine's Settings or in iPhone Settings.
+- **Location** saves where a shot was taken, and is used only while a roll is open or when you tap **Where I am now** to correct a shot. You can turn it off in Glassine's Settings or in iPhone Settings.
 - **Camera** scans the pairing code and film boxes, takes reference photos, and reads the light for the light meter. Scanning and metering don't save a picture.
 - **Local network** lets the app find Glassine on your computer.
 
@@ -24,7 +24,7 @@ Nowhere, unless you use one of these or share an export yourself:
 
 - **Your computer.** Pairing is optional. If you pair the app with Glassine on your computer, they send each other your log over your own Wi-Fi. The connection is encrypted.
 - **Your website, if you turn on cloud sync.** This is off by default. Your phone and computer then leave encrypted messages on a website you choose. Only your phone and computer have the key. The website's host can see your internet address and how much data is stored, but not what's in it.
-- **Apple Maps.** When you look at the map for a shot, Apple provides the map, so Apple receives the area being shown. See [Apple's privacy policy](https://www.apple.com/legal/privacy/).
+- **Apple Maps.** When you look at the map for a shot, Apple provides the map, so Apple receives the area being shown. When you search for a place to correct a shot's location, Apple also receives what you type. See [Apple's privacy policy](https://www.apple.com/legal/privacy/).
 
 If you export your shot log, the file goes only where you send it.
 

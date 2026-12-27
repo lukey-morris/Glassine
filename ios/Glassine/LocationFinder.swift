@@ -1,4 +1,5 @@
 import CoreLocation
+import GlassineCore
 import Observation
 
 /// Keeps a recent position while a roll is on screen. Logging never waits for it.
@@ -37,4 +38,47 @@ final class LocationFinder: NSObject, CLLocationManagerDelegate {
         Task { @MainActor in self.last = l; self.onFix() }
     }
     nonisolated func locationManager(_ m: CLLocationManager, didFailWithError error: Error) {} // it keeps trying
+}
+
+/// Finds where the phone is once, when asked to.
+@MainActor @Observable
+final class HereFinder: NSObject, CLLocationManagerDelegate {
+    enum State { case idle, looking, denied, failed }
+    private(set) var state = State.idle
+    @ObservationIgnored var onFound: (Spot) -> Void = { _ in }
+    @ObservationIgnored private let manager = CLLocationManager()
+
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
+    }
+
+    func find() {
+        switch manager.authorizationStatus {
+        case .notDetermined: state = .looking; manager.requestWhenInUseAuthorization()
+        case .denied, .restricted: state = .denied
+        default: state = .looking; manager.requestLocation()
+        }
+    }
+    /// Something else was chosen, so an answer that comes later is ignored.
+    func cancel() { state = .idle; manager.stopUpdatingLocation() }
+
+    nonisolated func locationManagerDidChangeAuthorization(_ m: CLLocationManager) {
+        let status = m.authorizationStatus
+        Task { @MainActor in if self.state == .looking && status != .notDetermined { self.find() } }
+    }
+    nonisolated func locationManager(_ m: CLLocationManager, didUpdateLocations all: [CLLocation]) {
+        guard let l = all.last else { return }
+        Task { @MainActor in
+            guard self.state == .looking else { return }
+            // Without precise location it's only somewhere within a few kilometres.
+            guard l.horizontalAccuracy >= 0, l.horizontalAccuracy < 1000 else { self.state = .failed; return }
+            self.state = .idle
+            self.onFound(Spot(lat: l.coordinate.latitude, lng: l.coordinate.longitude))
+        }
+    }
+    nonisolated func locationManager(_ m: CLLocationManager, didFailWithError error: Error) {
+        Task { @MainActor in if self.state == .looking { self.state = .failed } }
+    }
 }
