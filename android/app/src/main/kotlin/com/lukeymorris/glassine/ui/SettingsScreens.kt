@@ -10,6 +10,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -49,6 +50,7 @@ fun SettingsScreen(back: () -> Unit) {
     val store = LocalStore.current
     val nav = LocalNav.current
     val context = LocalContext.current
+    val links = LocalUriHandler.current
     val s = store.settings
     val export = rememberExport()
     var allowed by remember { mutableStateOf(store.location.allowed) }
@@ -76,7 +78,11 @@ fun SettingsScreen(back: () -> Unit) {
                 }
             }
             item { Group("Sync") { Item("Computer", store.computer?.name ?: "Not paired", onClick = { nav.open(Screen.Sync) }) { Icon(Icons.Right, null) } } }
-            item { Group(note = if (store.computer == null) null else "These settings are for this $device. Your library's settings are in Glassine on your computer.") { Fact("Version", version) } }
+            item { Group(note = if (store.computer == null) null else "These settings are for this $device. Your library's settings are in Glassine on your computer.") {
+                    RowButton("Privacy policy") { runCatching { links.openUri("https://lukeymorris.com/glassine-privacy.html") } } // unless there's no browser
+                    Fact("Version", version)
+                }
+            }
         }
     }
 }

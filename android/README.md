@@ -59,6 +59,14 @@ You need JDK 17 or later and the Android SDK (Android Studio brings both). Then,
 
 Copy the file to the phone and open it, or run `adb install` with it. This test build is called `com.lukeymorris.glassine.test`, so it stays apart from a released app. Set `GLASSINE_TEST_KEYSTORE` to a debug keystore to sign every test build with the same key; otherwise a build from another computer won't install over it.
 
+The released app for Google Play is a bundle, signed with an upload key that isn't in the repository:
+
+```
+GLASSINE_UPLOAD_KEYSTORE=<file> GLASSINE_UPLOAD_PASSWORD=<password> ./gradlew :app:bundleRelease     # app/build/outputs/bundle/release/app-release.aab
+```
+
+The key's alias is `upload`. Without those two variables, the bundle is built unsigned.
+
 ## Tests
 
 ```
