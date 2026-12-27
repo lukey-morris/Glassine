@@ -98,7 +98,7 @@ export function useDialogMotion(title) {
       const r = back.firstElementChild.getBoundingClientRect();
       from = clicked && performance.now() - clicked.at < 1000 ? { x: clicked.x - r.left - r.width / 2, y: clicked.y - r.top - r.height / 2, k: 0.35 } : { x: 0, y: 0, k: 0.92 };
     }
-    const spring = new Spring(x, { ms: 380 });
+    const spring = new Spring(x, { ms: 300 });
     const place = (el) => () => {
       const t = spring.x, box = el.firstElementChild.style;
       el.style.setProperty('--dimmed', t);

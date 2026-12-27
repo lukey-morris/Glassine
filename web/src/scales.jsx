@@ -23,7 +23,7 @@ export function Dial({ label, options, value, onChange }) {
   const index = Math.max(0, options.findIndex(([v]) => v === value));
   const now = useRef(null);
   now.current = { index, options, onChange };
-  at.current ??= new Spring(index, { ms: 320, paint: () => { if (belt.current) belt.current.style.transform = `translateX(${-at.current.x * SLOT}px)`; } });
+  at.current ??= new Spring(index, { ms: 300, paint: () => { if (belt.current) belt.current.style.transform = `translateX(${-at.current.x * SLOT}px)`; } });
   const pick = (i, speed) => {
     const { options: all, index: was, onChange: tell } = now.current;
     const to = clamp(Math.round(i), 0, all.length - 1);
