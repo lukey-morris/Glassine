@@ -349,7 +349,7 @@ public struct Notebook: Codable, Equatable, Sendable {
     /// A fresh copy from the computer. Returns the files of sent photos whose rolls are finished.
     public mutating func refresh(_ lib: Library, at date: Date) -> [String] {
         let own = ownThings
-        // The computer doesn't send the frames of finished rolls, so keep the ones that are here.
+        // Desktop 1.3.0 and earlier don't send the frames of finished rolls, so keep the ones that are here.
         let frames = Dictionary((synced.loaded + (synced.parked ?? []) + (synced.developing ?? [])).compactMap { r in r.frames.map { (r.id, $0) } }) { a, _ in a }
         synced = lib
         if synced.developing != nil { for i in synced.developing!.indices where synced.developing![i].frames == nil { synced.developing![i].frames = frames[synced.developing![i].id] } }

@@ -7,9 +7,9 @@ Logs shots in the field. It works on its own, or syncs with the desktop app over
 - Focus distance, exposure mode and double exposures, for the frames where they matter.
 - **Stock**: what's left and what expires first. Add film, move rolls between fridge, freezer, shelf and camera, correct an expiry or remove rolls.
 - **Gear**: give cameras and lenses serial numbers, and archive what you no longer use. Without a computer, add and correct them too.
-- **Lab**: send finished rolls to the lab and mark them developed. Without a computer, open them to see their frames and mark them scanned.
+- **Lab**: send finished rolls to the lab and mark them developed. Open them to see and correct their frames. Without a computer, mark them scanned too.
 - **Stats**: yearly stats, from the desktop app as of the last sync, or worked out on the phone without one.
-- **Frame map**: open a frame to see where it was taken, whether it was logged on the phone or the computer. The map is Apple's, so Apple sees which area you look at.
+- **Frame map**: open a frame to see where it was taken, whether it was logged on the phone or the computer. **Change location** moves it: slide the map, search for a place, copy another frame or use where you are now. The map and the search are Apple's, so Apple sees which area you look at and what you search for.
 - **Widgets**, for the Home and Lock Screen: the roll in the camera and how many frames are shot. The medium one has a button that logs the next frame. **Siri**, Shortcuts, the Action button and, from iOS 18, a control for Control Center and the Lock Screen log a shot too. These shots have no location.
 - **Light meter**, on iPhone: reads the light with the phone's camera, once or live, for the whole scene or a spot you place as a shadow, mid-tone or highlight. One dial has every aperture and shutter pair for it. Use the settings, or log the shot from there. **Match another meter** corrects every reading. No picture is saved.
 - **Long exposure**: the time a film needs once the meter says a second or more, from the maker's own data sheet, with a timer that logs the frame. Films without published figures say so.
@@ -43,7 +43,7 @@ Pair later, and it all goes across. From then on the phone is the computer's com
 - The phone sends its changes in order and repeats them until it gets an answer. Repeats are harmless (`server/src/sync/ops.js`).
 - A change the computer refuses is kept on the phone and shown on the Sync screen.
 - **Cloud sync** is off unless you turn it on in the desktop app. The phone tries the computer on Wi-Fi first. If it isn't there, the phone leaves one encrypted message on your website with everything the computer hasn't answered, and collects the computer's latest copy (`Core/…/Cloud.swift`, `server/src/sync/relay.js`, [`relay/`](../relay/README.md)).
-- Stock changes, Lab and Stats need desktop version 0.5.0 or later. With an older one the app says so, and logging still works. Focus distance, exposure mode and double exposures appear once the desktop app supports them.
+- Stock changes, Lab and Stats need desktop version 0.5.0 or later. With an older one the app says so, and logging still works. Focus distance, exposure mode and double exposures appear once the desktop app supports them. Desktop 1.3.0 and earlier don't send the frames of finished rolls, so only those logged on the phone open.
 - Anything added to `Library` or `Roll` in `Core/` has to be optional. The phone reads back copies saved by earlier versions, and one it can't read may hold unsent shots.
 
 ## Contact sheets on the iPad

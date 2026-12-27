@@ -191,6 +191,23 @@ test('a finished roll is followed to the lab and back, never backwards', async (
   assert.equal((await push({ id: 'l3', type: 'status', roll_id: loaded.id, stock_id: loaded.stock_id, to: 'at_lab' }))[0].ok, false);
 });
 
+test('a finished roll comes with its shots, and their locations can be changed or removed', async () => {
+  const roll = (await state()).developing[0];
+  const ref = { roll_id: roll.id, stock_id: roll.stock_id, roll_code: roll.code };
+  const shot = async () => (await state()).developing.find((r) => r.id === roll.id).frames.find((f) => f.client_id === 'place1');
+  const number = Math.max(0, ...roll.frames.map((f) => f.number)) + 1;
+  await push({ id: 'loc1', type: 'frame', ...ref, client_id: 'place1', number, aperture: 4 });
+  // Named on the computer, so its point is only the middle of the place.
+  await ctx.call('PATCH', `/api/frames/${(await shot()).id}`, { location: 'Fitzroy', place: { lat: -37.8, lng: 144.98 } });
+  assert.equal((await shot()).place_point, 1);
+  assert.ok((await push({ id: 'loc2', type: 'frame', ...ref, client_id: 'place1', number, lat: -37.8059, lng: 144.9722 }))[0].ok);
+  let f = await shot();
+  assert.deepEqual([f.lat, f.lng, f.place_point, f.location, f.aperture], [-37.8059, 144.9722, null, 'Fitzroy', 4]);
+  assert.ok((await push({ id: 'loc3', type: 'frame', ...ref, client_id: 'place1', number, lat: null, lng: null }))[0].ok);
+  f = await shot();
+  assert.deepEqual([f.lat, f.lng, f.aperture], [null, null, 4]);
+});
+
 test('a roll goes from storage to a camera and back, even when everything is sent twice', async () => {
   const xa = (await ctx.call('POST', '/api/cameras', { name: 'XA', format: '35mm' })).body;
   const other = (await ctx.call('POST', '/api/cameras', { name: 'XA', format: '35mm', serial: 'B2' })).body;

@@ -15,6 +15,7 @@ struct FrameEditor: View {
     @State private var exposure: ExtraExposure?
     @State private var adding = false
     @State private var takingPhoto = false
+    @State private var moving = false
 
     init(frame: Frame, roll: Roll, close: (() -> Void)? = nil) { self.frame = frame; self.roll = roll; self.close = close; _draft = State(initialValue: frame); _focus = State(initialValue: Focus.shown(frame.focus)) }
 
@@ -48,7 +49,7 @@ struct FrameEditor: View {
                     if lib.canLogDetails { FocusAndMode(focus: $focus, mode: $draft.exposureMode) }
                     TextField("Filter", text: $draft.filter.orEmpty)
                 }
-                if let lat = frame.lat, let lng = frame.lng { FrameMap(frame: frame, at: CLLocationCoordinate2D(latitude: lat, longitude: lng)) }
+                FrameLocation(frame: draft, saved: frame.spot) { moving = true }
                 Section("Notes") { TextField("Notes", text: $draft.notes.orEmpty, axis: .vertical).lineLimit(3...).accessibilityIdentifier("notes") }
                 if lib.canLogDetails {
                     Section("Double exposure") {
@@ -72,6 +73,7 @@ struct FrameEditor: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { store.edit(frame, in: roll, changes); done() }.disabled(!Focus.isValid(focus)) }
             }
             .sheet(item: $exposure) { ExposureEditor($0, frame: frame, roll: roll, isNew: adding) }
+            .fullScreenCover(isPresented: $moving) { SpotPicker(frame: frame, roll: store.roll(roll.id) ?? roll, start: draft.spot) { if $0 != draft.spot { draft.spot = $0 } } }
             .fullScreenCover(isPresented: $takingPhoto) { CameraPicker { store.setPhoto($0, for: frame) }.ignoresSafeArea() }
         }
         .onDisappear(perform: keep)
@@ -102,6 +104,7 @@ struct FrameEditor: View {
         if draft.shutter != frame.shutter { c["shutter"] = Value(draft.shutter) }
         if draft.exposureComp != frame.exposureComp { c["exposure_comp"] = Value(draft.exposureComp) }
         if draft.filter != frame.filter { c["filter"] = Value(draft.filter) }
+        if draft.spot != frame.spot { c["lat"] = Value(draft.lat); c["lng"] = Value(draft.lng) }
         if draft.notes != frame.notes { c["notes"] = Value(draft.notes) }
         if focus != Focus.shown(frame.focus) { c["focus"] = Value(Focus.stored(focus)) }
         if draft.exposureMode != frame.exposureMode { c["exposure_mode"] = Value(draft.exposureMode) }
@@ -110,25 +113,39 @@ struct FrameEditor: View {
 }
 
 /// Where the frame was taken. The small map doesn't move, so it never gets in the way of scrolling.
-private struct FrameMap: View {
-    let frame: Frame, at: CLLocationCoordinate2D
+private struct FrameLocation: View {
+    let frame: Frame, saved: Spot?
+    let change: () -> Void
     private var near: Bool { frame.placePoint == 1 }
-    private var place: String? { frame.location.flatMap { $0.isEmpty ? nil : $0 } }
 
     var body: some View {
         Section {
-            Map(initialPosition: .region(MKCoordinateRegion(center: at, latitudinalMeters: near ? 12000 : 1200, longitudinalMeters: near ? 12000 : 1200)), interactionModes: []) {
-                Marker("Frame \(frame.number)", systemImage: "camera.fill", coordinate: at).tint(Color.amber)
+            if let spot = frame.spot {
+                Map(initialPosition: .region(MKCoordinateRegion(center: spot.coordinate, latitudinalMeters: near ? 12000 : 1200, longitudinalMeters: near ? 12000 : 1200)), interactionModes: []) {
+                    Marker("Frame \(frame.number)", systemImage: "camera.fill", coordinate: spot.coordinate).tint(Color.amber)
+                }
+                .id("\(spot)") // or it stays where it was first drawn
+                .frame(height: 180).listRowInsets(EdgeInsets())
+                .accessibilityElement(children: .ignore).accessibilityLabel("Map of where this frame was taken").accessibilityIdentifier("frameMap")
+            } else { Text("No location saved").foregroundStyle(.secondary) }
+            Button(frame.spot == nil ? "Add a location" : "Change location", systemImage: "mappin.and.ellipse", action: change).accessibilityIdentifier("changeLocation")
+            if let spot = frame.spot {
+                Button("Open in Maps", systemImage: "map") {
+                    let item = MKMapItem(placemark: MKPlacemark(coordinate: spot.coordinate))
+                    item.name = "\(frame.number)"
+                    item.openInMaps()
+                }
             }
-            .frame(height: 180).listRowInsets(EdgeInsets())
-            .accessibilityElement(children: .ignore).accessibilityLabel("Map of where this frame was taken").accessibilityIdentifier("frameMap")
-            Button("Open in Maps", systemImage: "map") {
-                let item = MKMapItem(placemark: MKPlacemark(coordinate: at))
-                item.name = "\(frame.number)"
-                item.openInMaps()
-            }
-        } header: { Text("Location") } footer: {
-            if let place { Text(near ? "Somewhere in \(place)" : place) }
+        } header: { Text("Location") } footer: { if let note { Text(note) } }
+    }
+
+    private var note: String? {
+        if frame.spot != saved {
+            guard let now = frame.spot else { return "Location removed. Save to keep it that way." }
+            guard let saved else { return "Location added. Save to keep it." }
+            return "Moved \(distance(saved.metres(to: now))). Save to keep it."
         }
+        guard let place = frame.location, !place.isEmpty, frame.spot != nil else { return nil }
+        return near ? "Somewhere in \(place)" : place
     }
 }

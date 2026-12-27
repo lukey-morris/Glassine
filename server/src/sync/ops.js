@@ -31,7 +31,7 @@ export function phoneState(db) {
     parked: db.prepare(`${ROLL} WHERE r.status = 'loaded' AND r.camera_id IS NULL ORDER BY r.loaded_on DESC`).all().map((r) => ({ ...r, frames: frames.all(r.id) })),
     in_stock: db.prepare(`${ROLL} WHERE r.status = 'in_stock' ORDER BY r.expires_on IS NULL, r.expires_on, r.id`).all(),
     // Finished rolls that aren't scanned yet, the longest waiting first.
-    developing: db.prepare(`${ROLL} WHERE r.status IN ('exposed', 'at_lab', 'developed') ORDER BY COALESCE(r.returned_on, r.sent_on, r.finished_on), r.id`).all(),
+    developing: db.prepare(`${ROLL} WHERE r.status IN ('exposed', 'at_lab', 'developed') ORDER BY COALESCE(r.returned_on, r.sent_on, r.finished_on), r.id`).all().map((r) => ({ ...r, frames: frames.all(r.id) })),
     labs: db.prepare(`SELECT lab FROM film_roll WHERE lab IS NOT NULL AND lab NOT IN ('', 'home') GROUP BY lab ORDER BY MAX(COALESCE(sent_on, returned_on, '')) DESC, lab LIMIT 10`).pluck().all(),
     low: reminders(db).filter((r) => r.kind === 'low').map((r) => pick(r, ['stock_id', 'stock', 'format', 'left'])),
     stats: statsByYear(db),

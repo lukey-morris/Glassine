@@ -270,7 +270,11 @@ final class Store {
         if !waiting.isEmpty { syncSoon() }
     }
 
-    func edit(_ f: Frame, in roll: Roll, _ fields: [String: Value]) { notebook.edit(f, in: roll, fields); syncSoon() }
+    func edit(_ f: Frame, in roll: Roll, _ fields: [String: Value]) {
+        if fields["lat"] != nil { needPlace.removeAll { $0.clientId == f.clientId } } // or a late fix would undo it
+        notebook.edit(f, in: roll, fields)
+        syncSoon()
+    }
     func delete(_ f: Frame, in roll: Roll) {
         needPlace.removeAll { $0.clientId == f.clientId }
         if let file = notebook.delete(f, in: roll) { removeFiles([file]) }

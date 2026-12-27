@@ -29,12 +29,15 @@ struct LabView: View {
     /// Scanned on the computer, which only sends them as contact sheets.
     private var scanned: [SheetRoll] { store.canAdd ? [] : Array((store.sheets.book.rolls ?? []).prefix(30)) }
     private var note: some View { UpdateNote(what: "follow rolls to the lab and back") }
+    private var shotsNote: some View { UpdateNote(what: "see and edit the shots on every finished roll", version: "a version newer than 1.3.0") }
     private var needsUpdate: Bool { !store.library.canManageStock && store.notebook.syncedAt != nil }
+    /// Desktop 1.3.0 and earlier leave out the shots of finished rolls. Ones logged on this phone are here anyway.
+    private func shotsMissing(_ rolls: [Roll]) -> Bool { !store.canAdd && rolls.contains { $0.frames == nil } }
 
     private func list(_ rolls: [Roll]) -> some View {
         ScrollView {
             VStack(spacing: 14) {
-                if needsUpdate { note }
+                if needsUpdate { note } else if shotsMissing(rolls) { shotsNote }
                 ForEach(Self.stages, id: \.1) { title, status in
                     let here = at(status, rolls)
                     if !here.isEmpty {
@@ -54,7 +57,7 @@ struct LabView: View {
     /// Side by side, so a roll moves to the right as it goes.
     private func columns(_ rolls: [Roll]) -> some View {
         ScrollView {
-            if needsUpdate { note.padding() }
+            if needsUpdate { note.padding() } else if shotsMissing(rolls) { shotsNote.padding() }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .topLeading), count: width < 900 ? 2 : 4), alignment: .leading, spacing: 24) {
                 ForEach(Self.stages, id: \.1) { title, status in
                     let here = at(status, rolls), sheets = status == "scanned" ? scanned : []
@@ -79,8 +82,7 @@ struct LabView: View {
     }
     private func card(@ViewBuilder _ content: () -> some View) -> some View { content().padding(14).lightTable() }
 
-    /// Paired, finished rolls are looked at on the computer.
-    private func row(_ r: Roll) -> some View { onTable(r.film, r.format, details(r), opens: store.canAdd && r.frames != nil ? r.id : nil) { actions(r) } }
+    private func row(_ r: Roll) -> some View { onTable(r.film, r.format, details(r), opens: r.frames != nil ? r.id : nil) { actions(r) } }
 
     /// The canister and the words open the roll. The buttons are beside that, not in it, so a tap near one can't be taken for the other.
     private func onTable(_ film: String, _ format: String, _ details: String, opens id: Int? = nil, @ViewBuilder _ actions: () -> some View) -> some View {
@@ -130,7 +132,7 @@ struct LabView: View {
     }
 }
 
-/// A finished roll with its frames, without a computer.
+/// A finished roll with its frames.
 private struct FinishedRollView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
