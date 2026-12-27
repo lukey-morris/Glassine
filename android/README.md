@@ -28,7 +28,7 @@ A window narrower than 600 dp, such as beside another app, gets the phone's layo
 
 ## Test it
 
-A test version is out now: **[download it](https://lukeymorris.com/glassine-download.html#android)** (also on [GitHub](https://github.com/lukey-morris/Glassine/releases/tag/android-1.3.0-7)). On your phone, allow installing from your browser when it asks. Test versions don't update themselves, so check back for new ones. Tell us how it goes: email hello@lukeymorris.com or [open an issue](https://github.com/lukey-morris/Glassine/issues). See [Be a tester](../README.md#be-a-tester).
+A test version is out now: **[download it](https://lukeymorris.com/glassine-download.html#android)** (also on [GitHub](https://github.com/lukey-morris/Glassine/releases/tag/android-1.3.0-8)). On your phone, allow installing from your browser when it asks. Test versions don't update themselves, so check back for new ones. Tell us how it goes: email hello@lukeymorris.com or [open an issue](https://github.com/lukey-morris/Glassine/issues). See [Be a tester](../README.md#be-a-tester).
 
 ## Pair it with your computer
 
