@@ -303,7 +303,8 @@ final class GlassineUITests: XCTestCase {
         } else { find.typeText("\n") }
         middle.press(forDuration: 0.1, thenDragTo: middle.withOffset(CGVector(dx: 60, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.3)
         tap(app.navigationBars.buttons["Done"], toOpen: app.navigationBars["Frame 3"], in: app)
-        XCTAssertTrue(labelled("Save to keep it", in: app).waitForExistence(timeout: 5), app.debugDescription)
+        for _ in 0..<4 where !labelled("Save to keep it", in: app).waitForExistence(timeout: 5) { app.swipeUp(velocity: .slow) } // off the bottom of a big screen too
+        XCTAssertTrue(labelled("Save to keep it", in: app).exists, app.debugDescription)
         shot("5-moved")
         reach(notes, in: app)
         notes.typeText("From the phone")
