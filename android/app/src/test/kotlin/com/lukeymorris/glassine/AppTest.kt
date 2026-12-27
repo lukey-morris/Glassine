@@ -7,6 +7,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Insets
 import android.graphics.Rect
 import android.location.Location
 import android.location.LocationManager
@@ -20,6 +21,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.view.WindowInsets
 import android.widget.TextView
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -874,6 +876,42 @@ class AppTest {
         picture("81-meter-small")
         tap("Log shot 1")
         assertEquals(1, shots().size)
+    }
+
+    @Test fun `still has a location after standing still`() {
+        val gps = shadowOf(context.getSystemService(LocationManager::class.java)).apply { setProviderEnabled(LocationManager.FUSED_PROVIDER, true) }
+        loaded()
+        ui.runOnUiThread { gps.simulateLocation(fix(-37.8136, 144.9631)) }
+        wait("a location") { location.recent != null }
+        repeat(2) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(4))
+            ui.runOnUiThread { gps.simulateLocation(fix(-37.8136, 144.9631)) }
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        tap("Log shot 1")
+        assertEquals(-37.8136, shots().single().lat)
+    }
+
+    /** The keyboard leaves room for the map and the places found, however large the text. */
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun `moves a shot on a small phone with large text`() {
+        RuntimeEnvironment.setFontScale(2f)
+        loaded()
+        tap("Log shot 1")
+        val row = SemanticsMatcher("edits frame 1") { it.config.getOrElseNullable(SemanticsActions.OnClick) { null }?.label == "Edit frame 1" }
+        ui.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(row)
+        press(ui.onAllNodes(row).onFirst())
+        ui.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Add a location"))
+        tap("Add a location")
+        see("Place frame 1")
+        val window = ShadowDialog.getLatestDialog().window!!
+        picture("92-move-large", window)
+        fun map() = ui.onNodeWithTag("spotMap").fetchSemanticsNode().boundsInWindow.height / context.resources.displayMetrics.density
+        assertTrue(map() >= 150, "the map is ${map()} dp high")
+        val keyboard = (260 * context.resources.displayMetrics.density).toInt()
+        ui.runOnUiThread { window.decorView.dispatchApplyWindowInsets(WindowInsets.Builder().setInsets(WindowInsets.Type.ime(), Insets.of(0, 0, 0, keyboard)).setVisible(WindowInsets.Type.ime(), true).build()) }
+        ui.waitForIdle()
+        picture("93-move-typing", window)
+        assertTrue(map() in 150f..245f, "the map is ${map()} dp high above the keyboard")
     }
 
     @Test fun `says so without a camera`() {

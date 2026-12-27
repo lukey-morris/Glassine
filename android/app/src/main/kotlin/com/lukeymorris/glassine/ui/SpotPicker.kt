@@ -12,10 +12,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
@@ -35,6 +37,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -150,12 +153,14 @@ private fun Picker(frame: Frame, roll: Roll, start: Spot?, onClose: () -> Unit, 
             if (s != null) go(s) else note = "Couldn't find where you are. Check that location is on, or slide the map."
         }
     }
+    val typing = WindowInsets.isImeVisible
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (store.location.allowed) here() else note = "Precise location is off for Glassine. You can allow it in Settings."
     }
 
     Page("Place frame ${frame.number}", onClose, close = true, actions = { BarAction("Set", at != null) { onSet(at) } }, bottom = {
-        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
+        // In large text it would leave no map above the keyboard.
+        if (!typing) Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal).exclude(WindowInsets.ime)).padding(horizontal = GUTTER, vertical = 10.dp)) {
                 Text(at?.text ?: "No spot chosen yet", fontWeight = FontWeight.Medium)
@@ -174,7 +179,7 @@ private fun Picker(frame: Frame, roll: Roll, start: Spot?, onClose: () -> Unit, 
             }
         }
     }) { inside ->
-        Box(Modifier.fillMaxSize().padding(inside).consumeWindowInsets(inside).clipToBounds().background(MaterialTheme.colorScheme.surfaceVariant)) {
+        Box(Modifier.fillMaxSize().padding(inside).consumeWindowInsets(inside).imePadding().clipToBounds().background(MaterialTheme.colorScheme.surfaceVariant).testTag("spotMap")) {
             SlidingMap(goal.first, goal.second, roll.shots.filter { it.exactSpot != null }, frame) { finding++; note = null; at = it }
             Box(Modifier.align(Alignment.Center).size(128.dp, 96.dp).corners(MaterialTheme.colorScheme.onSurface), Alignment.Center) { if (at != null) Mark() }
             Credit(Modifier.align(Alignment.BottomEnd))
@@ -300,7 +305,7 @@ private fun Search(modifier: Modifier, onFound: (Spot) -> Unit) {
                 ) { inner -> Box { if (query.isEmpty()) Text("Find a place", color = theme.onSurfaceVariant); inner() } }
                 if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Close, "Clear") }
             }
-            found?.let { all ->
+            found?.let { all -> Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 for (p in all) {
                     HorizontalDivider(color = theme.outlineVariant)
                     Column(Modifier.fillMaxWidth().clickable { chosen = p.name; query = p.name; found = null; focus.clearFocus(); onFound(p.spot) }.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 6.dp), Arrangement.Center) {
@@ -309,7 +314,7 @@ private fun Search(modifier: Modifier, onFound: (Spot) -> Unit) {
                     }
                 }
                 if (all.isEmpty()) { HorizontalDivider(color = theme.outlineVariant); Faint(if (failed) "Couldn't search. Check your connection." else "Nothing found", Modifier.padding(14.dp)) }
-            }
+            } }
         }
     }
 }
