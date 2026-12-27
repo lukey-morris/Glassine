@@ -225,7 +225,7 @@ tr.click { cursor: pointer; } tr.click:hover > td { background: var(--panel2); }
 .skeleton div { display: flex; gap: 16px; align-items: center; }
 .skeleton i { display: block; height: 2px; background: var(--line); }
 .skeleton i:first-child { width: 30px; height: 44px; flex: none; }
-.toast { position: fixed; z-index: 70; left: 50%; bottom: calc(24px + var(--status)); transform: translateX(-50%); display: flex; align-items: center; gap: 14px; min-height: 52px; max-width: calc(100vw - 32px); padding: 0 24px; border-radius: var(--r-lg); background: var(--ink); color: var(--on-ink); box-shadow: var(--float); }
+.toast { position: fixed; z-index: 70; left: 50%; bottom: var(--toast, calc(24px + var(--status))); transform: translateX(-50%); display: flex; align-items: center; gap: 14px; min-height: 52px; max-width: calc(100vw - 32px); padding: 0 24px; border-radius: var(--r-lg); background: var(--ink); color: var(--on-ink); box-shadow: var(--float); }
 .toast button { color: inherit; --under: var(--accent); --thick: 2.5px; }
 @media (max-width: 640px) { .toast { width: calc(100vw - 32px); } .toast > span { flex: 1; } }
 
@@ -577,3 +577,14 @@ html.paper, html.paper body { background: #fff; color: #000; color-scheme: light
 .small.bad { color: var(--red-ink); }
 
 .scan-setup { display: grid; gap: 8px; }
+
+/* Choosing where a frame was taken: SpotPicker.jsx */
+.spot-map { height: min(56vh, 520px); }
+.spot-search { position: absolute; z-index: 6; top: 12px; left: 64px; width: min(340px, calc(100% - 76px)); padding: 0 14px; background: var(--panel); border-radius: var(--r-lg); box-shadow: var(--float); }
+.spot-finder { position: absolute; z-index: 4; inset: 0; margin: auto; width: 132px; height: 96px; pointer-events: none; }
+.spot-finder i { position: absolute; inset: 0; margin: auto; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px #fff, 0 2px 8px rgba(0,0,0,.4); }
+.map .pin.spot-other { width: 28px; height: 28px; box-shadow: 0 0 0 1px var(--line2); }
+.spot-before { width: 26px; height: 26px; border-radius: 50%; border: 1.5px dashed var(--muted); }
+.spot-note { top: auto; bottom: 12px; left: 12px; right: auto; }
+.spot-foot { margin-top: 20px; gap: 16px 32px; }
+.spot-acts { gap: 12px 24px; }

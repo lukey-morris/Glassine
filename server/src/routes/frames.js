@@ -26,15 +26,21 @@ function confirm(existing, fields) {
  * the search; without one, the name itself is looked up. It never replaces a point from GPS or one set by hand.
  */
 function withPoint(db, existing, fields, place) {
-  if ('lat' in fields || 'lng' in fields) return moved(fields);
+  if ('lat' in fields || 'lng' in fields) return moved(existing, fields);
   if (!('location' in fields)) return fields;
   const own = existing?.lat != null && !existing.place_point;
   if (own || (!place && existing?.location === fields.location)) return fields;
   place ??= findPoint(db, fields.location);
   return { ...fields, lat: place?.lat ?? null, lng: place?.lng ?? null, place_point: place ? 1 : null };
 }
-/** A point set by hand or by GPS isn't the middle of a named place any more. */
-const moved = (fields) => ('lat' in fields || 'lng' in fields ? { place_point: null, ...fields } : fields);
+/**
+ * A point set by hand or by GPS isn't the middle of a named place any more. Taking a point away takes
+ * its place name too, or the map would put a point back from the name.
+ */
+function moved(existing, fields) {
+  if (!('lat' in fields || 'lng' in fields)) return fields;
+  return { place_point: null, ...(fields.lat === null && existing?.lat != null ? { location: null } : {}), ...fields };
+}
 const pointOf = (b) => (Number.isFinite(b?.place?.lat) && Number.isFinite(b?.place?.lng) ? b.place : null);
 
 const getFrame = (db, id) => db.prepare(`SELECT f.*, l.name AS lens_name FROM frame f
@@ -60,7 +66,7 @@ export default async function frameRoutes(app, { db }) {
         existing = db.prepare('SELECT * FROM frame WHERE roll_id = ? AND number = ?').get(roll.id, fields.number);
       }
       if (existing) {
-        updateRow(db, 'frame', existing.id, { ...confirm(existing, moved(fields)), ...(clientId && !existing.client_id ? { client_id: clientId } : {}) });
+        updateRow(db, 'frame', existing.id, { ...confirm(existing, moved(existing, fields)), ...(clientId && !existing.client_id ? { client_id: clientId } : {}) });
         return { id: existing.id, created: false };
       }
       if (fields.number == null) {
@@ -98,7 +104,7 @@ export default async function frameRoutes(app, { db }) {
   app.patch('/api/frames/by-client/:cid', async (req) => {
     const f = db.prepare('SELECT * FROM frame WHERE client_id = ?').get(req.params.cid);
     if (!f) throw notFound('Frame not found');
-    updateRow(db, 'frame', f.id, confirm(f, moved(checkExposure(pick(req.body, FRAME_FIELDS)))));
+    updateRow(db, 'frame', f.id, confirm(f, moved(f, checkExposure(pick(req.body, FRAME_FIELDS)))));
     return getFrame(db, f.id);
   });
 

@@ -6,6 +6,7 @@ import { Settings as Exposure } from './pages/Logger.jsx';
 import { FrameDate } from './EditDate.jsx';
 import { MarkedImage, marksOf } from './Marks.jsx';
 import Icon from './icons.jsx';
+import { SavedLocation } from './FrameLocation.jsx';
 import Viewer from './Viewer.jsx';
 import Glass from './Glass.jsx';
 import { Pencil, Stars } from './rating.jsx';
@@ -132,6 +133,7 @@ function ScanDetails({ roll, scan, frame }) {
   return (
     <div className="stack">
       <FrameLine f={frame} />
+      {frame && <SavedLocation frame={frame} others={roll.frames.filter((f) => f.id !== frame.id)} start={roll} written={!!scan.exif_written_at} />}
       <div className="small row"><Icon name="binder" size={18} />{filedAt(roll) ? <span>Negative: <strong>{filedAt(roll)}, frame {frame?.number ?? '?'}</strong> {roll.binder_note}</span> : <span className="muted">No binder set for this roll. Add it under <a href={`#/rolls/${roll.id}?tab=details`}>Details</a>.</span>}</div>
       <div className="muted small">File <span className="mono">{scan.path.split('/').pop()}</span></div>
       {scan.original_name && <div className="muted small">Originally named <span className="mono">{scan.original_name}</span></div>}

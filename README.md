@@ -113,6 +113,7 @@ A Lightroom-style view of your photos folder: the folder tree on the left (with 
 - **Stats**: rolls per year, cost per frame, and your most-used film, cameras and lenses.
 - **Compare film**: the same film side by side across cameras, ISOs or labs.
 - **Map**: every frame that has a location. A frame also shows its own small map when you open it, on the computer and in the iPhone app. On the computer, map images come from OpenStreetMap, so it can see which area you look at. Your photos and notes aren't sent.
+- **Change location** on a frame, in the viewer's Details or in the Library opens a map to correct where it was taken. Drag it, click a spot, search for a place or copy another frame on the roll.
 - **Place search**: start typing in any Location field to find a town, city or suburb. These come with the app and work offline. For a street or landmark, press Enter to search the whole map, which sends what you typed to OpenStreetMap. Choosing a place also puts the frames on the map and its coordinates in your scans, but never replaces a GPS point. You can still type anything you like.
 
 ![Stats](docs/screenshots/stats.png)
@@ -204,7 +205,7 @@ Your rolls carry over between versions. On Linux, updating the `.deb` may ask fo
 The iPhone, iPad and Android apps are being tested now:
 
 - **iPhone and iPad**: a TestFlight beta, waiting on Apple's review before outside testers can join.
-- **Android phones and tablets**: **[download the test version](https://lukeymorris.com/glassine-download.html#android)** (Android 9 or later), also on [GitHub](https://github.com/lukey-morris/Glassine/releases/tag/android-1.3.0-6). On your phone, allow installing from your browser when it asks. Test versions don't update themselves, so check back for new ones. Google Play comes later.
+- **Android phones and tablets**: **[download the test version](https://lukeymorris.com/glassine-download.html#android)** (Android 9 or later), also on [GitHub](https://github.com/lukey-morris/Glassine/releases/tag/android-1.3.0-7). On your phone, allow installing from your browser when it asks. Test versions don't update themselves, so check back for new ones. Google Play comes later.
 
 The iPhone and iPad link will go here as soon as it's available. If you'd like to test before then, email **hello@lukeymorris.com** and say which devices you have, or say so in [Discussions](https://github.com/lukey-morris/Glassine/discussions). Bug reports are especially welcome: [open an issue](https://github.com/lukey-morris/Glassine/issues).
 
