@@ -205,7 +205,7 @@ test('a finished roll comes with its shots, and their locations can be changed o
   assert.deepEqual([f.lat, f.lng, f.place_point, f.location, f.aperture], [-37.8059, 144.9722, null, 'Fitzroy', 4]);
   assert.ok((await push({ id: 'loc3', type: 'frame', ...ref, client_id: 'place1', number, lat: null, lng: null }))[0].ok);
   f = await shot();
-  assert.deepEqual([f.lat, f.lng, f.aperture], [null, null, 4]);
+  assert.deepEqual([f.lat, f.lng, f.location, f.aperture], [null, null, null, 4], 'its name goes too, or the map would place it again');
 });
 
 test('a roll goes from storage to a camera and back, even when everything is sent twice', async () => {
