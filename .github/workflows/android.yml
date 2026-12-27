@@ -22,6 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # The tests' desktop server uses these two. Without this, any program's outgoing connection can be given one first.
+      - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=47398,47399
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -51,6 +53,8 @@ jobs:
     env:
       ANDROID_AVD_HOME: ${{ github.workspace }}/avd # avdmanager and the emulator look in different places otherwise
     steps:
+      # The tests' desktop server uses these two. Without this, any program's outgoing connection can be given one first.
+      - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=47398,47399
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
