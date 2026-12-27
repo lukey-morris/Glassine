@@ -92,7 +92,7 @@ struct LabView: View {
                         Text(film).font(.app(.title3, .medium))
                         Text(details).font(.app(.subheadline)).foregroundStyle(.secondary)
                     }
-                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true) // or a long name is cut short
                 }
                 .accessibilityIdentifier("finished-\(film)")
                 actions().buttonStyle(WordButton(main: true))
