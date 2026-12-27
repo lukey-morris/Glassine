@@ -49,15 +49,16 @@ struct LongExposureView: View {
                 Section {
                     VStack(spacing: 8) {
                         Text("Expose for").foregroundStyle(.secondary)
-                        Text(exposureText(seconds)).font(.system(size: seconds < 60 ? 72 : 48, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5).accessibilityIdentifier("exposeFor")
+                        Text(exposureText(seconds)).font(.number(seconds < 60 ? 92 : 64)).lineLimit(1).minimumScaleFactor(0.5).accessibilityIdentifier("exposeFor")
                         Text(advice).multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 16)
                 } footer: { Text(source) }
             }
             .safeAreaInset(edge: .bottom) {
-                Button("Start \(exposureText(seconds)) timer") { timing = true }.buttonStyle(InkButton()).padding(.horizontal, 16).padding(.vertical, 12).background(.bar)
+                Button("Start \(exposureText(seconds)) timer") { timing = true }.buttonStyle(BigButton()).padding(.horizontal, 16).padding(.vertical, 12).background(.bar)
             }
+            .paperForm()
             .navigationTitle("Long exposure").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .fullScreenCover(isPresented: $timing) {
@@ -103,21 +104,21 @@ private struct ExposureTimer: View {
         TimelineView(.animation(minimumInterval: 0.05, paused: open != nil)) { t in
             let elapsed = open ?? t.date.timeIntervalSince(opens)
             VStack(spacing: 24) {
-                Text(film).font(.headline)
+                Text(film).font(.app(.body, .medium))
                 Spacer()
                 ZStack {
                     Circle().stroke(.fill.tertiary, lineWidth: 10)
                     Circle().trim(from: 0, to: min(1, max(0, elapsed / seconds))).stroke(Color.amber, style: StrokeStyle(lineWidth: 10, lineCap: .round)).rotationEffect(.degrees(-90))
                     VStack(spacing: 4) {
-                        Text(big(elapsed)).font(.system(size: 72, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal, 24)
-                        Text(small(elapsed)).font(.title3).multilineTextAlignment(.center).padding(.horizontal, 32)
+                        Text(big(elapsed)).font(.number(92)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal, 24)
+                        Text(small(elapsed)).font(.app(.title3)).multilineTextAlignment(.center).padding(.horizontal, 32)
                     }
                 }
                 .frame(maxWidth: 300, maxHeight: 300).accessibilityElement(children: .combine)
                 Spacer()
                 VStack(spacing: 8) {
                     if let open {
-                        Button("Log shot \(number) at \(exposureText(open))") { log(open) }.buttonStyle(InkButton()).accessibilityIdentifier("logLong")
+                        Button("Log shot \(number) at \(exposureText(open))") { log(open) }.buttonStyle(BigButton()).accessibilityIdentifier("logLong")
                         Button("Don't log it") { dismiss() }.frame(minHeight: 44)
                     } else if elapsed < 0 {
                         Button("Cancel") { dismiss() }.frame(minHeight: 44)

@@ -76,6 +76,7 @@ final class GlassineUITests: XCTestCase {
 
         // A long exposure, timed. Only a shutter speed chosen for this shot offers it.
         XCTAssertFalse(app.buttons["longExposure"].exists)
+        XCTAssertEqual(app.descendants(matching: .any)["dial-Shutter"].firstMatch.value as? String, "Not set", "nothing is recorded that wasn't chosen")
         let one = app.buttons["1 s"].firstMatch
         tap(app.buttons["Shutter"], toOpen: one, in: app)
         tap(one, toOpen: app.buttons["longExposure"], in: app)
@@ -106,13 +107,19 @@ final class GlassineUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Scanned"].waitForExistence(timeout: 5) || app.staticTexts["SCANNED"].exists, app.debugDescription)
         shot("1g-scanned")
         app.tabBars.buttons["Stats"].tap()
-        XCTAssertTrue(labelled("Mamiya 7", in: app).waitForExistence(timeout: 5) || app.descendants(matching: .any)["Mamiya 7, 1 roll"].exists, app.debugDescription)
+        let used = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Mamiya 7'")).firstMatch
+        XCTAssertTrue(app.navigationBars["Stats"].waitForExistence(timeout: 5), app.debugDescription)
         shot("1h-stats")
+        for _ in 0..<3 where !used.waitForExistence(timeout: 2) { app.swipeUp() } // off the bottom of a small screen
+        XCTAssertTrue(used.exists, app.debugDescription)
         XCTAssertFalse(app.buttons["sync"].exists, "there's nothing to sync with")
         tap(app.buttons["Settings"].firstMatch, toOpen: app.navigationBars["Settings"], in: app)
         reach(labelled("Computer", in: app), in: app) // off the bottom of a small screen
         XCTAssertTrue(app.buttons["Scan the code"].waitForExistence(timeout: 8), app.debugDescription)
         shot("1i-pair")
+        tap(app.navigationBars.buttons["Settings"].firstMatch, toOpen: app.navigationBars["Settings"], in: app)
+        reach(app.descendants(matching: .any)["version"].firstMatch, in: app)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", ".*[0-9]+\\.[0-9]+\\.[0-9]+ \\([0-9]+\\)")).firstMatch.exists, app.debugDescription)
     }
 
     /// The light meter, with a pretend reading. Leaves the roll as it was.
@@ -157,7 +164,8 @@ final class GlassineUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         sleep(2)
         tap(app.buttons["Use settings"], toOpen: log, in: app)
-        XCTAssertTrue(app.buttons["f/4"].waitForExistence(timeout: 5) && app.buttons["1/500"].exists, app.debugDescription)
+        XCTAssertEqual(app.descendants(matching: .any)["dial-Aperture"].firstMatch.value as? String, "f/4")
+        XCTAssertEqual(app.descendants(matching: .any)["dial-Shutter"].firstMatch.value as? String, "1/500")
         XCTAssertEqual(log.label, "Log shot 4")
         shot("1j-metered-roll")
     }
@@ -240,8 +248,13 @@ final class GlassineUITests: XCTestCase {
         app.navigationBars.buttons["Load"].tap()
         let log = app.buttons["logShot"]
         XCTAssertTrue(log.waitForExistence(timeout: 10))
+        let aperture = app.descendants(matching: .any)["dial-Aperture"].firstMatch
+        XCTAssertEqual(aperture.value as? String, "Not set", "opening a new roll sets nothing")
+        aperture.swipeLeft()
+        XCTAssertNotEqual(aperture.value as? String, "Not set", "dragging the dial sets the aperture")
         app.buttons["Aperture"].tap()
         app.buttons["f/4"].tap()
+        XCTAssertEqual(aperture.value as? String, "f/4")
         for _ in 0..<4 { log.tap() }
         XCTAssertTrue(app.buttons["Log shot 5"].waitForExistence(timeout: 5) || log.label == "Log shot 5", log.label)
         app.buttons["Undo"].tap()
@@ -282,8 +295,10 @@ final class GlassineUITests: XCTestCase {
         app.tabBars.buttons["Stock"].tap()
         // It's also listed under Running low, where tapping the name does nothing.
         let hp5 = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'stock-' AND label CONTAINS 'Ilford HP5 Plus'")).firstMatch
-        XCTAssertTrue(hp5.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.navigationBars["Stock"].waitForExistence(timeout: 5), app.debugDescription)
         shot("7-stock")
+        for _ in 0..<4 where !(hp5.waitForExistence(timeout: 2) && hp5.isHittable) { app.swipeUp() } // off the bottom of a small screen
+        XCTAssertTrue(hp5.exists, app.debugDescription)
         let lot = app.buttons["Move or edit"].firstMatch
         tap(hp5, toOpen: lot, in: app)
         tap(lot, toOpen: app.steppers.firstMatch, in: app)
@@ -338,7 +353,8 @@ final class GlassineUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Mark developed"].waitForExistence(timeout: 5), app.debugDescription)
 
         app.tabBars.buttons["Stats"].tap()
-        XCTAssertTrue(labelled("Cost per frame", in: app).waitForExistence(timeout: 10), app.debugDescription)
+        for _ in 0..<4 where !labelled("Cost per frame", in: app).waitForExistence(timeout: 4) { app.swipeUp() } // off the bottom of a small screen
+        XCTAssertTrue(labelled("Cost per frame", in: app).exists, app.debugDescription)
         expectation(for: NSPredicate(format: "label == 'Synced'"), evaluatedWith: app.buttons["sync"].firstMatch)
         waitForExpectations(timeout: 40)
         shot("14-stats")

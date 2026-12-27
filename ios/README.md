@@ -65,3 +65,10 @@ With your own Apple Developer account, change the bundle ids of both targets, an
 - `GlassineUITests/IPadTests.swift`: marks a contact sheet on a simulated iPad. Skipped on an iPhone. Afterwards, `node scripts/ios-test-server.js check-sheet` looks for the marks.
 - `GlassineUITests/WidgetTests.swift`: puts the widget on the simulator's Home Screen and logs a shot with it. Skipped unless `TEST_RUNNER_WIDGETS=1` is set.
 - `GlassineUITests/StoreScreenshots.swift`: takes the App Store screenshots from a made-up library (`Glassine/Demo.swift`, debug builds only). Skipped unless `TEST_RUNNER_STORE_SHOTS=1` is set.
+
+## Look
+
+- Lettering is Barlow, with Barlow Condensed Light for large numbers. The files are in `Shared/Fonts`, with their licence (SIL Open Font License), and are listed in both `Info.plist` files. Use `Font.app` and `Font.number` from `Shared/Look.swift`, so text still follows the size chosen in iOS Settings.
+- Things you read or set are drawn as in a viewfinder: thin lines, scales and corners. Film lies on a light table.
+- `CanisterView` draws the film's canister in the real product's colours, without logos. The colours are in `Canister.swift` and `CanisterColours.swift` in `Core/Sources/GlassineCore`. A film that isn't there gets its brand's usual colours, or plain grey. Keep them the same as `web/src/canister.jsx`.
+- The version number is the same on every platform. The build number is this app's own and goes up with each fix or upload. Settings shows both.

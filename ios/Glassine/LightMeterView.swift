@@ -55,10 +55,11 @@ struct LightMeterView: View {
                 } else { VStack(spacing: 10) { finder; panel() } }
             }
             .padding(.horizontal, 16).padding(.bottom, 8)
-            .background(Color(.systemGroupedBackground))
+            .background(Color.paper)
             .navigationTitle("Light meter").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge) // everything has to fit around the picture
         .task { await reader.run() }
         .task(id: logged?.id) {
             guard logged != nil else { return }
@@ -168,7 +169,7 @@ struct LightMeterView: View {
                             Button("Timer") { timing = t }.buttonStyle(.plain).fontWeight(.semibold).padding(.horizontal, 16).frame(minHeight: 44).background(.white, in: .capsule).foregroundStyle(.black)
                         }
                     }
-                    .font(.callout).padding(.leading, 14).padding(.trailing, 4).padding(.vertical, 4).frame(minHeight: 48).background(.black.opacity(0.72), in: .rect(cornerRadius: 14))
+                    .font(.app(.callout)).padding(.leading, 14).padding(.trailing, 4).padding(.vertical, 4).frame(minHeight: 48).background(.black.opacity(0.72), in: .rect(cornerRadius: 14))
                 } else if ready, constantly, spot == nil, reader.canSpot { Text("Tap to meter a spot").tag().allowsHitTesting(false) }
                 if !constantly, canRead { Button(action: again) { Text(ready ? "Meter again" : "Metering…").fontWeight(.semibold).tag(minHeight: 44).contentShape(.capsule) }.buttonStyle(.plain).disabled(!ready) }
             }
@@ -185,7 +186,7 @@ struct LightMeterView: View {
         HStack(spacing: 0) {
             ForEach([(false, "Once"), (true, "Live")], id: \.1) { on, name in
                 Button { constantly = on } label: {
-                    Text(name).font(.callout.weight(.semibold)).padding(.horizontal, 14).frame(minWidth: 44, maxHeight: .infinity)
+                    Text(name).font(.app(.callout, .semibold)).padding(.horizontal, 14).frame(minWidth: 44, maxHeight: .infinity)
                         .background { if constantly == on { Capsule().fill(.white) } }.foregroundStyle(constantly == on ? .black : .white)
                         .padding(3).contentShape(.rect)
                 }
@@ -229,7 +230,7 @@ struct LightMeterView: View {
                 Button { adjusting = true } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "slider.horizontal.3")
-                        if meter.compensation != 0 { Text(halves(meter.compensation)).font(.callout) }
+                        if meter.compensation != 0 { Text(halves(meter.compensation)).font(.app(.callout)) }
                     }
                     .padding(.horizontal, 14).frame(minHeight: 50).background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 12)).contentShape(.rect)
                 }
@@ -239,10 +240,10 @@ struct LightMeterView: View {
             if let roll {
                 HStack(spacing: 8) {
                     Button { next = chosen; dismiss() } label: {
-                        Text("Use settings").font(.callout.weight(.semibold)).lineLimit(1).padding(.horizontal, 16).frame(minHeight: 64).background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 20)).contentShape(.rect)
+                        Text("Use settings").font(.app(.callout, .semibold)).lineLimit(1).padding(.horizontal, 16).frame(minHeight: 64).background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 20)).contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    Button { shoot() } label: { Text("Log shot \(roll.nextNumber)").font(.title3.bold()).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, minHeight: 50) }
+                    Button { shoot() } label: { Text("Log shot \(roll.nextNumber)").font(.app(.title3, .semibold)).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, minHeight: 50) }
                         .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: 20)).tint(Color.softAmber).foregroundStyle(ready && meter.canShoot ? Color.primary : .secondary)
                         .accessibilityIdentifier("logMetered")
                 }
@@ -253,7 +254,7 @@ struct LightMeterView: View {
 
     private func segment(_ name: String, _ on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(name).font(.callout.weight(on ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 2).frame(maxWidth: .infinity, minHeight: 44)
+            Text(name).font(.app(.callout, on ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 2).frame(maxWidth: .infinity, minHeight: 44)
                 .background(on ? Color.softAmber : .clear, in: .rect(cornerRadius: 9)).contentShape(.rect)
         }
         .buttonStyle(.plain).disabled(!ready).accessibilityAddTraits(on ? .isSelected : [])
@@ -261,7 +262,7 @@ struct LightMeterView: View {
 }
 
 private extension View {
-    func tag(minHeight: CGFloat = 0) -> some View { font(.callout).padding(.horizontal, 14).padding(.vertical, 6).frame(minHeight: minHeight).background(.black.opacity(0.72), in: .rect(cornerRadius: 22)).foregroundStyle(.white) }
+    func tag(minHeight: CGFloat = 0) -> some View { font(.app(.callout)).padding(.horizontal, 14).padding(.vertical, 6).frame(minHeight: minHeight).background(.black.opacity(0.72), in: .rect(cornerRadius: 22)).foregroundStyle(.white) }
 }
 
 /// The aperture and shutter, and under them every other pair that gives the same exposure, on a scale of stops that moves under a line.
@@ -321,8 +322,8 @@ private struct Dial: View {
         let kept = meter.keep == keep
         return Button { meter.keep(keep) } label: {
             HStack(spacing: 8) {
-                Text(text).font(.system(size: 34, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-                Image(systemName: kept ? "lock.fill" : "lock").font(.footnote).opacity(kept ? 1 : 0.3)
+                Text(text).font(.custom("Barlow-SemiBold", size: 34, relativeTo: .largeTitle)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                Image(systemName: kept ? "lock.fill" : "lock").font(.app(.footnote)).opacity(kept ? 1 : 0.3)
             }
             .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 50).contentShape(.rect)
         }
@@ -332,7 +333,7 @@ private struct Dial: View {
     /// Needs a geometryGroup, or one that becomes the chosen one, and larger, slides ahead of its row.
     /// One that crowds the chosen one isn't shown.
     private func mark(_ text: String, _ off: Double, chosen: Bool, hidden: Bool) -> some View {
-        Text(text).font(chosen ? .title3.bold() : .callout).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(width: stop - 4)
+        Text(text).font(chosen ? .app(.title3, .semibold) : .app(.callout)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(width: stop - 4)
             .foregroundStyle(chosen ? .primary : .secondary).opacity(abs(off) > 6 || (hidden && !chosen) ? 0 : 1)
     }
 }
@@ -367,10 +368,11 @@ private struct Adjustments: View {
                     }
                 } footer: { Text("If a meter you trust gives the film more light than this one, add the difference here. It applies to every reading.") }
             }
+            .paperForm()
             .navigationTitle("Adjustments").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
-        .presentationDetents([.medium, .large]).presentationBackground(Color(.systemGroupedBackground)) // the picture is dark behind it
+        .presentationDetents([.medium, .large]).presentationBackground(Color.paper) // the picture is dark behind it
     }
 }
 

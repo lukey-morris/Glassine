@@ -49,7 +49,8 @@ final class WidgetTests: XCTestCase {
         let undo = home.buttons.matching(NSPredicate(format: "label CONTAINS 'Undo'")).firstMatch
         XCTAssertTrue(undo.waitForExistence(timeout: 10), home.debugDescription)
         undo.tap()
-        sleep(3)
+        let undone = Date.now
+        while !log.label.contains("15"), Date.now.timeIntervalSince(undone) < 30 { usleep(200_000) } // a busy Mac redraws the widget late
         XCTAssertTrue(log.label.contains("15"), log.label)
         log.tap()
         sleep(3)

@@ -9,16 +9,16 @@ struct WelcomeView: View {
         VStack(spacing: 20) {
             Spacer()
             Image("Logo").resizable().scaledToFit().frame(width: 112, height: 112).clipShape(.rect(cornerRadius: 26)).accessibilityHidden(true)
-            Text("Glassine").font(.largeTitle.bold())
+            Text("Glassine").font(.app(.largeTitle))
             Text("Keep track of your film, and log every frame as you shoot it.").multilineTextAlignment(.center)
             Spacer()
-            Text("Use it on its own, or as a companion to Glassine on your computer. You can start on your \(device) and pair later.").font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text("Use it on its own, or as a companion to Glassine on your computer. You can start on your \(device) and pair later.").font(.app(.callout)).foregroundStyle(.secondary).multilineTextAlignment(.center)
             VStack(spacing: 8) {
-                Button("Use on this \(device)") { store.startAlone() }.buttonStyle(InkButton())
-                Button { pairing = true } label: { Text("Pair with my computer").font(.headline).frame(maxWidth: .infinity, minHeight: 52).contentShape(.rect) }
+                Button("Use on this \(device)") { store.startAlone() }.buttonStyle(BigButton())
+                Button("Pair with my computer") { pairing = true }.buttonStyle(WordButton()).frame(minHeight: 52)
             }
         }
-        .padding(24)
+        .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.paper)
         .sheet(isPresented: $pairing) {
             NavigationStack {
                 ScrollView { PairSteps().padding(24) }
@@ -43,9 +43,9 @@ struct PairSteps: View {
                 Label("Turn on sync and choose Pair an iPhone or iPad.", systemImage: "2.circle")
                 Label("Scan the code it shows. Both need to be on the same Wi-Fi.", systemImage: "3.circle")
             }
-            .font(.callout)
+            .font(.app(.callout))
             Button { scanning = true } label: { if pairing { ProgressView() } else { Text("Scan the code") } }
-                .buttonStyle(InkButton()).disabled(pairing)
+                .buttonStyle(BigButton()).disabled(pairing)
         }
         .sheet(isPresented: $scanning) {
             ScannerSheet(title: "Scan the pairing code", types: [.qr]) { text in

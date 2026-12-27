@@ -31,6 +31,10 @@ struct SettingsView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    private let version: String = {
+        let of = { (key: String) in Bundle.main.object(forInfoDictionaryKey: key) as? String ?? "" }
+        return "\(of("CFBundleShortVersionString")) (\(of("CFBundleVersion")))"
+    }()
     @AppStorage(Setting.appearance) private var appearance = Appearance.system
     @AppStorage(Setting.startPage) private var startPage = MainView.Page.cameras
     @AppStorage(Setting.saveLocation) private var saveLocation = true
@@ -64,9 +68,10 @@ struct SettingsView: View {
                     Link("Help and support", destination: URL(string: "https://lukeymorris.com/glassine-support.html")!)
                     Link("Privacy policy", destination: URL(string: "https://lukeymorris.com/glassine-privacy.html")!)
                 }
-                Section { LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") }
+                Section { LabeledContent("Version", value: version).accessibilityIdentifier("version") }
                     footer: { if store.computer != nil { Text("These settings are for this \(device). Your library's settings are in Glassine on your computer.") } }
             }
+            .paperForm()
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }

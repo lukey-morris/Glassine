@@ -24,7 +24,7 @@ struct FrameEditor: View {
             Form {
                 if frame.assumed != nil {
                     Section {
-                        Text("Settings marked with a question mark were carried over from the frame before.").font(.footnote).foregroundStyle(.secondary)
+                        Text("Settings marked with a question mark were carried over from the frame before.").font(.app(.footnote)).foregroundStyle(.secondary)
                         Button("Yes, they're right") { store.edit(frame, in: roll, changes.merging(["assumed": .null]) { $1 }); done() }
                     }
                 }
@@ -65,6 +65,7 @@ struct FrameEditor: View {
                     else if store.photo(frame) == nil && !frame.hasPhoto { Text("This device has no camera.").foregroundStyle(.secondary) }
                 }
             }
+            .paperForm()
             .navigationTitle("Frame \(frame.number)").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done() } }

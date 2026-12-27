@@ -27,5 +27,12 @@
 	<string>Glassine syncs your shots with your computer over your Wi-Fi.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Glassine saves where each shot was taken.</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>Barlow-Regular.ttf</string>
+		<string>Barlow-Medium.ttf</string>
+		<string>Barlow-SemiBold.ttf</string>
+		<string>BarlowCondensed-Light.ttf</string>
+	</array>
 </dict>
 </plist>

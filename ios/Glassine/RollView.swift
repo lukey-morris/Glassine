@@ -37,23 +37,31 @@ struct RollView: View {
     private func content(_ roll: Roll) -> some View {
         HStack(spacing: 0) {
             List {
-                Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(roll.film).font(.title2.bold())
-                        Text([store.library.camera(roll.cameraId)?.name, "ISO \(roll.shotIso ?? roll.boxIso)", roll.code].compactMap { $0 }.joined(separator: " · ")).foregroundStyle(.secondary)
-                        if saveLocation && store.location.denied { Label("Location is off, so shots won't be on your map.", systemImage: "location.slash").font(.footnote).foregroundStyle(.secondary).padding(.top, 4) }
+                VStack(spacing: 10) {
+                    HStack(spacing: 16) {
+                        CanisterView(roll.film, format: roll.format, height: 92)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(roll.film).font(.app(.title2))
+                            Text(["ISO \(roll.shotIso ?? roll.boxIso)", roll.code].compactMap { $0 }.joined(separator: " · ")).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true) // or a long name is cut short in larger text
+                        Text("\(roll.nextNumber - 1)").font(.number(76)).lineLimit(1).fixedSize().accessibilityLabel("\(roll.nextNumber - 1) frames shot")
                     }
+                    if let of = roll.exposures, of > 0 { FrameScale(shot: roll.nextNumber - 1, of: of) }
+                    if saveLocation && store.location.denied { Label("Location is off, so shots won't be on your map.", systemImage: "location.slash").font(.app(.footnote)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
                 }
-                Section(roll.shots.isEmpty ? "" : "Frames") {
+                .paperRow().listRowSeparator(.hidden)
+                Group {
+                    if roll.shots.isEmpty { Text("No frames yet. Tap Log shot each time you press the shutter.").foregroundStyle(.secondary).paperRow().listRowSeparator(.hidden) }
                     ForEach(roll.shots.reversed()) { f in
                         Button { editing = f } label: { FrameRow(frame: f, lens: store.library.lens(f.lensId)?.name, photo: store.photo(f)) }.buttonStyle(.plain)
-                            .listRowBackground(beside && editing?.id == f.id ? Color(.tertiarySystemFill) : nil)
+                            .paperRow(beside && editing?.id == f.id ? .softAmber : .clear)
                             .accessibilityIdentifier("frame-\(f.number)")
                             .swipeActions { Button("Delete", role: .destructive) { store.delete(f, in: roll); if undo?.id == f.id { undo = nil }; if editing?.id == f.id { editing = nil } } }
                     }
                 }
             }
-            .overlay { if roll.shots.isEmpty { ContentUnavailableView("No frames yet", systemImage: "camera.aperture", description: Text("Tap Log shot each time you press the shutter.")) } }
+            .paperList()
             .safeAreaInset(edge: .bottom) { controls(roll) }
             if beside, let f = editing {
                 Divider()
@@ -111,13 +119,22 @@ struct RollView: View {
         if let t = Reciprocity.seconds(next["shutter"]?.string), t >= 1 {
             Button { timing = true } label: {
                 HStack(spacing: 12) {
-                    Text(longOffer(roll.film, metered: t)).font(.callout).multilineTextAlignment(.leading)
+                    Text(longOffer(roll.film, metered: t)).font(.app(.callout)).multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
-                    Label("Timer", systemImage: "timer").font(.callout.weight(.semibold))
+                    Label("Timer", systemImage: "timer").font(.app(.callout, .semibold))
                 }
-                .padding(.horizontal, 16).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 48).background(.fill.tertiary, in: .rect(cornerRadius: 16)).contentShape(.rect)
+                .padding(.horizontal, 16).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 48).background(.fill.quaternary, in: .rect(cornerRadius: 14)).contentShape(.rect)
             }
             .buttonStyle(.plain).accessibilityIdentifier("longExposure")
+        }
+    }
+
+    /// Slowest first, with any that aren't the usual ones in their places.
+    private func shutters(including own: [String?]) -> [String] {
+        own.compactMap { $0 }.reduce(into: Scales.shutters) { all, s in
+            guard !all.contains(s) else { return }
+            let t = Reciprocity.seconds(s) ?? 0
+            all.insert(s, at: all.firstIndex { (Reciprocity.seconds($0) ?? .infinity) < t } ?? all.endIndex)
         }
     }
 
@@ -127,46 +144,43 @@ struct RollView: View {
         let lens = lib.lens(next["lens_id"].map(\.int) ?? c.lensId)
         let aperture = next["aperture"].map(\.double) ?? c.aperture
         let shutter = next["shutter"].map(\.string) ?? c.shutter
-        return VStack(spacing: 12) {
+        let apertures = Set(Scales.apertures(for: lens, including: c.aperture) + [aperture].compactMap { $0 }).sorted(), shutters = shutters(including: [c.shutter, shutter])
+        return VStack(spacing: 4) {
             longExposure(roll)
-            HStack(spacing: 8) {
-                Chip(title: lens?.name ?? "Lens", chosen: next["lens_id"] != nil) {
-                    ForEach(lib.lensesInUse()) { l in Button(lib.title(l)) { next["lens_id"] = .int(l.id) } }
-                }
-                Chip(title: apertureText(aperture) ?? "Aperture", chosen: next["aperture"] != nil) {
-                    ForEach(Scales.apertures(for: lens, including: aperture), id: \.self) { a in Button(apertureText(a)!) { next["aperture"] = .double(a) } }
-                }
-                Chip(title: shutter.map(shutterText) ?? "Shutter", chosen: next["shutter"] != nil) {
-                    ForEach(Scales.shutters, id: \.self) { s in Button(Scales.shown(s)) { next["shutter"] = .string(s) } }
-                }
+            HStack(spacing: 20) {
+                Menu { ForEach(lib.lensesInUse()) { l in Button(lib.title(l)) { next["lens_id"] = .int(l.id) } } } label: { Word { Text(lens?.name ?? "Lens") } }.menuOrder(.fixed)
+                Spacer(minLength: 0)
                 if device == "iPhone" { // the iPad's layout comes later
-                    Button { metering = true } label: { Image(systemName: "gauge.with.needle").font(.body.weight(.semibold)).frame(width: 44, height: 44).foregroundStyle(Color(.systemBackground)).background(Color(.label), in: .circle) }
-                        .buttonStyle(.plain).accessibilityLabel("Light meter").accessibilityIdentifier("lightMeter")
+                    Button("Light meter") { metering = true }.buttonStyle(WordButton()).fixedSize().accessibilityIdentifier("lightMeter")
                 }
             }
-            Button {
-                shoot()
-            } label: { Text("Log shot \(roll.nextNumber)").font(.title2.bold()).frame(maxWidth: .infinity, minHeight: 76) }
-                .buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: 20)).tint(Color.softAmber).foregroundStyle(Color.primary)
-                .accessibilityIdentifier("logShot")
+            SettingDial(name: "Aperture", values: apertures.map { apertureText($0)! }, value: apertureText(aperture), chosen: next["aperture"] != nil, blank: c.aperture == nil) { t in
+                next["aperture"] = apertures.first { apertureText($0) == t }.map { .double($0) }
+            }
+            SettingDial(name: "Shutter", values: shutters.map(shutterText), value: shutter.map(shutterText), chosen: next["shutter"] != nil, blank: c.shutter == nil) { t in
+                next["shutter"] = shutters.first { shutterText($0) == t }.map { .string($0) }
+            }
+            Button { shoot() } label: { Text("Log shot \(roll.nextNumber)").font(.app(.title2, .semibold)) }
+                .buttonStyle(BigButton(height: 66)).accessibilityIdentifier("logShot")
             HStack {
-                Button("Undo", systemImage: "arrow.uturn.backward") {
+                Button("Undo") {
                     if let u = undo { if editing?.id == u.id { editing = nil }; store.delete(u, in: roll) }
                     undo = nil
                 }
                 .disabled(undo == nil)
                 Spacer()
                 if lib.canLogDetails, let last = roll.shots.last {
-                    Button("Double \(last.number)", systemImage: "square.on.square") { doubling = last }.accessibilityLabel("Another exposure on frame \(last.number)")
+                    Button("Double \(last.number)") { doubling = last }.accessibilityLabel("Another exposure on frame \(last.number)")
                     Spacer()
                 }
                 if CameraPicker.available, let last = roll.shots.last {
-                    Button("Photo for \(last.number)", systemImage: "camera") { photoFor = last }
+                    Button("Photo for \(last.number)") { photoFor = last }
                 }
             }
-            .frame(minHeight: 44)
+            .buttonStyle(WordButton()).padding(.top, 4)
         }
-        .padding(.horizontal, 16).padding(.top, 12).background(.bar)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge) // larger, and there would be no room left for the frames
+        .padding(.horizontal, 20).padding(.top, 4).background(Color.paper).overlay(alignment: .top) { Rectangle().fill(Color.hairline).frame(height: 1) }
     }
 }
 
@@ -197,6 +211,7 @@ private struct TakeOutView: View {
                     Text(unused ? "It goes back into stock." : "It keeps its \(counted(roll.shots.count, "frame")) and waits on the Stock tab until you load it again.")
                 }
             }
+            .paperForm()
             .navigationTitle("Take out film").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -207,33 +222,20 @@ private struct TakeOutView: View {
     }
 }
 
-private struct Chip<Items: View>: View {
-    let title: String, chosen: Bool
-    @ViewBuilder let items: Items
-    var body: some View {
-        Menu { items } label: {
-            Text(title).lineLimit(1).minimumScaleFactor(0.7).font(.callout.weight(chosen ? .semibold : .regular)).frame(maxWidth: .infinity, minHeight: 44).padding(.horizontal, 8)
-                .background(chosen ? AnyShapeStyle(Color.amber.opacity(0.25)) : AnyShapeStyle(.fill.tertiary), in: .capsule)
-        }
-        .foregroundStyle(.primary)
-        .menuOrder(.fixed)
-    }
-}
-
 struct FrameRow: View {
     let frame: Frame, lens: String?, photo: UIImage?
     var body: some View {
         HStack(spacing: 12) {
-            Text("\(frame.number)").font(.headline.monospacedDigit()).frame(minWidth: 28, alignment: .leading)
+            Text("\(frame.number)").font(.app(.title3, .medium).monospacedDigit()).frame(minWidth: 28, alignment: .leading)
             VStack(alignment: .leading, spacing: 4) {
-                settings.font(.callout)
+                settings.font(.app(.callout))
                 HStack(spacing: 8) {
                     if let t = LocalTime.date(frame.takenAt) { Text(t, format: .dateTime.day().month().hour().minute()).lineLimit(1).fixedSize() }
                     if frame.lat != nil { Image(systemName: "location.fill").accessibilityLabel("Has a location") }
                     if let e = frame.exposures { Text("\(e.count + 1) exposures").lineLimit(1).fixedSize() }
                     if let n = frame.notes { Text(n).lineLimit(1) }
                 }
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.app(.footnote)).foregroundStyle(.secondary)
             }
             Spacer()
             if let photo { Image(uiImage: photo).resizable().scaledToFill().frame(width: 44, height: 44).clipShape(.rect(cornerRadius: 8)).accessibilityLabel("Reference photo") }

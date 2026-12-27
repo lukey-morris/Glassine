@@ -22,6 +22,7 @@ struct GearView: View {
                 section("Archived", (cameras + lenses).filter(\.archived))
             }
             .overlay { if cameras.isEmpty && lenses.isEmpty { ContentUnavailableView("No gear yet", systemImage: "camera", description: Text(store.canAdd ? "Tap the plus to add your cameras and lenses." : "Add your cameras and lenses in Glassine on your computer.")) } }
+            .paperForm()
             .navigationTitle("Gear").navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: Item.self) { GearEditor(item: $0) }
             .toolbar {
@@ -47,7 +48,7 @@ struct GearView: View {
                     NavigationLink(value: i) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(i.name)
-                            if let s = i.serial { Text(s).font(.subheadline.monospaced()).foregroundStyle(.secondary) }
+                            if let s = i.serial { Text(s).font(.app(.subheadline).monospacedDigit()).foregroundStyle(.secondary) }
                         }
                         .frame(minHeight: 44)
                     }
@@ -116,6 +117,7 @@ struct NewGear: View {
         let taken = draft.isTaken(kind, store.library)
         NavigationStack {
             Form { GearFields(kind: kind, draft: $draft, taken: taken) }
+                .paperForm()
                 .navigationTitle(kind == .cameras ? "Add a camera" : "Add a lens").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -154,6 +156,7 @@ private struct GearEditor: View {
                     : item.archived ? "It goes back in your lists." : "It leaves your lists but stays on the rolls you shot with it. You can bring it back at any time.")
             }
         }
+        .paperForm()
         .navigationTitle(item.name).navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Save") { save(); dismiss() }.disabled(draft == before || !draft.isValid || taken) } }
         .onAppear {

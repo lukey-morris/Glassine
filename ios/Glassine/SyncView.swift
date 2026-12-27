@@ -22,6 +22,7 @@ struct SyncDetails: View {
                 Section { PairSteps().padding(.vertical, 8) } footer: { Text("Everything on this \(device) goes across to your computer. From then on this app is its companion: you log shots here, and add cameras and lenses on the computer. Glassine for Mac, Windows and Linux is free.") }
             } else { paired(n) }
         }
+        .paperForm()
         .navigationTitle(store.computer == nil ? "Pair with a computer" : "Sync").navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("Discard them for good?", isPresented: $confirmDiscard, titleVisibility: .visible) { Button("Discard", role: .destructive) { store.discardRefused() } }
         .confirmationDialog("Forget this computer?", isPresented: $confirmUnpair, titleVisibility: .visible) { Button("Forget", role: .destructive) { dismiss(); store.unpair() } }
@@ -43,15 +44,15 @@ struct SyncDetails: View {
         } footer: { Text(n.synced.relay == nil ? "Optional. This \(device) and your computer sync on the same Wi-Fi. To sync from anywhere, turn on Cloud sync in Glassine on your computer." : "Away from your Wi-Fi, encrypted messages go through your own website. You can turn this off in Glassine on your computer.") }
         if !n.refused.isEmpty || !n.refusedPhotos.isEmpty {
             Section {
-                ForEach(n.refused) { c in VStack(alignment: .leading, spacing: 4) { Text(name(c)); Text(c.error ?? "").font(.footnote).foregroundStyle(.secondary) } }
-                ForEach(n.refusedPhotos, id: \.self) { id in VStack(alignment: .leading, spacing: 4) { Text("A reference photo"); Text(n.photos[id]?.error ?? "").font(.footnote).foregroundStyle(.secondary) } }
+                ForEach(n.refused) { c in VStack(alignment: .leading, spacing: 4) { Text(name(c)); Text(c.error ?? "").font(.app(.footnote)).foregroundStyle(.secondary) } }
+                ForEach(n.refusedPhotos, id: \.self) { id in VStack(alignment: .leading, spacing: 4) { Text("A reference photo"); Text(n.photos[id]?.error ?? "").font(.app(.footnote)).foregroundStyle(.secondary) } }
                 Button("Try again") { store.retryRefused() }
                 Button("Discard these", role: .destructive) { confirmDiscard = true }
             } header: { Text("Your computer couldn't save these") } footer: { Text("They stay on this \(device) until you try again or discard them.") }
         }
         if !refused.isEmpty {
             Section {
-                ForEach(refused) { c in VStack(alignment: .leading, spacing: 4) { Text(c.type == "marks" ? "Marks on roll \(c.rollCode ?? "")" : "Stars or a pick on roll \(c.rollCode ?? "")"); Text(c.error ?? "").font(.footnote).foregroundStyle(.secondary) } }
+                ForEach(refused) { c in VStack(alignment: .leading, spacing: 4) { Text(c.type == "marks" ? "Marks on roll \(c.rollCode ?? "")" : "Stars or a pick on roll \(c.rollCode ?? "")"); Text(c.error ?? "").font(.app(.footnote)).foregroundStyle(.secondary) } }
                 Button("Try again") { store.sheets.retry() }
                 Button("Discard these", role: .destructive) { store.sheets.discardRefused() }
             } header: { Text("Your computer couldn't save these from your contact sheets") }
