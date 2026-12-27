@@ -11,8 +11,8 @@ android {
         applicationId = "com.lukeymorris.glassine"
         minSdk = 28
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.2.1"
+        versionCode = 6
+        versionName = "1.3.0"
     }
     // Test builds install beside a released app, and over an earlier test build if they're signed with the same key.
     val testKey = System.getenv("GLASSINE_TEST_KEYSTORE")
@@ -41,6 +41,7 @@ android {
     }
     buildFeatures { compose = true }
     testOptions.unitTests.isIncludeAndroidResources = true
+    testOptions.unitTests.all { it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
 
 dependencies {

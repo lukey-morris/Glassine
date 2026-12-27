@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ground">#EEEFF1</color>
+    <color name="ground">#FCFCFA</color>
     <color name="icon_ground">#E3DED5</color>
     <style name="Glassine" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/ground</item>

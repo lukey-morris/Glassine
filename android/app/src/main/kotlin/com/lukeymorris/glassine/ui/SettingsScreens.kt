@@ -33,13 +33,13 @@ fun WelcomeScreen() {
     val nav = LocalNav.current
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         Image(painterResource(R.drawable.logo), null, Modifier.size(136.dp))
-        Text("Glassine", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+        Text("Glassine", style = MaterialTheme.typography.displaySmall)
         Text("Keep track of your film, and log every frame as you shoot it.", textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
         Spacer(Modifier.height(24.dp))
         Text("Use it on its own, or as a companion to Glassine on your computer. You can start on your $device and pair later.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         Column(Modifier.widthIn(max = 420.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
             InkButton("Use on this $device", !store.pairing) { store.startAlone() }
-            TextButton({ nav.open(Screen.Sync) }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(if (store.pairing) "Pairing…" else "Pair with my computer", style = MaterialTheme.typography.titleMedium) }
+            Act(if (store.pairing) "Pairing…" else "Pair with my computer") { nav.open(Screen.Sync) }
         }
     }
 }
@@ -53,7 +53,7 @@ fun SettingsScreen(back: () -> Unit) {
     val export = rememberExport()
     var allowed by remember { mutableStateOf(store.location.allowed) }
     LifecycleResumeEffect(Unit) { allowed = store.location.allowed; onPauseOrDispose {} }
-    val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "" }
+    val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).run { "$versionName ($longVersionCode)" } }
     Page("Settings", back) { inside ->
         Body(inside) {
             item {
@@ -104,7 +104,6 @@ fun SyncScreen(back: () -> Unit) {
                     for (c in n.refused) Item(name(c), c.error)
                     for (id in n.refusedPhotos) Item("A reference photo", n.photos[id]?.error)
                     for (c in store.sheets.book.refused) Item("${if (c.type == "marks") "Marks" else "Stars and picks"} on frame ${c.number}${c.rollCode?.let { " of $it" } ?: ""}", c.error)
-                    Line()
                     RowButton("Try again") { store.retryRefused() }
                     RowButton("Discard these", danger = true) { discarding = true }
                 }
@@ -141,12 +140,12 @@ private fun PairScreen(back: () -> Unit) {
             item {
                 Group(note = "Android isn't named in Glassine's Settings yet, but the same code works here.") {
                     listOf("Open Glassine on your computer and go to Settings.", "Turn on sync and choose Pair an iPhone or iPad.", "Scan the code it shows. Both need to be on the same Wi-Fi.").forEachIndexed { i, step ->
-                        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(16.dp)) { Text("${i + 1}", fontWeight = FontWeight.Bold); Text(step) }
+                        Row(Modifier.fillMaxWidth().ruled().padding(vertical = 12.dp), Arrangement.spacedBy(16.dp)) { Text("${i + 1}", fontWeight = FontWeight.SemiBold); Text(step) }
                     }
                 }
             }
             item { InkButton(if (store.pairing) "Pairing…" else "Scan the code", !store.pairing) { scanning = true } }
-            if (store.settings.alone) item { Faint("Everything on this $device goes across to your computer. From then on this app is its companion: you log shots here, and add cameras and lenses on the computer. Glassine for Mac, Windows and Linux is free.", Modifier.padding(horizontal = 16.dp)) }
+            if (store.settings.alone) item { Faint("Everything on this $device goes across to your computer. From then on this app is its companion: you log shots here, and add cameras and lenses on the computer. Glassine for Mac, Windows and Linux is free.") }
         }
     }
 }

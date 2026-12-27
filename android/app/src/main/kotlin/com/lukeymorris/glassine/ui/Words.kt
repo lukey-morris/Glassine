@@ -45,7 +45,7 @@ fun ago(millis: Long): String {
         else -> then.format(DateTimeFormatter.ofPattern("d MMM, HH:mm"))
     }
 }
-fun List<String?>.dotted() = filterNotNull().joinToString(" · ")
+fun List<String?>.dotted() = filterNotNull().joinToString(", ")
 
 /** What to call what this runs on. */
 val Context.device get() = if (isTablet) "tablet" else "phone"

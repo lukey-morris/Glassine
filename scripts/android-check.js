@@ -9,7 +9,9 @@ import { execFileSync, spawn } from 'node:child_process';
 
 const [apk, out] = process.argv.slice(2);
 const app = 'com.lukeymorris.glassine.test';
-const adb = (...args) => execFileSync('adb', args, { maxBuffer: 64 * 1024 * 1024 });
+const adb = (...args) => execFileSync('adb', args, { maxBuffer: 64 * 1024 * 1024, timeout: 120000 });
+/** Whether the emulator or phone is still there. adb logcat would wait for it for ever. */
+const there = () => { try { return adb('get-state').toString().trim() === 'device'; } catch { return false; } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const unescape = (s) => s.replace(/&(quot|apos|lt|gt|amp|#(\d+));/g, (_, n, c) => c ? String.fromCodePoint(c) : { quot: '"', apos: "'", lt: '<', gt: '>', amp: '&' }[n]);
 
@@ -25,10 +27,13 @@ function screen() {
 }
 async function see(words) { // or a pattern
   let all;
+  let gone = 0;
   for (let i = 0; i < 20; i++) {
     all = screen();
+    gone = all.length || there() ? 0 : gone + 1;
+    if (gone === 3) throw new Error(`The emulator or phone went away before "${words}" was on screen`);
     const found = all.find((n) => words instanceof RegExp ? words.test(n.words) : n.words === words);
-    if (found) return found;
+    if (found) { console.log(`Saw "${found.words}"`); return found; }
     // Slow emulators get "isn't responding" about other apps, over ours.
     const wait = all.find((n) => n.words === 'Wait');
     if (wait) adb('shell', 'input', 'tap', ...wait.at.map(String));
@@ -98,6 +103,15 @@ try {
   await see('Move or edit');
   picture('6-tablet-stock');
 
+  // Every film to choose from, with the canister colours that come from a list inside the app.
+  await tap('Add film');
+  await tap('Add without a barcode');
+  await tap('Choose a film');
+  await see('ADOX CHS 100 II');
+  picture('6b-tablet-films');
+  await tap('Back');
+  await tap('Cancel');
+
   // Marks on a contact sheet, with a pen.
   await tap('Sheets');
   await tap('Kodak Portra 400');
@@ -137,10 +151,12 @@ try {
   assert.ok(menu, 'the share menu opened with the PDF');
   console.log('Shots arrived:', frames.map((f) => [f.number, f.taken_at, f.lat, f.lng]));
 } catch (e) {
-  console.log(adb('logcat', '-d', '-s', 'AndroidRuntime:E').toString());
+  if (there()) console.log(adb('logcat', '-d', '-s', 'AndroidRuntime:E').toString());
   throw e;
 } finally {
   desktop.kill();
-  for (const what of ['size', 'density']) adb('shell', 'wm', what, 'reset');
-  try { adb('uninstall', app); } catch { /* it wasn't installed */ }
+  if (there()) {
+    for (const what of ['size', 'density']) adb('shell', 'wm', what, 'reset');
+    try { adb('uninstall', app); } catch { /* it wasn't installed */ }
+  }
 }
