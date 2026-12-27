@@ -1,0 +1,25 @@
+import XCTest
+@testable import GlassineCore
+
+final class CanisterTests: XCTestCase {
+    func testEveryMatchedFilmIsInTheList() {
+        let matched = Film.all.filter { Canister.isMatched($0.title) }
+        XCTAssertEqual(matched.count, 32)
+        for f in matched { XCTAssertEqual(Canister(film: f.title).blocks.isEmpty, false, f.title) }
+    }
+
+    func testEverythingFitsOnTheLabel() {
+        for f in Film.all {
+            let c = Canister(film: f.title)
+            for b in c.blocks { XCTAssertTrue(b.x >= 9 && b.x + b.width <= 83.01 && b.y >= 25 && b.y + b.height <= 115.01, f.title) }
+            for w in c.words { XCTAssertTrue(!w.text.isEmpty && w.size > 2.5, "\(f.title): \(w.text) at \(w.size)") }
+        }
+    }
+
+    func testAFilmThatIsNotMatched() {
+        XCTAssertEqual(Canister(film: "Agfa APX 25").words.map(\.text), ["APX", "25"])
+        XCTAssertEqual(Canister(film: "My Own Film").words.map(\.text), ["Own Film"])
+        XCTAssertEqual(Canister(film: "Mystery").words.map(\.text), ["Mystery"])
+        XCTAssertEqual(Canister(film: "Agfa APX 25").blocks.map(\.color), [0xCDD0D6])
+    }
+}

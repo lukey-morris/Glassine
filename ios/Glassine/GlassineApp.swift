@@ -7,7 +7,7 @@ struct GlassineApp: App {
     @AppStorage(Setting.appearance) private var appearance = Appearance.system
 
     // Alerts don't follow the tint below.
-    init() { UIView.appearance(whenContainedInInstancesOf: [UIAlertController.self]).tintColor = .label }
+    init() { UIView.appearance(whenContainedInInstancesOf: [UIAlertController.self]).tintColor = .label; useAppFont() }
 
     var body: some Scene {
         WindowGroup {
@@ -15,6 +15,7 @@ struct GlassineApp: App {
                 if store.computer == nil && !store.alone { WelcomeView() } else { MainView() }
             }
             .environment(store)
+            .font(.app(.body))
             .tint(Color.primary) // amber is too pale to read as text, so it's only a fill: Color.amber
             .onAppear { appearance.apply() }
             .onChange(of: appearance) { _, a in a.apply() }

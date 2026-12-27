@@ -12,10 +12,12 @@ public struct GlanceRoll: Codable, Identifiable, Equatable, Sendable {
     public var aperture: Double?
     public var shutter: String?
     public var lens: String?
+    /// Missing from a summary written before 1.3.
+    public var format: String?
 
-    public init(id: Int, cameraId: Int, camera: String, film: String, shots: Int, exposures: Int? = nil, aperture: Double? = nil, shutter: String? = nil, lens: String? = nil) {
+    public init(id: Int, cameraId: Int, camera: String, film: String, shots: Int, exposures: Int? = nil, aperture: Double? = nil, shutter: String? = nil, lens: String? = nil, format: String? = nil) {
         self.id = id; self.cameraId = cameraId; self.camera = camera; self.film = film; self.shots = shots; self.exposures = exposures
-        self.aperture = aperture; self.shutter = shutter; self.lens = lens
+        self.aperture = aperture; self.shutter = shutter; self.lens = lens; self.format = format
     }
 }
 
@@ -36,7 +38,7 @@ extension Library {
         return rolls.sorted { used($0.0) > used($1.0) }.map { r, c in
             let next = Notebook.carried(r, in: self)
             return GlanceRoll(id: r.id, cameraId: c.id, camera: title(c), film: r.film, shots: r.nextNumber - 1, exposures: r.exposures,
-                              aperture: next.aperture, shutter: next.shutter, lens: lens(next.lensId)?.name)
+                              aperture: next.aperture, shutter: next.shutter, lens: lens(next.lensId)?.name, format: r.format)
         }
     }
 }

@@ -31,26 +31,28 @@ struct CamerasView: View {
     }
 
     private func cameras(_ lib: Library) -> some View {
-        List {
-            if let e = store.saveError { Section { Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
-            Section {
+        ScrollView {
+            LazyVStack(spacing: 18) {
+                if let e = store.saveError { Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading) }
                 ForEach(lib.camerasInUse) { cam in
                     if let roll = lib.roll(in: cam) {
-                        if wide {
-                            Button { store.path = [roll.id] } label: { CameraRow(name: lib.title(cam), roll: roll).contentShape(.rect) }.buttonStyle(.plain)
-                                .listRowBackground(store.path.last.flatMap { store.roll($0)?.id } == roll.id ? Color(.tertiarySystemFill) : nil)
-                        } else { NavigationLink(value: roll.id) { CameraRow(name: lib.title(cam), roll: roll) } }
+                        let open = wide && store.path.last.flatMap { store.roll($0)?.id } == roll.id
+                        Button { store.path = [roll.id] } label: { CameraCard(name: lib.title(cam), roll: roll, open: open).contentShape(.rect) }.buttonStyle(.plain)
+                            .accessibilityAddTraits(open ? .isSelected : [])
                     } else {
                         HStack {
-                            VStack(alignment: .leading, spacing: 4) { Text(lib.title(cam)).font(.headline); Text("Empty").foregroundStyle(.secondary) }
+                            VStack(alignment: .leading, spacing: 2) { Text("Empty").font(.app(.title3, .medium)); Text(lib.title(cam)).foregroundStyle(.secondary) }
                             Spacer()
-                            Button("Load film") { loading = cam }.buttonStyle(.bordered).buttonBorderShape(.capsule)
+                            Button("Load film") { loading = cam }.buttonStyle(WordButton(main: true))
                         }
-                        .frame(minHeight: 52)
+                        .padding(.horizontal, 18).padding(.vertical, 14)
+                        .overlay { Corners().stroke(Color.tick, lineWidth: 1.5).allowsHitTesting(false) }
                     }
                 }
             }
+            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
         }
+        .background(Color.paper)
         .overlay {
             if lib.camerasInUse.isEmpty {
                 ContentUnavailableView {
@@ -58,7 +60,7 @@ struct CamerasView: View {
                 } description: {
                     Text(store.canAdd ? "Add the camera you're shooting with to start logging." : store.notebook.syncedAt == nil ? "They appear after the first sync." : "Add your cameras in Glassine on your computer, then pull down to sync.")
                 } actions: {
-                    if store.canAdd { Button("Add a camera") { adding = true }.buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large) }
+                    if store.canAdd { Button("Add a camera") { adding = true }.buttonStyle(WordButton(main: true)) }
                 }
             }
         }
@@ -72,21 +74,26 @@ struct CamerasView: View {
     }
 }
 
-private struct CameraRow: View {
-    let name: String, roll: Roll
+/// What's in a camera, framed as if you were looking through it.
+private struct CameraCard: View {
+    let name: String, roll: Roll, open: Bool
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(name).font(.headline)
-                Text("\(roll.film) at \(String(roll.shotIso ?? roll.boxIso))").foregroundStyle(.secondary)
+        let shot = roll.nextNumber - 1, counts = roll.logMode != "roll_only"
+        VStack(spacing: 12) {
+            HStack(spacing: 16) {
+                CanisterView(roll.film, format: roll.format, height: 92)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(roll.film).font(.app(.title3, .medium))
+                    Text(name).foregroundStyle(.secondary)
+                    Text("ISO \(String(roll.shotIso ?? roll.boxIso))").foregroundStyle(.secondary)
+                }
+                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                if counts { Text("\(shot)").font(.number(76)).lineLimit(1).fixedSize().accessibilityLabel(roll.exposures.map { "\(shot) of \($0) frames shot" } ?? "\(shot) frames shot") }
             }
-            Spacer()
-            if roll.logMode != "roll_only" {
-                Text("\(roll.nextNumber - 1)\(roll.exposures.map { "/\($0)" } ?? "")").font(.title3.monospacedDigit()).foregroundStyle(.secondary)
-                    .accessibilityLabel("\(roll.nextNumber - 1) frames shot")
-            }
+            if counts, let of = roll.exposures, of > 0 { FrameScale(shot: shot, of: of) }
         }
-        .frame(minHeight: 52)
+        .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 12)
+        .overlay { Corners().stroke(open ? AnyShapeStyle(Color.amberLine) : AnyShapeStyle(.primary), lineWidth: open ? 3 : 1.5) }
     }
 }
 
@@ -136,11 +143,12 @@ struct LoadView: View {
                 Section(rolls.isEmpty ? "" : "Film in stock") {
                     ForEach(kinds) { r in
                         Button { chosen = r; iso = String(r.boxIso) } label: {
-                            HStack {
+                            HStack(spacing: 14) {
+                                CanisterView(r.film, format: r.format, height: 46)
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(r.film).foregroundStyle(.primary)
                                     Text([counted(rolls.filter { same($0, r) }.count, "roll"), r.exposures.map { "\($0) exposures" }, r.expiresOn.map { "expires \(dayText($0, .dateTime.month(.abbreviated).year()))" }].compactMap { $0 }.joined(separator: " · "))
-                                        .font(.subheadline).foregroundStyle(.secondary)
+                                        .font(.app(.subheadline)).foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 if chosen?.id == r.id { Image(systemName: "checkmark").foregroundStyle(.tint) }
@@ -153,12 +161,13 @@ struct LoadView: View {
                 }
                 if chosen != nil { Section("Shoot at ISO") { TextField("ISO", text: $iso).keyboardType(.numberPad) } }
             }
+            .paperForm()
             .overlay {
                 if rolls.isEmpty && parked.isEmpty {
                     ContentUnavailableView {
                         Label("No \(formatNames[camera.format] ?? camera.format) film in stock", systemImage: "film")
                     } description: { Text(store.canAdd ? "Add the film you have, then load it." : "Add it on the Stock tab, then sync.") } actions: {
-                        if store.canAdd { Button("Add film") { adding = NewFilm(format: camera.format, once: true) }.buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large) }
+                        if store.canAdd { Button("Add film") { adding = NewFilm(format: camera.format, once: true) }.buttonStyle(WordButton(main: true)) }
                     }
                 }
             }
@@ -184,9 +193,12 @@ struct LoadView: View {
 struct PartShotText: View {
     let roll: Roll
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(roll.film).font(.headline)
-            Text([roll.code, roll.shots.isEmpty ? "no frames logged" : "\(roll.nextNumber - 1)\(roll.exposures.map { " of \($0)" } ?? "") shot", roll.storage?.capitalized].compactMap { $0 }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+        HStack(spacing: 14) {
+            CanisterView(roll.film, format: roll.format, height: 46)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(roll.film).font(.app(.body, .medium))
+                Text([roll.code, roll.shots.isEmpty ? "no frames logged" : "\(roll.nextNumber - 1)\(roll.exposures.map { " of \($0)" } ?? "") shot", roll.storage?.capitalized].compactMap { $0 }.joined(separator: " · ")).font(.app(.subheadline)).foregroundStyle(.secondary)
+            }
         }
     }
 }

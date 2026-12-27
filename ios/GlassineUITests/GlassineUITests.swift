@@ -76,6 +76,7 @@ final class GlassineUITests: XCTestCase {
 
         // A long exposure, timed. Only a shutter speed chosen for this shot offers it.
         XCTAssertFalse(app.buttons["longExposure"].exists)
+        XCTAssertEqual(app.descendants(matching: .any)["dial-Shutter"].firstMatch.value as? String, "Not set", "nothing is recorded that wasn't chosen")
         let one = app.buttons["1 s"].firstMatch
         tap(app.buttons["Shutter"], toOpen: one, in: app)
         tap(one, toOpen: app.buttons["longExposure"], in: app)
@@ -113,6 +114,8 @@ final class GlassineUITests: XCTestCase {
         reach(labelled("Computer", in: app), in: app) // off the bottom of a small screen
         XCTAssertTrue(app.buttons["Scan the code"].waitForExistence(timeout: 8), app.debugDescription)
         shot("1i-pair")
+        reach(app.descendants(matching: .any)["version"].firstMatch, in: app)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", ".*[0-9]+\\.[0-9]+\\.[0-9]+ \\([0-9]+\\)")).firstMatch.exists, app.debugDescription)
     }
 
     /// The light meter, with a pretend reading. Leaves the roll as it was.
@@ -157,7 +160,8 @@ final class GlassineUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         sleep(2)
         tap(app.buttons["Use settings"], toOpen: log, in: app)
-        XCTAssertTrue(app.buttons["f/4"].waitForExistence(timeout: 5) && app.buttons["1/500"].exists, app.debugDescription)
+        XCTAssertEqual(app.descendants(matching: .any)["dial-Aperture"].firstMatch.value as? String, "f/4")
+        XCTAssertEqual(app.descendants(matching: .any)["dial-Shutter"].firstMatch.value as? String, "1/500")
         XCTAssertEqual(log.label, "Log shot 4")
         shot("1j-metered-roll")
     }
@@ -240,8 +244,13 @@ final class GlassineUITests: XCTestCase {
         app.navigationBars.buttons["Load"].tap()
         let log = app.buttons["logShot"]
         XCTAssertTrue(log.waitForExistence(timeout: 10))
+        let aperture = app.descendants(matching: .any)["dial-Aperture"].firstMatch
+        XCTAssertEqual(aperture.value as? String, "Not set", "opening a new roll sets nothing")
+        aperture.swipeLeft()
+        XCTAssertNotEqual(aperture.value as? String, "Not set", "dragging the dial sets the aperture")
         app.buttons["Aperture"].tap()
         app.buttons["f/4"].tap()
+        XCTAssertEqual(aperture.value as? String, "f/4")
         for _ in 0..<4 { log.tap() }
         XCTAssertTrue(app.buttons["Log shot 5"].waitForExistence(timeout: 5) || log.label == "Log shot 5", log.label)
         app.buttons["Undo"].tap()

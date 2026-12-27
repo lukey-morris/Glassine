@@ -67,18 +67,18 @@ private struct RollWidgetView: View {
                 }
             } else { empty }
         }
-        .containerBackground(for: .widget) { Color(.systemBackground) }
+        .containerBackground(for: .widget) { Color.paper }
         .widgetURL(entry.roll.flatMap { URL(string: "glassine://roll/\($0.id)") })
     }
 
     @ViewBuilder
     private var empty: some View {
         if family == .accessoryCircular {
-            ZStack { AccessoryWidgetBackground(); Image(systemName: "film").font(.title3) }.accessibilityElement().accessibilityLabel("No roll loaded")
+            ZStack { AccessoryWidgetBackground(); Image(systemName: "film").font(.app(.title3)) }.accessibilityElement().accessibilityLabel("No roll loaded")
         } else {
             VStack(alignment: .leading, spacing: 4) {
-                Text("No roll loaded").font(.headline)
-                Text("Load one in Glassine.").font(.subheadline).foregroundStyle(.secondary)
+                Text("No roll loaded").font(.app(.body, .medium))
+                Text("Load one in Glassine.").font(.app(.subheadline)).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -86,32 +86,27 @@ private struct RollWidgetView: View {
 
     private func title(_ r: GlanceRoll) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(r.camera).font(.footnote.weight(.semibold))
-            Text(r.film).font(.footnote).foregroundStyle(.secondary)
+            Text(r.film).font(.app(.subheadline, .medium))
+            Text(r.camera).font(.app(.footnote)).foregroundStyle(.secondary)
         }
-        .lineLimit(1).minimumScaleFactor(0.8)
+        .minimumScaleFactor(0.8)
     }
 
     private func count(_ r: GlanceRoll) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text("\(r.shots)").font(.system(size: 38, weight: .bold)).widgetAccentable()
-            if let all = r.exposures { Text("/ \(all)").font(.title3).foregroundStyle(.secondary) }
-        }
-        .monospacedDigit().invalidatableContent()
-        .accessibilityElement(children: .ignore).accessibilityLabel(shot(r))
+        Text("\(r.shots)").font(.number(62)).lineLimit(1).widgetAccentable().invalidatableContent()
+            .accessibilityLabel(shot(r))
     }
+    /// The colours are what tells films apart, so there's no canister where the Home Screen takes them away.
+    @ViewBuilder
+    private func canister(_ r: GlanceRoll, height: CGFloat) -> some View { if rendering == .fullColor { CanisterView(r.film, format: r.format ?? "35mm", height: height) } }
     private func shot(_ r: GlanceRoll) -> String { r.exposures.map { "\(r.shots) of \($0) shot" } ?? "\(r.shots) shot" }
 
     private func small(_ r: GlanceRoll) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            title(r)
+        VStack(alignment: .leading, spacing: 4) {
+            title(r).lineLimit(1)
             Spacer(minLength: 0)
-            count(r)
-            if let all = r.exposures, all > 0 {
-                Capsule().fill(.fill.tertiary).frame(height: 5)
-                    .overlay(alignment: .leading) { GeometryReader { g in Capsule().fill(amber).frame(width: g.size.width * min(1, Double(r.shots) / Double(all))) } }
-                    .accessibilityHidden(true)
-            }
+            HStack(alignment: .bottom) { count(r); Spacer(minLength: 4); canister(r, height: 54) }
+            if let all = r.exposures, all > 0 { FrameScale(shot: r.shots, of: all, numbers: false).widgetAccentable() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
@@ -119,21 +114,21 @@ private struct RollWidgetView: View {
     private func medium(_ r: GlanceRoll) -> some View {
         HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                title(r)
+                title(r).lineLimit(1)
                 Spacer(minLength: 0)
-                count(r)
+                HStack(alignment: .bottom, spacing: 12) { canister(r, height: 54); count(r) }
                 if entry.canUndo {
                     Button(intent: WidgetUndoIntent(rollId: r.id)) { Label("Undo \(r.shots)", systemImage: "arrow.uturn.backward").frame(minHeight: 28).contentShape(.rect) }
-                        .buttonStyle(.plain).font(.footnote.weight(.semibold))
+                        .buttonStyle(.plain).font(.app(.footnote, .semibold))
                 } else {
-                    Text([aperture(r), r.shutter.map(Scales.shown), lens(r)].compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary).lineLimit(1).frame(minHeight: 28)
+                    Text([aperture(r), r.shutter.map(Scales.shown), lens(r)].compactMap { $0 }.joined(separator: " · ")).font(.app(.footnote)).foregroundStyle(.secondary).lineLimit(1).frame(minHeight: 28)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             Button(intent: WidgetShotIntent(rollId: r.id)) {
                 VStack(spacing: 0) {
-                    Text("Log shot").font(.footnote.weight(.semibold))
-                    Text("\(r.shots + 1)").font(.system(size: 34, weight: .bold)).monospacedDigit().invalidatableContent()
+                    Text("Log shot").font(.app(.footnote, .semibold))
+                    Text("\(r.shots + 1)").font(.number(48)).invalidatableContent()
                 }
                 .foregroundStyle(.primary).frame(maxWidth: 124, maxHeight: .infinity)
                 // Tinted, every colour turns into the same one, and only how solid it is shows.
@@ -151,7 +146,7 @@ private struct RollWidgetView: View {
             if let all = r.exposures, all > 0 {
                 Gauge(value: Double(min(r.shots, all)), in: 0...Double(all)) { Image(systemName: "film") } currentValueLabel: { number }.gaugeStyle(.accessoryCircularCapacity)
             } else {
-                ZStack { AccessoryWidgetBackground(); number.font(.title2.bold()) }
+                ZStack { AccessoryWidgetBackground(); number.font(.app(.title2, .semibold)) }
             }
         }
         .widgetAccentable().accessibilityElement(children: .ignore).accessibilityLabel("\(r.camera), \(shot(r))")
@@ -159,7 +154,7 @@ private struct RollWidgetView: View {
 
     private func rectangular(_ r: GlanceRoll) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(r.camera).font(.headline).widgetAccentable()
+            Text(r.camera).font(.app(.body, .medium)).widgetAccentable()
             Text(r.film)
             Text(shot(r)).foregroundStyle(.secondary).invalidatableContent()
         }
@@ -171,7 +166,6 @@ private struct RollWidgetView: View {
     private func lens(_ r: GlanceRoll) -> String? {
         r.lens.map { name in name.range(of: #"\d+([-–]\d+)? ?mm"#, options: .regularExpression).map { String(name[$0]) } ?? name }
     }
-    private var amber: Color { Color(red: 0xFA / 255, green: 0xB6 / 255, blue: 0x17 / 255) }
 }
 
 /// For Control Center, the Lock Screen's corners and the Action button.

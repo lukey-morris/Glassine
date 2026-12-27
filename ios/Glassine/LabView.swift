@@ -32,13 +32,23 @@ struct LabView: View {
     private var needsUpdate: Bool { !store.library.canManageStock && store.notebook.syncedAt != nil }
 
     private func list(_ rolls: [Roll]) -> some View {
-        List {
-            if needsUpdate { Section { note } }
-            ForEach(Self.stages, id: \.1) { title, status in
-                let here = at(status, rolls)
-                if !here.isEmpty { Section(title) { ForEach(here) { r in link(r) { row(r) } } } }
+        ScrollView {
+            VStack(spacing: 14) {
+                if needsUpdate { note }
+                ForEach(Self.stages, id: \.1) { title, status in
+                    let here = at(status, rolls)
+                    if !here.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(title).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+                            LazyVStack(alignment: .leading, spacing: 10) { ForEach(here) { r in link(r) { row(r) } } }
+                        }
+                        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 8).lightTable()
+                    }
+                }
             }
+            .padding(.horizontal, 20).padding(.vertical, 8)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.paper)
     }
 
     /// Side by side, so a roll moves to the right as it goes.
@@ -49,13 +59,13 @@ struct LabView: View {
                 ForEach(Self.stages, id: \.1) { title, status in
                     let here = at(status, rolls), sheets = status == "scanned" ? scanned : []
                     VStack(alignment: .leading, spacing: 12) {
-                        HStack { Text(title).font(.title3.bold()); Text("\(here.count + sheets.count)").foregroundStyle(.secondary) }.accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+                        HStack { Text(title).font(.app(.title3)); Text("\(here.count + sheets.count)").foregroundStyle(.secondary) }.accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
                         ForEach(here) { r in link(r) { card { row(r) } } }
                         ForEach(sheets) { r in
                             card {
-                                Text(r.film).font(.headline)
-                                Text([r.code, r.camera, r.scannedOn.map { "scanned \(dayText($0, .dateTime.day().month(.abbreviated)))" }].compactMap { $0 }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
-                                Button("Open contact sheet") { store.show(sheet: r.id) }.buttonStyle(.bordered).buttonBorderShape(.capsule).padding(.top, 8)
+                                onTable(r.film, r.format, [r.code, r.camera, r.scannedOn.map { "scanned \(dayText($0, .dateTime.day().month(.abbreviated)))" }].compactMap { $0 }.joined(separator: " · ")) {
+                                    Button("Open contact sheet") { store.show(sheet: r.id) }
+                                }
                             }
                         }
                         if here.isEmpty && sheets.isEmpty { Text("None").foregroundStyle(.secondary) }
@@ -64,28 +74,30 @@ struct LabView: View {
             }
             .padding(20)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(Color.paper)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
-    private func card(@ViewBuilder _ content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 4, content: content).frame(maxWidth: .infinity, alignment: .leading).padding(16).background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
-    }
+    private func card(@ViewBuilder _ content: () -> some View) -> some View { content().padding(14).lightTable() }
 
     /// Paired, finished rolls are looked at on the computer.
     @ViewBuilder
     private func link(_ r: Roll, @ViewBuilder _ row: () -> some View) -> some View {
         if !store.canAdd || r.frames == nil { row() }
-        else if wide { NavigationLink(value: r.id) { row().contentShape(.rect) }.buttonStyle(.plain).accessibilityIdentifier("finished-\(r.film)") }
-        else { NavigationLink(value: r.id) { row() }.accessibilityIdentifier("finished-\(r.film)") }
+        else { NavigationLink(value: r.id) { row().contentShape(.rect) }.buttonStyle(.plain).accessibilityIdentifier("finished-\(r.film)") }
     }
 
-    private func row(_ r: Roll) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(r.film).font(.headline)
-            Text(details(r)).font(.subheadline).foregroundStyle(.secondary)
-            actions(r).buttonStyle(.bordered).buttonBorderShape(.capsule).padding(.top, 8)
+    private func row(_ r: Roll) -> some View { onTable(r.film, r.format, details(r)) { actions(r) } }
+
+    private func onTable(_ film: String, _ format: String, _ details: String, @ViewBuilder _ actions: () -> some View) -> some View {
+        HStack(alignment: .top, spacing: 16) {
+            CanisterView(film, format: format, height: 78)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(film).font(.app(.title3, .medium))
+                Text(details).font(.app(.subheadline)).foregroundStyle(.secondary)
+                actions().buttonStyle(WordButton(main: true))
+            }
+            .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 4)
     }
 
     @ViewBuilder
@@ -94,10 +106,10 @@ struct LabView: View {
         case "exposed":
             let buttons = Group {
                 Button("Send to lab") { step = Step(roll: r, to: "at_lab") }
-                Button("Developed at home") { step = Step(roll: r, to: "developed") }
+                Button("Developed at home") { step = Step(roll: r, to: "developed") }.buttonStyle(WordButton())
             }
             // A column can be too narrow for both.
-            ViewThatFits(in: .horizontal) { HStack(spacing: 8) { buttons }; VStack(alignment: .leading, spacing: 8) { buttons } }
+            ViewThatFits(in: .horizontal) { HStack(spacing: 18) { buttons }; VStack(alignment: .leading, spacing: 0) { buttons } }
         case "at_lab": Button("Mark developed") { step = Step(roll: r, to: "developed") }
         case "developed": if store.canAdd { Button("Mark scanned") { step = Step(roll: r, to: "scanned") } }
         default: EmptyView()
@@ -129,6 +141,11 @@ private struct FinishedRollView: View {
             let lib = store.library
             List {
                 Section {
+                    HStack(spacing: 16) {
+                        CanisterView(roll.film, format: roll.format, height: 92)
+                        VStack(alignment: .leading, spacing: 2) { Text(roll.film).font(.app(.title2)); if let c = roll.code { Text(c).foregroundStyle(.secondary) } }
+                    }
+                    .paperRow().listRowSeparator(.hidden)
                     row("Camera", lib.camera(roll.cameraId)?.name)
                     row("Shot at", "ISO \(roll.shotIso ?? roll.boxIso)")
                     row("Loaded", day(roll.loadedOn))
@@ -138,13 +155,14 @@ private struct FinishedRollView: View {
                     row("Scanned", day(roll.scannedOn))
                     row("Film and development", (roll.priceCents ?? 0) + (roll.devCostCents ?? 0) > 0 ? money((roll.priceCents ?? 0) + (roll.devCostCents ?? 0)) : nil)
                 }
-                Section(roll.shots.isEmpty ? "No frames logged" : counted(roll.shots.count, "frame")) {
+                Section {
                     ForEach(roll.shots) { f in
-                        Button { editing = f } label: { FrameRow(frame: f, lens: lib.lens(f.lensId)?.name, photo: store.photo(f)) }.buttonStyle(.plain).accessibilityIdentifier("frame-\(f.number)")
+                        Button { editing = f } label: { FrameRow(frame: f, lens: lib.lens(f.lensId)?.name, photo: store.photo(f)) }.buttonStyle(.plain).paperRow().accessibilityIdentifier("frame-\(f.number)")
                     }
-                }
-                if store.computer == nil && roll.id < 0 { Section { Button("Delete this roll", role: .destructive) { deleting = true }.frame(minHeight: 44) } }
+                } header: { Heading(roll.shots.isEmpty ? "No frames logged" : counted(roll.shots.count, "frame")) }
+                if store.computer == nil && roll.id < 0 { Button("Delete this roll", role: .destructive) { deleting = true }.frame(minHeight: 44).paperRow() }
             }
+            .paperList()
             .navigationTitle(roll.film).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { ShotLogLink(title: "Export shot log (CSV)", roll: roll) } }
             .sheet(item: $editing) { FrameEditor(frame: $0, roll: roll) }
@@ -154,7 +172,7 @@ private struct FinishedRollView: View {
         } else { ContentUnavailableView("This roll is no longer here", systemImage: "film") }
     }
     @ViewBuilder
-    private func row(_ name: String, _ value: String?) -> some View { if let value { LabeledContent(name, value: value) } }
+    private func row(_ name: String, _ value: String?) -> some View { if let value { LabeledContent(name, value: value).paperRow() } }
     private func day(_ s: String?) -> String? { s.map { dayText($0, .dateTime.day().month(.abbreviated).year()) } }
 }
 
@@ -183,6 +201,7 @@ private struct StepView: View {
                 }
                 if !sending && !scanning { Section { LabeledContent("Development cost") { TextField("None", text: $cost).keyboardType(.decimalPad).multilineTextAlignment(.trailing) } } }
             }
+            .paperForm()
             .navigationTitle(sending ? "Send to lab" : scanning ? "Mark scanned" : atHome ? "Developed at home" : "Mark developed").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

@@ -14,7 +14,7 @@ struct FocusAndMode: View {
                 Button("∞") { focus = "∞" }.buttonStyle(.bordered).accessibilityLabel("Infinity")
             }
         }
-        if !Focus.isValid(focus) { Text("Enter metres, like 1.5").font(.footnote).foregroundStyle(.red) }
+        if !Focus.isValid(focus) { Text("Enter metres, like 1.5").font(.app(.footnote)).foregroundStyle(.red) }
         Picker("Exposure mode", selection: $mode) {
             Text("Not recorded").tag(String?.none)
             ForEach(modeNames, id: \.0) { Text($0.1).tag(String?.some($0.0)) }
@@ -61,6 +61,7 @@ struct ExposureEditor: View {
                 Section("Notes") { TextField("Notes", text: $draft.notes.orEmpty, axis: .vertical).lineLimit(3...) }
                 if !isNew { Section { Button("Delete this exposure", role: .destructive) { store.delete(before, of: frame, in: roll); dismiss() } } }
             }
+            .paperForm()
             .navigationTitle(isNew ? "Another exposure" : "Edit exposure").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

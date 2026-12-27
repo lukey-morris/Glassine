@@ -37,63 +37,54 @@ struct StockView: View {
         let arriving = store.notebook.arriving
         let low = (lib.low ?? []).filter { l in !arriving.contains { $0.film == l.stock && $0.format == l.format } }
         List {
-            if !lib.canManageStock && store.notebook.syncedAt != nil { Section { UpdateNote(what: "move and correct stock") } }
+            if !lib.canManageStock && store.notebook.syncedAt != nil { UpdateNote(what: "move and correct stock").paperRow() }
+            if find.isEmpty && place == nil { ExpiryLine(groups: StockGroup.all(lib.inStock)).paperRow().listRowSeparator(.hidden) }
             if places.count > 1 {
                 Picker("Kept in", selection: $place) {
                     Text("All").tag(String?.none)
                     ForEach(places, id: \.self) { Text($0.capitalized).tag(String?.some($0)) }
                 }
-                .pickerStyle(.segmented).listRowInsets(.init()).listRowBackground(Color.clear)
+                .pickerStyle(.segmented).paperRow().listRowSeparator(.hidden)
             }
             if find.isEmpty && place == nil && !low.isEmpty {
-                Section("Running low") {
+                Section {
                     ForEach(low) { l in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                        Text(l.stock).font(.headline)
-                        Text("\(l.left == 0 ? "None" : counted(l.left, "roll")) left · \(formatNames[l.format] ?? l.format)").font(.subheadline).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Button("Add") { adding = NewFilm(stockId: l.stockId, format: l.format) }.buttonStyle(.bordered).buttonBorderShape(.capsule).accessibilityLabel("Add \(l.stock)")
+                        FilmRow(film: l.stock, format: l.format, detail: "\(l.left == 0 ? "None" : counted(l.left, "roll")) left · \(formatNames[l.format] ?? l.format)") {
+                            Button("Add") { adding = NewFilm(stockId: l.stockId, format: l.format) }.buttonStyle(WordButton()).accessibilityLabel("Add \(l.stock)")
                         }
-                        .frame(minHeight: 52)
                     }
-                }
+                } header: { Heading("Running low") }
             }
             if find.isEmpty && place == nil, let parked = lib.parked, !parked.isEmpty {
-                Section("Part-shot, not in a camera") {
+                Section {
                     ForEach(parked) { r in
                         HStack {
                             PartShotText(roll: r)
                             Spacer()
-                            Button("Load") { loading = r }.buttonStyle(.bordered).buttonBorderShape(.capsule).accessibilityLabel("Load \(r.film) again")
+                            Button("Load") { loading = r }.buttonStyle(WordButton()).accessibilityLabel("Load \(r.film) again")
                         }
-                        .frame(minHeight: 52)
+                        .paperRow()
                     }
-                }
+                } header: { Heading("Part-shot, not in a camera") }
             }
             if !arriving.isEmpty {
                 Section {
-                    ForEach(arriving) { a in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(a.film).font(.headline)
-                            Text([counted(a.rolls, "roll"), formatNames[a.format] ?? a.format, a.storage?.capitalized].compactMap { $0 }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
-                        }
-                        .frame(minHeight: 52)
-                    }
-                } header: { Text("Just added") } footer: { Text("You can move and load these once they've synced with your computer.") }
+                    ForEach(arriving) { a in FilmRow(film: a.film, format: a.format, detail: [counted(a.rolls, "roll"), formatNames[a.format] ?? a.format, a.storage?.capitalized].compactMap { $0 }.joined(separator: " · ")) { EmptyView() } }
+                    Text("You can move and load these once they've synced with your computer.").font(.app(.footnote)).foregroundStyle(.secondary).paperRow().listRowSeparator(.hidden)
+                } header: { Heading("Just added") }
             }
             if !shown.isEmpty {
-                Section(counted(shown.count, "roll") + " in stock") {
+                Section {
                     ForEach(StockGroup.all(shown)) { g in
-                        if wide {
-                            Button { chosen = g.id } label: { GroupRow(group: g).contentShape(.rect) }.buttonStyle(.plain).accessibilityIdentifier("stock-\(g.id)")
-                                .listRowBackground(chosen == g.id ? Color(.tertiarySystemFill) : nil)
-                        } else { NavigationLink(value: g.id) { GroupRow(group: g) }.accessibilityIdentifier("stock-\(g.id)") }
+                        Group {
+                            if wide { Button { chosen = g.id } label: { GroupRow(group: g).contentShape(.rect) }.buttonStyle(.plain) } else { NavigationLink(value: g.id) { GroupRow(group: g) } }
+                        }
+                        .accessibilityIdentifier("stock-\(g.id)").paperRow(wide && chosen == g.id ? .softAmber : .clear)
                     }
-                }
+                } header: { Heading(counted(shown.count, "roll") + " in stock") }
             }
         }
+        .paperList()
         .overlay {
             if lib.inStock.isEmpty && arriving.isEmpty && (lib.parked ?? []).isEmpty && low.isEmpty && lib.canManageStock { ContentUnavailableView("No film in stock", systemImage: "film.stack", description: Text("Tap the plus to add film you've bought.")) }
             else if shown.isEmpty && !find.isEmpty { ContentUnavailableView.search(text: find) }
@@ -109,16 +100,84 @@ struct StockView: View {
 private struct GroupRow: View {
     let group: StockGroup
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(group.first.film).font(.headline)
-                Text(([formatNames[group.first.format] ?? group.first.format] + group.places.map(\.capitalized)).joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+        HStack(spacing: 14) {
+            CanisterView(group.first.film, format: group.first.format, height: 50)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(group.first.film).font(.app(.body, .medium))
+                Text(([formatNames[group.first.format] ?? group.first.format] + group.places.map(\.capitalized)).joined(separator: " · ")).font(.app(.subheadline)).foregroundStyle(.secondary)
                 ExpiryText(expires: group.first.expiresOn)
             }
-            Spacer()
-            Text("\(group.rolls.count)").font(.title3.monospacedDigit()).foregroundStyle(.secondary).accessibilityLabel(counted(group.rolls.count, "roll"))
+            Spacer(minLength: 0)
+            Text("\(group.rolls.count)").font(.app(.title2, .medium)).monospacedDigit().accessibilityLabel(counted(group.rolls.count, "roll"))
         }
         .frame(minHeight: 52)
+    }
+}
+
+private struct FilmRow<Action: View>: View {
+    let film: String, format: String, detail: String
+    @ViewBuilder let action: Action
+    var body: some View {
+        HStack(spacing: 14) {
+            CanisterView(film, format: format, height: 50)
+            VStack(alignment: .leading, spacing: 2) { Text(film).font(.app(.body, .medium)); Text(detail).font(.app(.subheadline)).foregroundStyle(.secondary) }
+            Spacer(minLength: 0)
+            action
+        }
+        .frame(minHeight: 52).paperRow()
+    }
+}
+
+/// Your film in the order it expires, on a light table: each one stands over its date.
+private struct ExpiryLine: View {
+    let films: [(roll: Roll, months: Double)], until: Int
+    @State private var width: CGFloat = 0
+
+    init(groups: [StockGroup]) {
+        let dated = groups.compactMap { g in dayDate(g.first.expiresOn).map { (roll: g.first, months: max(0, $0.timeIntervalSinceNow / 86400 / 30.44)) } }.sorted { $0.months < $1.months }.prefix(6)
+        films = Array(dated)
+        until = max(12, Int(((dated.last?.months ?? 0) / 12).rounded(.up)) * 12)
+    }
+
+    var body: some View {
+        if films.count > 1 {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Shoot \(films[0].roll.film) first").font(.app(.title3))
+                Canvas { c, size in
+                    let x = { (m: Double) in 1 + (size.width - 2) * CGFloat(m / Double(until)) }, places = places(size.width)
+                    for (i, f) in films.enumerated() { // from the canister to its date
+                        var p = Path()
+                        p.move(to: CGPoint(x: places[i], y: 0)); p.addLine(to: CGPoint(x: x(f.months), y: 13)); p.addLine(to: CGPoint(x: x(f.months), y: 24))
+                        c.stroke(p, with: .color(i == 0 ? .amberLine : .tick), lineWidth: i == 0 ? 3 : 1)
+                    }
+                    let each = max(1, until / 24)
+                    for m in stride(from: 0, through: until, by: each) {
+                        let year = m % (until / 4) == 0
+                        c.fill(Path(CGRect(x: x(Double(m)) - 0.5, y: 38 - (year ? 13 : 7), width: 1, height: year ? 13 : 7)), with: .color(year ? .primary : .tick))
+                        guard year, let d = Calendar.current.date(byAdding: .month, value: m, to: .now) else { continue }
+                        let name = m == 0 ? "Now" : d.formatted(.dateTime.month(.abbreviated).year(.twoDigits))
+                        c.draw(Text(name).font(.custom("Barlow-Regular", fixedSize: 13)).foregroundStyle(.secondary), at: CGPoint(x: x(Double(m)), y: 48), anchor: m == 0 ? .leading : m == until ? .trailing : .center)
+                    }
+                }
+                .frame(height: 56).padding(.top, 62)
+                .overlay(alignment: .topLeading) {
+                    let at = places(width)
+                    ForEach(Array(films.enumerated()), id: \.element.roll.id) { i, f in CanisterView(f.roll.film, format: f.roll.format, height: 58).offset(x: at[i] - 58 * 46 / 138) }
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            }
+            .padding(14).lightTable()
+            .accessibilityElement(children: .ignore).accessibilityLabel("Shoot \(films[0].roll.film) first. It expires in \(dayText(films[0].roll.expiresOn ?? "", .dateTime.month(.wide).year())).")
+        }
+    }
+
+    /// Over their dates, but never over each other.
+    private func places(_ width: CGFloat) -> [CGFloat] {
+        let half: CGFloat = 20, gap = min(44, max(0, width - 2 * half) / CGFloat(max(1, films.count - 1)))
+        var out = films.map { min(max(half, width * CGFloat($0.months / Double(until))), max(half, width - half)) }
+        for i in out.indices.dropFirst() { out[i] = max(out[i], out[i - 1] + gap) }
+        for i in out.indices.reversed() { out[i] = min(out[i], max(half, width - half) - gap * CGFloat(out.count - 1 - i)) }
+        return out
     }
 }
 
@@ -131,13 +190,13 @@ private struct ExpiryText: View {
             switch Expiry(expires, today: today()) {
             case .expired: line("Expired \(when)", icon: "exclamationmark.circle").foregroundStyle(.red)
             case .soon: line("Expires \(when)", icon: "clock")
-            case .fine: Text("Expires \(when)").font(.subheadline).foregroundStyle(.secondary)
+            case .fine: Text("Expires \(when)").font(.app(.subheadline)).foregroundStyle(.secondary)
             }
         }
     }
     /// Lined up with the text above it. A Label in a list indents its icon.
     private func line(_ text: String, icon: String) -> some View {
-        HStack(spacing: 4) { Image(systemName: icon).accessibilityHidden(true); Text(text) }.font(.subheadline)
+        HStack(spacing: 4) { Image(systemName: icon).accessibilityHidden(true); Text(text) }.font(.app(.subheadline))
     }
 }
 
@@ -153,22 +212,27 @@ private struct GroupView: View {
         if let g = StockGroup.all(store.library.inStock).first(where: { $0.id == id }) {
             List {
                 Section {
+                    // Every roll there is, up to what fits.
+                    HStack(spacing: 6) { ForEach(0..<min(g.rolls.count, 6), id: \.self) { _ in CanisterView(g.first.film, format: g.first.format, height: 72) } }
+                        .padding(16).lightTable().paperRow().listRowSeparator(.hidden)
                     ForEach(g.lots) { lot in
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(counted(lot.rolls.count, "roll")).font(.headline)
-                            Text([lot.first.storage?.capitalized ?? "No place set", lot.first.exposures.map { "\($0) exposures" }].compactMap { $0 }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+                            Text(counted(lot.rolls.count, "roll")).font(.app(.body, .medium))
+                            Text([lot.first.storage?.capitalized ?? "No place set", lot.first.exposures.map { "\($0) exposures" }].compactMap { $0 }.joined(separator: " · ")).font(.app(.subheadline)).foregroundStyle(.secondary)
                             ExpiryText(expires: lot.first.expiresOn)
-                            HStack(spacing: 8) {
+                            HStack(spacing: 20) {
                                 Button("Load in camera") { loading = lot.first }
                                 if store.library.canManageStock { Button("Move or edit") { editing = lot } }
                             }
-                            .buttonStyle(.bordered).buttonBorderShape(.capsule).padding(.top, 8)
+                            .buttonStyle(WordButton())
                         }
-                        .padding(.vertical, 4)
+                        .paperRow()
                     }
-                } footer: { if !store.library.canManageStock { UpdateNote(what: "move and correct stock") } }
-                Section { Button("Add more", systemImage: "plus") { adding = NewFilm(stockId: g.first.stockId, format: g.first.format) }.frame(minHeight: 44) }
+                    if !store.library.canManageStock { UpdateNote(what: "move and correct stock").paperRow() }
+                    Button("Add more") { adding = NewFilm(stockId: g.first.stockId, format: g.first.format) }.buttonStyle(WordButton()).paperRow().listRowSeparator(.hidden)
+                }
             }
+            .paperList()
             .navigationTitle(g.first.film).navigationBarTitleDisplayMode(.inline)
             .sheet(item: $loading) { ChooseCameraView(roll: $0) }
             .sheet(item: $editing) { LotEditor(lot: $0) }
@@ -208,6 +272,7 @@ private struct ChooseCameraView: View {
                     if !partShot { Section("Shoot at ISO") { TextField("ISO", text: $iso).keyboardType(.numberPad) } }
                 }
             }
+            .paperForm()
             .overlay { if cameras.isEmpty { ContentUnavailableView("No empty \(formatNames[roll.format] ?? roll.format) camera", systemImage: "camera", description: Text("Finish the roll in a camera or take it out first.")) } }
             .navigationTitle("Load \(roll.film)").navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -260,6 +325,7 @@ private struct LotEditor: View {
                 }
                 Section { Button("Remove \(counted(count, "roll"))", role: .destructive) { removing = true }.frame(minHeight: 44) }
             }
+            .paperForm()
             .navigationTitle(lot.first.film).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

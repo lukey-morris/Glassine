@@ -16,6 +16,7 @@ struct SheetsView: View {
             List(shown, selection: $store.sheet) { r in SheetRow(roll: r).tag(r.id).listRowBackground(store.sheet == r.id ? RoundedRectangle(cornerRadius: 20).fill(Color(.tertiarySystemFill)) : nil) }
                 .overlay { if rolls.isEmpty { empty } else if shown.isEmpty { ContentUnavailableView.search(text: find) } }
                 .searchable(text: $find, prompt: "Find a roll")
+                .paperForm()
                 .navigationTitle("Contact sheets").navigationBarTitleDisplayMode(.large)
                 .syncing()
         } detail: {
@@ -41,10 +42,13 @@ struct SheetsView: View {
 private struct SheetRow: View {
     let roll: SheetRoll
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(roll.film).font(.headline).foregroundStyle(Color(.label)) // these two stay readable on the chosen row, light or dark
-            Text([roll.code, roll.camera, roll.scannedOn.map { dayText($0, .dateTime.day().month(.abbreviated).year()) }].compactMap { $0 }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Color(.secondaryLabel))
-            Text([counted(roll.frames, "frame"), roll.marked > 0 ? "\(roll.marked) marked" : nil].compactMap { $0 }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Color(.secondaryLabel))
+        HStack(spacing: 14) {
+            CanisterView(roll.film, format: roll.format, height: 62)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(roll.film).font(.app(.body, .medium)).foregroundStyle(Color(.label)) // these two stay readable on the chosen row, light or dark
+                Text([roll.code, roll.camera, roll.scannedOn.map { dayText($0, .dateTime.day().month(.abbreviated).year()) }].compactMap { $0 }.joined(separator: " · ")).font(.app(.subheadline)).foregroundStyle(Color(.secondaryLabel))
+                Text([counted(roll.frames, "frame"), roll.marked > 0 ? "\(roll.marked) marked" : nil].compactMap { $0 }.joined(separator: " · ")).font(.app(.subheadline)).foregroundStyle(Color(.secondaryLabel))
+            }
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine).accessibilityIdentifier("sheet-\(roll.id)")
@@ -89,6 +93,7 @@ private struct SheetView: View {
                     .ignoresSafeArea(edges: .bottom)
                     .overlay(alignment: .top) { note(sheet) }
                     .overlay(alignment: .bottom) { MarkTools(tool: $tool, finger: $finger, showing: $showing, history: history, hasMarks: sheet.frames.contains { !$0.marks.isEmpty }, undo: undo, redo: redo, clear: { clearing = true }).padding(16) }
+                    .paperForm()
                     .navigationTitle(sheet.roll.film)
                     .sheet(isPresented: Binding(get: { opened != nil }, set: { if !$0 { opened = nil } })) {
                         FrameSheet(rollId: rollId, frameId: $opened, tool: $tool, finger: $finger, showing: $showing, history: history, changed: change, undo: undo, redo: redo)
@@ -109,8 +114,8 @@ private struct SheetView: View {
     @ViewBuilder
     private func note(_ sheet: Sheet) -> some View {
         if let a = store.sheets.arriving[rollId] {
-            ProgressView(value: Double(a.done), total: Double(a.of)) { Text("Getting pictures, \(a.done) of \(a.of)").font(.footnote) }.padding(12).frame(maxWidth: 320).background(.regularMaterial, in: .rect(cornerRadius: 16)).padding(8)
-        } else if let p = store.sheets.problem { Text(p).font(.footnote).padding(12).background(.regularMaterial, in: .rect(cornerRadius: 16)).padding(8) }
+            ProgressView(value: Double(a.done), total: Double(a.of)) { Text("Getting pictures, \(a.done) of \(a.of)").font(.app(.footnote)) }.padding(12).frame(maxWidth: 320).background(.regularMaterial, in: .rect(cornerRadius: 16)).padding(8)
+        } else if let p = store.sheets.problem { Text(p).font(.app(.footnote)).padding(12).background(.regularMaterial, in: .rect(cornerRadius: 16)).padding(8) }
     }
 
     private func marks(_ frame: Int) -> [Mark] { store.sheets.book.sheets[rollId]?.frames.first { $0.id == frame }?.marks ?? [] }
@@ -211,6 +216,7 @@ private struct FrameSheet: View {
                     MarkTools(tool: $tool, finger: $finger, showing: $showing, history: history, hasMarks: !f.marks.isEmpty, undo: undo, redo: redo)
                 }
                 .padding(16)
+                .paperForm()
                 .navigationTitle("Frame \(f.number)").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
                 .task(id: f.id) { if await store.sheets.enlarge(f, roll: rollId) { larger += 1 } }
@@ -225,8 +231,8 @@ private struct FrameSheet: View {
         let settings = [apertureText(f.aperture), f.shutter, f.lens].compactMap { $0 }.joined(separator: " · ")
         if !settings.isEmpty || f.notes != nil {
             VStack(spacing: 4) {
-                if !settings.isEmpty { Text(settings).font(.callout) }
-                if let n = f.notes { Text(n).font(.footnote).foregroundStyle(.secondary).lineLimit(3) }
+                if !settings.isEmpty { Text(settings).font(.app(.callout)) }
+                if let n = f.notes { Text(n).font(.app(.footnote)).foregroundStyle(.secondary).lineLimit(3) }
             }
         }
     }
@@ -280,6 +286,7 @@ private struct ShareSheetView: View {
                     ShareLink(item: SheetPicture(paper: paper), preview: SharePreview(paper.name)) { Label("Share as a picture", systemImage: "photo") }
                 } footer: { Text("Your scans aren't changed. This makes a copy at screen size. For a sharper one with a QR code, export it on your computer.") }
             }
+            .paperForm()
             .navigationTitle("Share contact sheet").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }

@@ -43,6 +43,7 @@ struct AddFilmView: View {
     var body: some View {
         NavigationStack {
             Group { if scanning { scanner } else { form } }
+                .paperForm()
                 .navigationTitle("Add film").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(added == nil ? "Cancel" : "Done") { dismiss() } } }
         }
@@ -76,7 +77,7 @@ struct AddFilmView: View {
                 if hasExpiry { DatePicker("Expires", selection: $expires, displayedComponents: .date) }
             }
             Section {
-                Button("Add \(counted(boxes * pack, "roll"))") { add() }.buttonStyle(InkButton()).disabled(stockId == nil || boxes * pack > 500 || (!price.isEmpty && Cents.parse(price) == nil)).listRowInsets(.init()).listRowBackground(Color.clear)
+                Button("Add \(counted(boxes * pack, "roll"))") { add() }.buttonStyle(BigButton()).disabled(stockId == nil || boxes * pack > 500 || (!price.isEmpty && Cents.parse(price) == nil)).listRowInsets(.init()).listRowBackground(Color.clear)
             }
         }
         .onChange(of: format) { _, f in if !known { exposures = usualExposures[f] ?? own.first { $0.name == f }?.exposures.map(String.init) ?? "" } }
@@ -122,10 +123,13 @@ private struct StockPicker: View {
         List {
             if store.canAdd { Button("Type in another film", systemImage: "plus") { typing = true }.frame(minHeight: 44) }
             ForEach(choices.filter { c in words.allSatisfy { c.name.localizedStandardContains($0) } }) { c in
-                Button { stockId = c.stockId ?? c.film.map(store.film); dismiss() } label: { LabeledContent(c.name, value: "ISO \(c.iso)").frame(minHeight: 44) }.foregroundStyle(.primary)
+                Button { stockId = c.stockId ?? c.film.map(store.film); dismiss() } label: {
+                    HStack(spacing: 14) { CanisterView(c.name, height: 42); LabeledContent(c.name, value: "ISO \(c.iso)") }.frame(minHeight: 44)
+                }.foregroundStyle(.primary)
             }
         }
         .searchable(text: $find, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a film")
+        .paperForm()
         .navigationTitle("Film")
         .sheet(isPresented: $typing, onDismiss: { if typed { dismiss() } }) { TypeFilm(name: find) { stockId = store.film($0); typed = true } }
     }
@@ -161,6 +165,7 @@ private struct TypeFilm: View {
                 LabeledContent("ISO on the box") { TextField("Like 200", text: $iso).keyboardType(.numberPad).multilineTextAlignment(.trailing).accessibilityIdentifier("filmIso") }
                 Picker("Type", selection: $type) { Text("Colour negative").tag("colour_neg"); Text("Black and white").tag("bw"); Text("Slide").tag("slide") }
             }
+            .paperForm()
             .navigationTitle("Another film").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
