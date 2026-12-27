@@ -71,4 +71,4 @@ With your own Apple Developer account, change the bundle ids of both targets, an
 - Lettering is Barlow, with Barlow Condensed Light for large numbers. The files are in `Shared/Fonts`, with their licence (SIL Open Font License), and are listed in both `Info.plist` files. Use `Font.app` and `Font.number` from `Shared/Look.swift`, so text still follows the size chosen in iOS Settings.
 - Things you read or set are drawn as in a viewfinder: thin lines, scales and corners. Film lies on a light table.
 - `CanisterView` draws the film's canister in the real product's colours, without logos. The colours are in `Core/Sources/GlassineCore/Canister.swift`. A film that isn't there gets its brand's usual colours, or plain grey. Keep them the same as `web/src/canister.jsx`.
-- The version and build number are the same on every platform, and Settings shows them.
+- The version number is the same on every platform. The build number is this app's own and goes up with each fix or upload. Settings shows both.
