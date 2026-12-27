@@ -85,7 +85,7 @@ function createWindow() {
     minWidth: 720,
     minHeight: 500,
     title: 'Glassine',
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#121213' : '#eeeff1',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#161719' : '#fcfcfa',
     webPreferences: { preload: path.join(here, 'preload.cjs'), contextIsolation: true, sandbox: true },
   });
   win.loadURL(baseUrl + (pendingRoute ? `#${pendingRoute}` : ''));
@@ -127,7 +127,7 @@ ipcMain.handle('glassine:pick-import', async (_e, kind) => {
 ipcMain.on('glassine:theme', (_e, pref) => {
   if (!['system', 'light', 'dark'].includes(pref)) return;
   nativeTheme.themeSource = pref;
-  win?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#121213' : '#eeeff1');
+  win?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#161719' : '#fcfcfa');
 });
 
 ipcMain.handle('glassine:reveal', async (_e, absPath) => {

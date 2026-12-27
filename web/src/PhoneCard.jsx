@@ -59,7 +59,7 @@ export default function PhoneCard() {
   const run = async (fn) => { setError(null); try { await fn(); } catch (e) { setError(e); } };
   useEffect(() => { run(async () => setS(await get('/api/phone', { cache: false }))); }, []);
 
-  useEffect(() => { if (s) window.dispatchEvent(new Event('phone-changed')); }, [s?.enabled, s?.relay.enabled, s?.relay.url]); // for the sidebar's button
+  useEffect(() => { if (s) window.dispatchEvent(new Event('phone-changed')); }, [s?.enabled, s?.relay.enabled, s?.relay.url]); // for the button on the top line
   // Its last check happens in the background.
   const watching = !!(s?.enabled && s.relay.enabled && s.relay.url);
   useEffect(() => {

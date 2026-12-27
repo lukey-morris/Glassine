@@ -3,11 +3,12 @@ import { get, post } from './api.js';
 import { useWidth, Empty } from './ui.jsx';
 import { filedAt, isAssumed, stockName } from './format.js';
 import { Settings as Exposure } from './pages/Logger.jsx';
-import { Stars } from './rating.jsx';
 import { FrameDate } from './EditDate.jsx';
 import { MarkedImage, marksOf } from './Marks.jsx';
 import Icon from './icons.jsx';
 import Viewer from './Viewer.jsx';
+import Glass from './Glass.jsx';
+import { Pencil, Stars } from './rating.jsx';
 import { useOwnFormats } from './formats.js';
 import { ExtraExposures, exposureExtras } from './Exposures.jsx';
 
@@ -25,10 +26,11 @@ export default function ContactSheet({ roll, reload }) {
   const [error, setError] = useState(null);
   const [ref, width] = useWidth();
   const [shown, setShown] = useState(() => localStorage.getItem('hideMarks') !== '1');
+  const [glass, setGlass] = useState(() => localStorage.getItem('loupe') !== '0');
   const show = (on) => { setShown(on); if (on) localStorage.removeItem('hideMarks'); else localStorage.setItem('hideMarks', '1'); };
   const frames = new Map(roll.frames.map((f) => [f.id, { ...f, ...rated[f.id] }]));
   if (!roll.scans.length) {
-    return <div className="card"><Empty action={<a className="btn primary" href={`#/rolls/${roll.id}?tab=scans`}>Add scans</a>}>No scans yet. Pick the folder they're in and Glassine lays them out here.</Empty></div>;
+    return <div className="bed"><Empty icon="loupe" action={<a className="btn primary" href={`#/rolls/${roll.id}?tab=scans`}>Add scans</a>}>No scans yet. Pick the folder they're in and Glassine lays them out here.</Empty></div>;
   }
   // Formats of your own are cut in strips when their frame size is known.
   const own = useOwnFormats().find((f) => f.name === roll.format);
@@ -40,6 +42,7 @@ export default function ContactSheet({ roll, reload }) {
   const pic = (s, ratio) => (
     <button key={s.id} type="button" data-scan={s.id} onClick={() => setOpen(roll.scans.indexOf(s))} aria-label={`Frame ${frames.get(s.frame_id)?.number ?? 'not matched'}`}>
       <MarkedImage loading="lazy" src={`/api/files/${s.id}/preview`} alt="" style={{ aspectRatio: ratio }} marks={shown ? marksOf(frames.get(s.frame_id)) : []} />
+      <Pencil flag={frames.get(s.frame_id)?.flag} />
     </button>
   );
   const scan = open != null && roll.scans[open], frame = scan && frames.get(scan.frame_id);
@@ -52,7 +55,14 @@ export default function ContactSheet({ roll, reload }) {
   };
   return (
     <>
-      {roll.frames.some((f) => f.marks) && <label className="check marks-switch"><input type="checkbox" checked={shown} onChange={(e) => show(e.target.checked)} /> Show marks from your tablet</label>}
+      <div className="row spread sheet-tools">
+        <span className="muted">Click a frame to open it. Your picks are ringed in red.</span>
+        <span className="row">
+          {roll.frames.some((f) => f.marks) && <label className="check"><input type="checkbox" checked={shown} onChange={(e) => show(e.target.checked)} /> Show marks from your tablet</label>}
+          <button type="button" className="loupe-switch" aria-pressed={glass} onClick={() => { setGlass(!glass); localStorage.setItem('loupe', glass ? '0' : '1'); }}><Icon name="loupe" />{glass ? 'Put loupe away' : 'Use loupe'}</button>
+        </span>
+      </div>
+      <Glass on={glass && !scan} large={(id) => `/api/files/${id}/preview?size=large`}>
       <section className="sleeve" aria-label="Contact sheet" ref={ref}>
         {width > 0 && film && strips.map((strip) => {
           const grid = { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` };
@@ -76,6 +86,7 @@ export default function ContactSheet({ roll, reload }) {
           </div>
         )}
       </section>
+      </Glass>
       {scan && (
         <Viewer items={roll.scans.map((s) => ({ key: s.id, src: `/api/files/${s.id}/preview?size=large`, thumb: `/api/files/${s.id}/preview`, alt: `Frame ${frames.get(s.frame_id)?.number ?? 'not matched'}`, marks: shown ? marksOf(frames.get(s.frame_id)) : [] }))}
           index={open} onIndex={(i) => { setError(null); setOpen(i); }} onClose={() => setOpen(null)} thumbOf={(i) => document.querySelector(`[data-scan="${roll.scans[i].id}"] img`)}
@@ -96,8 +107,6 @@ function Caption({ scan, f }) {
       <div className="mono" title={f?.lens_name || undefined}>{set.map(([k, v]) => <span key={k} className={isAssumed(f, k) ? 'assumed' : ''} title={isAssumed(f, k) ? 'Assumed' : undefined}>{v} </span>)}</div>
       <div className="row" style={{ gap: 4 }}>
         <Stars value={f?.rating} />
-        {f?.flag === 1 && <Icon name="flag" size={14} label="Pick" />}
-        {f?.flag === -1 && <Icon name="x" size={14} label="Reject" />}
         {scan.exif_written_at && <Icon name="check" size={14} label="Metadata written to the file" />}
         {scan.kind !== 'final' && <span>{scan.kind.replace('_', ' ')}</span>}
       </div>

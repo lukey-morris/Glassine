@@ -49,15 +49,9 @@ export const Skeleton = () => (
 /** Nothing here yet: an icon, one sentence, and a way to add the first thing. */
 export const Empty = ({ icon = 'film', children, action }) => <div className="empty"><Icon name={icon} size={28} /><p>{children}</p>{action}</div>;
 
-export const PageHead = ({ title, sub, children }) => (
-  <header className="page-head"><div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>{children && <div className="row">{children}</div>}</header>
+export const PageHead = ({ title, sub, art, children }) => (
+  <header className="page-head">{art}<div className="page-title"><h1>{title}</h1>{sub && <p>{sub}</p>}</div>{children && <div className="row">{children}</div>}</header>
 );
-
-/** A roll as ticks: frames logged, the next one, and what's left. */
-export function Ticks({ done, total }) {
-  const n = Math.max(total || 36, done);
-  return <div className="ticks" role="img" aria-label={`${done} of ${total ?? 'an unknown number of'} frames logged`}>{Array.from({ length: n }, (_, i) => <i key={i} className={i < done ? 'done' : i === done ? 'next' : ''} />)}</div>;
-}
 
 /** Actions behind a "…" button. Children are buttons or links. */
 export function Menu({ label, children }) {

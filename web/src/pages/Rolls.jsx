@@ -1,10 +1,12 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { get } from '../api.js';
 import { describeList, scrollBack, toQuery } from '../router.js';
 import { useLoad, Loading, StatusBadge, ExpiryBadge, PageHead, Empty } from '../ui.jsx';
 import { ScanLabelButton } from '../QrScanner.jsx';
 import { RollDate } from '../EditDate.jsx';
 import Icon from '../icons.jsx';
+import Canister from '../canister.jsx';
+import RollBoard from '../RollBoard.jsx';
 import { NextStep } from '../next.jsx';
 import { STATUSES, STATUS_LABEL, TYPE_LABEL, formatLabel, stockName, money, day } from '../format.js';
 
@@ -40,6 +42,9 @@ export default function Rolls({ query }) {
   const named = (all, id, name) => { const x = all.data?.find((o) => String(o.id) === id); return x && name(x); };
   const label = [status && STATUS_LABEL[status], query.stock && named(stocks, query.stock, (s) => `${s.manufacturer} ${s.name}`), query.camera && named(cameras, query.camera, (c) => c.name), query.year, TYPE_LABEL[query.type]].filter(Boolean).join(', ');
   useEffect(() => { describeList(label); }, [label]);
+  const [view, setView] = useState(() => localStorage.getItem('rollsView') || 'list');
+  const show = (v) => { setView(v); localStorage.setItem('rollsView', v); };
+  const table = view === 'table';
   // Back from a roll: to where the list was, once it's there again.
   const scroll = useRef(null);
   scroll.current ??= scrollBack(query);
@@ -47,12 +52,15 @@ export default function Rolls({ query }) {
   return (
     <div className="page">
       <PageHead title="Rolls" sub={rolls.data ? `${count('')} shot, ${count('in_stock')} in stock` : ' '}>
+        <div className="seg" role="group" aria-label="View">
+          {[['list', 'List'], ['table', 'Light table']].map(([k, l]) => <button key={k} className={view === k ? 'on' : ''} aria-pressed={view === k} onClick={() => show(k)}>{l}</button>)}
+        </div>
         {rolls.data?.some(is(status)) && <a className="btn" href={`/api/export/shots.csv?${toQuery({ ...query, status, sort: '', dir: '' })}`} download title="Every frame of the rolls below, as a spreadsheet">Export CSV</a>}
-        <ScanLabelButton /><a className="btn" href="#/labels"><Icon name="tag" size={18} />Print sleeve labels</a>
+        <ScanLabelButton /><a className="btn" href="#/labels">Print sleeve labels</a>
       </PageHead>
       <div className="row spread">
         <div className="chips" role="group" aria-label="Status">
-          {chips.map((s) => <button key={s} className={s === status ? 'on' : ''} aria-pressed={s === status} onClick={() => setQ({ status: s })}>{s ? STATUS_LABEL[s] : 'Shot'} <span>{count(s)}</span></button>)}
+          {!table && chips.map((s) => <button key={s} className={s === status ? 'on' : ''} aria-pressed={s === status} onClick={() => setQ({ status: s })}>{s ? STATUS_LABEL[s] : 'Shot'} <span>{count(s)}</span></button>)}
         </div>
         <div className="row" style={{ gap: 8 }}>
           {sel('stock', 'Film', (stocks.data || []).filter((s) => s.rolls || String(s.id) === query.stock).map((s) => [s.id, `${s.manufacturer} ${s.name}`]))}
@@ -63,6 +71,7 @@ export default function Rolls({ query }) {
       </div>
       <Loading state={rolls}>
         {(all) => {
+          if (table && all.some(is(''))) return <RollBoard rolls={all} onAll={(s) => { show('list'); setQ({ status: s }); }} />;
           const list = sorted(all.filter(is(status)), sort, desc);
           if (!list.length) {
             return <div className="card">{qs || status ? <Empty action={<button onClick={() => { location.hash = '/rolls'; }}>Clear filters</button>}>No rolls match these filters.</Empty>
@@ -75,14 +84,14 @@ export default function Rolls({ query }) {
                 <tbody>
                   {list.map((r) => (
                     <tr key={r.id} className="click" onClick={() => { location.hash = `/rolls/${r.id}`; }}>
-                      <td><div className="film-cell">
-                        {r.cover_scan_id ? <img className="cover" loading="lazy" src={`/api/files/${r.cover_scan_id}/preview`} alt="" /> : <span className="cover none"><Icon name="film" size={18} /></span>}
+                      <td><div className="film-cell"><Canister film={r} format={r.format} />
                         <div><a href={`#/rolls/${r.id}`} onClick={(e) => e.stopPropagation()} style={{ textDecoration: 'none' }}><strong>{stockName(r)}</strong></a>
-                          <span className="muted small">{r.code && <><span className="mono">{r.code}</span> · </>}{formatLabel(r.format)}</span></div>
+                          <span className="muted small">{[r.code, formatLabel(r.format)].filter(Boolean).join(', ')}</span></div>
+                        {r.cover_scan_id && <img className="cover" loading="lazy" src={`/api/files/${r.cover_scan_id}/preview`} alt="" />}
                       </div></td>
                       <td className="least">{r.camera_names || r.camera_name}</td>
                       <td><StatusBadge status={r.status} />{['expired', 'expiring'].includes(r.expiry_state) && <div style={{ marginTop: 4 }}><ExpiryBadge state={r.expiry_state} date={r.expires_on} /></div>}</td>
-                      <td className="num nowrap least">{frames(r)}</td>
+                      <td className="num nowrap least">{frames(r)}{r.status === 'loaded' && r.log_mode !== 'roll_only' && r.exposures > 0 && <span className="mini" aria-hidden="true"><u style={{ left: `${Math.min(1, r.frame_count / r.exposures) * 100}%` }} /></span>}</td>
                       <td className="nowrap less" style={{ color: 'var(--mid)' }}>{r.status !== 'in_stock' && <RollDate roll={r} k="loaded_on">{day(r.loaded_on) || 'Add date'}</RollDate>}</td>
                       <td className="num less">{money(r.cost_per_frame_cents)}</td>
                       <td className="end"><NextStep roll={r} reload={rolls.reload} /></td>

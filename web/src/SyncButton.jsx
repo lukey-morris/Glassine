@@ -21,7 +21,7 @@ export function useSyncNow(onStatus) {
   return [busy, run];
 }
 
-/** In the sidebar while cloud sync is on. Over Wi-Fi it's the phone that connects, so there's nothing to press here. */
+/** On the top line while cloud sync is on. Over Wi-Fi it's the phone that connects, so there's nothing to press here. */
 export default function SyncButton() {
   const [on, setOn] = useState(false);
   const [busy, run] = useSyncNow();
@@ -33,7 +33,7 @@ export default function SyncButton() {
   }, []);
   if (!on) return null;
   return (
-    <button className="side-btn" disabled={busy} onClick={run} title="Sync with your iPhone now" aria-label="Sync with your iPhone now">
+    <button disabled={busy} onClick={run} title="Sync with your iPhone now" aria-label="Sync with your iPhone now">
       <Icon name="sync" size={18} /><span>{busy ? 'Syncing…' : 'Sync iPhone'}</span>
     </button>
   );

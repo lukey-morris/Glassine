@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { get, post, patch, del } from '../api.js';
 import { useLoad, Loading, Modal, Fields, ErrorBox, PageHead, Empty, clean } from '../ui.jsx';
-import Icon from '../icons.jsx';
+import { FilmName } from '../canister.jsx';
 import { matches } from '../picker.jsx';
 import { notify } from '../toast.jsx';
 import { useFormats, loadFormats } from '../formats.js';
@@ -62,7 +62,7 @@ export default function Gear({ tab = 'cameras' }) {
           { k: 'low_at', label: 'Remind me when this many are left', type: 'number', placeholder: 'General setting', hint: '0 turns the reminder off for this film' },
           { k: 'notes', label: 'Notes', type: 'textarea', wide: true },
         ]}
-        columns={[['manufacturer', 'Make'], ['name', 'Name'], ['box_iso', 'ISO'], ['type', 'Type', (v) => TYPE_LABEL[v]], ['process', 'Process']]} />}
+        columns={[['name', 'Film', (v, r) => <FilmName film={r} size={40}><strong>{r.manufacturer} {v}</strong></FilmName>], ['box_iso', 'ISO'], ['type', 'Type', (v) => TYPE_LABEL[v]], ['process', 'Process']]} />}
       {tab === 'formats' && <Resource key="formats" name="formats" single="format" numeric={['width_mm', 'height_mm', 'exposures']} onChange={loadFormats}
         fields={[
           { k: 'name', label: 'Name', required: true, placeholder: 'e.g. Minox' },
@@ -90,7 +90,7 @@ function Recipes() {
     <div className="stack">
       <div className="row spread">
         <p className="muted small" style={{ margin: 0, maxWidth: 600 }}>Save the light levels and camera settings that worked for a film. Glassine suggests them the next time you scan it, keeps them with the roll and writes them into the scans.</p>
-        <button className="primary" onClick={() => setEdit(recipeStart(state.data || []))}><Icon name="plus" size={18} />Add recipe</button>
+        <button className="primary" onClick={() => setEdit(recipeStart(state.data || []))}>Add recipe</button>
       </div>
       <Loading state={state}>
         {(list) => (list.length === 0 ? <div className="card"><Empty icon="camera" action={<button onClick={() => setEdit({})}>Add recipe</button>}>No scan recipes yet.</Empty></div> : (
@@ -173,7 +173,7 @@ function Resource({ name, single, fields, columns, numeric, hint, onChange, tran
         {hint ? <p className="muted small" style={{ margin: 0, maxWidth: 600 }}>{hint}</p> : <span />}
         <div className="row">
         {state.data?.length > 20 && <input type="search" aria-label={`Find a ${single}`} placeholder={`Find a ${single}…`} style={{ width: 240 }} value={find} onChange={(e) => setFind(e.target.value)} />}
-        <button className="primary" onClick={() => open({})}><Icon name="plus" size={18} />Add {single}</button>
+        <button className="primary" onClick={() => open({})}>Add {single}</button>
         </div>
       </div>
       <Loading state={state}>

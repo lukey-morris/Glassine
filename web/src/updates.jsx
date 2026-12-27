@@ -41,11 +41,11 @@ export function UpdateCard({ auto, onAuto }) {
     <div className="card stack">
       <h2>Updates</h2>
       <div className="row">
-        <span>Glassine {u.current}</span>
+        <span className="num">Version {__VERSION__}</span>
         {u.state === 'ready' ? <button className="primary" onClick={() => api.install()}>Restart and update</button>
           : u.state === 'available' ? <button className="primary" onClick={() => api.download()}>Download</button>
             : <button disabled={['off', 'checking', 'downloading'].includes(u.state)} onClick={() => api.check()}>Check for updates</button>}
-        <span className={u.state === 'error' ? '' : 'muted'} style={u.state === 'error' ? { color: 'var(--red)' } : undefined}>{text}</span>
+        <span className={u.state === 'error' ? '' : 'muted'} style={u.state === 'error' ? { color: 'var(--red-ink)' } : undefined}>{text}</span>
       </div>
       <label className="check"><input type="checkbox" checked={auto} onChange={(e) => onAuto(e.target.checked)} /> Check and download updates automatically</label>
       <p className="muted small" style={{ margin: 0 }}>Updates come from Glassine's releases on GitHub. If an update changes your library's format, Glassine backs the library up first.</p>

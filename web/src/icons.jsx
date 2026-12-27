@@ -1,4 +1,4 @@
-/** Line icons on a 24 grid: 1.8 stroke, round ends, currentColor. Decorative unless given a label. */
+/** Line icons on a 24 grid: 1.5 stroke, round ends, currentColor. Decorative unless given a label. */
 const PATHS = {
   camera: <><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></>,
   box: <><path d="M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9"/></>,
@@ -16,6 +16,7 @@ const PATHS = {
   down: <><path d="M7 10l5 5 5-5"/></>,
   right: <><path d="M10 7l5 5-5 5"/></>,
   flag: <><path d="M6 21V4h11l-2.5 4L17 12H6"/></>,
+  loupe: <><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.5"/></>,
   x: <><path d="M6 6l12 12M18 6L6 18"/></>,
   star: <><path d="M12 4l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/></>,
   tag: <><path d="M4 4h8l8 8-8 8-8-8z"/><circle cx="8.5" cy="8.5" r="1"/></>,
@@ -35,7 +36,7 @@ const PATHS = {
 
 export default function Icon({ name, size = 20, fill = 'none', label }) {
   return (
-    <svg className="icon" width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
+    <svg className="icon" width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}>{PATHS[name]}</svg>
   );
 }

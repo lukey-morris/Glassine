@@ -32,3 +32,13 @@ export function ratingKey(e) {
   if (/^[0-5]$/.test(e.key)) return { rating: Number(e.key) };
   return { p: { flag: 1 }, x: { flag: -1 }, u: { flag: 0 } }[e.key.toLowerCase()] || null;
 }
+
+/** Red grease pencil on a picture: a ring round a pick, a cross through a reject. */
+export function Pencil({ flag }) {
+  if (!flag) return null;
+  return (
+    <svg className="pencil" viewBox="0 0 100 70" preserveAspectRatio="none" role="img" aria-label={FLAGS[flag]}>
+      <path d={flag > 0 ? 'M14 5C40 1 78 2 95 6c4 14 3 42 1 58-22 4-66 4-91 1C1 48 2 20 6 7c14-4 38-4 58-2' : 'M9 9C36 28 66 47 92 62M91 8C62 27 34 46 8 63'} />
+    </svg>
+  );
+}

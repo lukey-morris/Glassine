@@ -73,7 +73,7 @@ function FileNames({ roll, onDone }) {
                   <table>
                     <thead><tr><th>Now</th><th>New name</th></tr></thead>
                     <tbody>{change.map((i) => (
-                      <tr key={i.scan_id}><td className="mono small">{i.file}</td><td className="mono small">{i.new_name}{!i.ok && <div style={{ color: 'var(--red)' }}>{i.problem}</div>}</td></tr>
+                      <tr key={i.scan_id}><td className="mono small">{i.file}</td><td className="mono small">{i.new_name}{!i.ok && <div style={{ color: 'var(--red-ink)' }}>{i.problem}</div>}</td></tr>
                     ))}</tbody>
                   </table>
                 </div>
@@ -177,7 +177,7 @@ export default function ScanIngest({ roll, onDone, onRenamed }) {
                 {preview.mapping.map((m) => (
                   <tr key={m.path} style={m.skipped ? { opacity: 0.5 } : undefined}>
                     <td><img className="thumb-sm" loading="lazy" src={`/api/fs/preview?path=${encodeURIComponent(m.path)}`} alt="" /></td>
-                    <td className="small mono">{m.file}{m.existing_scan_id && <div className="muted">already catalogued</div>}{m.other_roll && <div style={{ color: 'var(--red)' }}>belongs to another roll</div>}</td>
+                    <td className="small mono">{m.file}{m.existing_scan_id && <div className="muted">already catalogued</div>}{m.other_roll && <div style={{ color: 'var(--red-ink)' }}>belongs to another roll</div>}</td>
                     <td style={{ width: 110 }}>
                       <input type="number" inputMode="numeric" value={m.frame_number ?? ''} placeholder="skip"
                         onChange={(e) => setOverride(m.file, e.target.value)} />
