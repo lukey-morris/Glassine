@@ -44,14 +44,17 @@ class LocationFinder(private val context: Context) {
     @SuppressLint("MissingPermission") // checked by `allowed`
     fun start() {
         if (!allowed) return
-        listen(5000, 10f, listener)
+        listen(5000, listener)
     }
     fun stop() = manager.removeUpdates(listener)
 
-    /** Asks for high accuracy, because Android 12 and later otherwise only look for the right block, and may never use GPS. */
+    /**
+     * Asks for high accuracy, because Android 12 and later otherwise only look for the right block, and may never use GPS.
+     * It asks for no least distance, or a phone that stays put would hear nothing until its last fix is too old to use.
+     */
     @SuppressLint("MissingPermission") // checked by `allowed`
-    private fun listen(millis: Long, metres: Float, to: LocationListenerCompat) {
-        val request = LocationRequestCompat.Builder(millis).setQuality(LocationRequestCompat.QUALITY_HIGH_ACCURACY).setMinUpdateDistanceMeters(metres).build()
+    private fun listen(millis: Long, to: LocationListenerCompat) {
+        val request = LocationRequestCompat.Builder(millis).setQuality(LocationRequestCompat.QUALITY_HIGH_ACCURACY).build()
         for (p in providers()) LocationManagerCompat.requestLocationUpdates(manager, p, request, to, context.mainLooper)
     }
 
@@ -68,7 +71,7 @@ class LocationFinder(private val context: Context) {
         val found = MutableStateFlow<Location?>(null)
         val once = LocationListenerCompat { l -> if (l.hasAccuracy() && l.accuracy < (found.value?.accuracy ?: 1000f)) found.value = l }
         try {
-            listen(1000, 0f, once)
+            listen(1000, once)
             // The first answer can be rough, so it waits a while for a good one.
             withTimeoutOrNull(15_000) { found.first { it != null && it.accuracy <= 30 } }
         } finally { manager.removeUpdates(once) }
