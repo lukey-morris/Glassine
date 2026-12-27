@@ -150,6 +150,7 @@ try {
   picture('6-tablet-stock');
 
   // Every film to choose from, with the canister colours that come from a list inside the app.
+  await see('Synced'); // until then its button is wider, and moves the one beside it
   await tap('Add film');
   await tap('Add without a barcode');
   await tap('Choose a film');
