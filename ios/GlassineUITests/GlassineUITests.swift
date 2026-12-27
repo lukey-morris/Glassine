@@ -114,6 +114,7 @@ final class GlassineUITests: XCTestCase {
         reach(labelled("Computer", in: app), in: app) // off the bottom of a small screen
         XCTAssertTrue(app.buttons["Scan the code"].waitForExistence(timeout: 8), app.debugDescription)
         shot("1i-pair")
+        tap(app.navigationBars.buttons["Settings"].firstMatch, toOpen: app.navigationBars["Settings"], in: app)
         reach(app.descendants(matching: .any)["version"].firstMatch, in: app)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", ".*[0-9]+\\.[0-9]+\\.[0-9]+ \\([0-9]+\\)")).firstMatch.exists, app.debugDescription)
     }
