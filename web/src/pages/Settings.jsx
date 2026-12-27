@@ -76,8 +76,8 @@ function SettingsForm({ s, reload, onSaved }) {
 
       <div className="card stack">
         <h2>Prices</h2>
-        <label>Currency (ISO code)
-          <input value={cur} maxLength={3} style={{ maxWidth: 120 }} onChange={(e) => setCur(e.target.value.toUpperCase())}
+        <label style={{ maxWidth: 160 }}>Currency (ISO code)
+          <input value={cur} maxLength={3} onChange={(e) => setCur(e.target.value.toUpperCase())}
             onBlur={() => { if (/^[A-Z]{3}$/.test(cur)) localStorage.setItem('currency', cur); }} />
         </label>
       </div>
