@@ -122,13 +122,15 @@ try {
   await see(/Save to keep it/);
   await tap('Save');
   await see('Log shot 3');
+  // The app and JavaScript round a last 5 differently, so 37.812945 can be 37.81295 here and 37.81294 there.
+  const arrived = () => lat && Math.abs(Math.abs(lat) - parseFloat(to)) < 0.0000051;
   let lat;
-  for (let i = 0; i < 30 && !(lat && to.startsWith(Math.abs(lat).toFixed(5))); i++) {
+  for (let i = 0; i < 30 && !arrived(); i++) {
     await sleep(1000);
     const get = async (url) => (await fetch(`http://127.0.0.1:47399${url}`)).json();
     lat = (await get(`/api/rolls/${(await get('/api/rolls?status=loaded'))[0].id}`)).frames[0].lat;
   }
-  assert.ok(lat && to.startsWith(Math.abs(lat).toFixed(5)), `the computer has the new spot, not ${lat}`);
+  assert.ok(arrived(), `the computer has the new spot, not ${lat}`);
 
   // The light, from the emulator's own camera, which can't meter a spot.
   await tap('Light meter');
