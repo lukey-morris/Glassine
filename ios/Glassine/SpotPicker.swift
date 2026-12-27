@@ -153,7 +153,7 @@ struct SpotPicker: View {
     private func go(_ s: Spot) {
         here.cancel()
         at = s
-        withAnimation { camera = .region(Self.around(s)) }
+        withAnimation(.easeOut(duration: 0.3)) { camera = .region(Self.around(s)) }
     }
 
     // MARK: Below the map
