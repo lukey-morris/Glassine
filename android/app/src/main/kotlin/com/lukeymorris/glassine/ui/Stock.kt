@@ -3,17 +3,23 @@ package com.lukeymorris.glassine.ui
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.google.zxing.BarcodeFormat
 import com.lukeymorris.glassine.core.Barcode
 import com.lukeymorris.glassine.core.BarcodeText
@@ -49,36 +55,40 @@ fun StockTab(inside: PaddingValues, chosen: Screen.Film? = null) {
             return@Body
         }
         if (lib.inStock.isNotEmpty()) item {
+            val first = lib.inStock.filter { it.expiresOn != null }.minByOrNull { it.expiresOn!! }
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Faint("${counted(lib.inStock.size, "roll")} in stock.${first?.let { " Shoot ${it.film} first." } ?: ""}")
+                if (hasExpiryLine(lib.inStock)) Bed { ExpiryLine(lib.inStock) }
+            }
+        }
+        if (lib.inStock.isNotEmpty()) item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Find(find) { find = it }
-                if (places.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                    for (p in listOf(null) + places) FilterChip(p == place, { wanted = p }, { Text(p?.let(::sentence) ?: "All") }, Modifier.heightIn(min = 48.dp), shape = CircleShape)
+                if (places.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(), Arrangement.spacedBy(22.dp)) {
+                    for (p in listOf(null) + places) Pick(p?.let(::sentence) ?: "All", p == place) { wanted = p }
                 }
             }
         }
         if (everything && low.isNotEmpty()) item {
             Group("Running low") {
                 low.forEachIndexed { i, l ->
-                    if (i > 0) Line()
-                    Item(l.stock, "${if (l.left == 0) "None" else counted(l.left, "roll")} left · ${formatName(l.format)}") { Pill("Add", "Add ${l.stock}") { nav.choose(Screen.AddFilm(l.stockId, l.format)) } }
+                    Item(l.stock, "${if (l.left == 0) "None" else counted(l.left, "roll")} left, ${formatName(l.format)}", start = { Canister(l.stock, lib.stocks.firstOrNull { it.id == l.stockId }?.boxIso ?: 0, l.format, 54.dp) }) { Pill("Add", "Add ${l.stock}") { nav.choose(Screen.AddFilm(l.stockId, l.format)) } }
                 }
             }
         }
         if (everything && parked.isNotEmpty()) item {
-            Group("Part-shot, not in a camera") { parked.forEachIndexed { i, r -> if (i > 0) Line(); Item(r.film, partShot(r)) { Pill("Load", "Load ${r.film} again") { nav.choose(Screen.LoadRoll(r.id)) } } } }
+            Group("Part-shot, not in a camera") { parked.forEachIndexed { i, r -> Item(r.film, partShot(r), start = { Canister(r, 54.dp) }) { Pill("Load", "Load ${r.film} again") { nav.choose(Screen.LoadRoll(r.id)) } } } }
         }
         if (arriving.isNotEmpty()) item {
             Group("Just added", "You can move and load these once they've synced with your computer.") {
-                arriving.forEachIndexed { i, a -> if (i > 0) Line(); Item(a.film, listOf(counted(a.rolls, "roll"), formatName(a.format), a.storage?.let(::sentence)).dotted()) }
+                arriving.forEachIndexed { i, a -> Item(a.film, listOf(counted(a.rolls, "roll"), formatName(a.format), a.storage).dotted(), start = { Canister(a.film, lib.stocks.firstOrNull { it.name == a.film }?.boxIso ?: 0, a.format, 54.dp) }) }
             }
         }
         if (shown.isNotEmpty()) item {
-            Group("${counted(shown.size, "roll")} in stock") {
+            Group(if (everything) null else counted(shown.size, "roll")) {
                 StockGroup.all(shown).forEachIndexed { i, g ->
-                    if (i > 0) Line()
-                    Item(g.first.film, (listOf(formatName(g.first.format)) + g.places.map(::sentence)).dotted(), Modifier.chosen(chosen != null && store.notebook.current(chosen.stockId) == g.first.stockId && chosen.format == g.first.format), { nav.choose(Screen.Film(g.first.stockId, g.first.format)) }, below = { ExpiryText(g.first.expiresOn) }) {
-                        Text("${g.rolls.size}", Modifier.semantics { contentDescription = counted(g.rolls.size, "roll") }, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (!LocalPane.current) Icon(Icons.Right, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Item(g.first.film, (listOf(formatName(g.first.format)) + g.places).dotted(), Modifier.chosen(chosen != null && store.notebook.current(chosen.stockId) == g.first.stockId && chosen.format == g.first.format), { nav.choose(Screen.Film(g.first.stockId, g.first.format)) }, { Canister(g.first, 54.dp) }, below = { ExpiryText(g.first.expiresOn) }) {
+                        Text("${g.rolls.size}", Modifier.semantics { contentDescription = counted(g.rolls.size, "roll") }, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium))
                     }
                 }
             }
@@ -87,10 +97,19 @@ fun StockTab(inside: PaddingValues, chosen: Screen.Film? = null) {
 }
 
 @Composable
-private fun Find(value: String, onChange: (String) -> Unit) = OutlinedTextField(
-    value, onChange, Modifier.fillMaxWidth(), placeholder = { Text("Find a film") }, leadingIcon = { Icon(Icons.Search, null) }, singleLine = true, shape = CircleShape,
-    trailingIcon = if (value.isEmpty()) null else { { IconButton({ onChange("") }) { Icon(Icons.Close, "Clear") } } },
+private fun Find(value: String, onChange: (String) -> Unit) = Field(
+    null, value, "Find a film", leading = { Icon(Icons.Search, null) },
+    trailing = if (value.isEmpty()) null else { { IconButton({ onChange("") }) { Icon(Icons.Close, "Clear") } } }, onChange = onChange,
 )
+
+/** One of a few words, with the yellow line under the chosen one. */
+@Composable
+fun Pick(text: String, on: Boolean, onClick: () -> Unit) {
+    val yellow = MaterialTheme.colorScheme.tertiary
+    Box(Modifier.selectable(on, role = Role.Tab, onClick = onClick).heightIn(min = 48.dp), Alignment.Center) {
+        Text(text, Modifier.drawBehind { if (on) (size.height + 4.dp.toPx()).let { y -> drawLine(yellow, Offset(0f, y), Offset(size.width, y), 2.5.dp.toPx()) } }, if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = if (on) FontWeight.Medium else null)
+    }
+}
 
 /** Says so in words and with an icon when film is out of date or nearly, not by colour alone. */
 @Composable
@@ -119,13 +138,19 @@ fun FilmScreen(stockId: Int, format: String, back: () -> Unit) {
             if (g == null) { item { Empty(Icons.Film, "None left in stock", "Add more when you buy some.", "Add more") { nav.open(Screen.AddFilm(id, format)) } }; return@Body }
             if (!lib.canManageStock) item { UpdateNote("move and correct stock") }
             item {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Canister(g.first, 92.dp)
+                    Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { Text(formatName(format), style = MaterialTheme.typography.titleLarge); Faint("ISO ${g.first.boxIso}") }
+                    Text("${g.rolls.size}", Modifier.semantics { contentDescription = counted(g.rolls.size, "roll") }, style = Thin, fontSize = 76.sp, lineHeight = 76.sp)
+                }
+            }
+            item {
                 Group {
                     g.lots.forEachIndexed { i, lot ->
-                        if (i > 0) Line()
                         Item(counted(lot.rolls.size, "roll"), listOf(lot.first.storage?.let(::sentence) ?: "No place set", lot.first.exposures?.let { "$it exposures" }).dotted(), below = {
                             ExpiryText(lot.first.expiresOn)
-                            FlowRow(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
-                                Pill("Load in camera") { nav.open(Screen.LoadRoll(lot.first.id)) }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                                Pill("Load in camera", main = true) { nav.open(Screen.LoadRoll(lot.first.id)) }
                                 if (lib.canManageStock) Pill("Move or edit") { nav.open(Screen.EditLot(lot.rolls.map { it.id })) }
                             }
                         })
@@ -154,9 +179,10 @@ fun LoadRollScreen(rollId: Int, back: () -> Unit) {
     }) { inside ->
         Body(inside) {
             if (cameras.isEmpty()) { item { Empty(Icons.Camera, "No empty ${formatName(roll.format)} camera", "Finish the roll in a camera or take it out first.") }; return@Body }
+            item { FilmHead(roll, formatName(roll.format)) }
             item {
                 Group("Empty cameras") {
-                    cameras.forEachIndexed { i, c -> if (i > 0) Line(); Item(store.library.title(c), modifier = Modifier.semantics { selected = c == camera }, onClick = { chosen = c.id }) { RadioButton(c == camera, null) } }
+                    cameras.forEachIndexed { i, c -> Item(store.library.title(c), modifier = Modifier.semantics { selected = c == camera }, onClick = { chosen = c.id }) { RadioButton(c == camera, null) } }
                 }
             }
             if (!partShot) item { Group { Field("Shoot at ISO", iso, keyboard = KeyboardType.Number) { iso = it } } }
@@ -247,16 +273,16 @@ fun AddFilmScreen(start: Screen.AddFilm, back: () -> Unit) {
 
     if (choosing) { FilmPicker({ choosing = false }) { stockId = it; choosing = false }; return }
     Page("Add film", back, close = added == null) { inside ->
-        if (scanning) Column(Modifier.fillMaxSize().padding(inside).padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+        if (scanning) Column(Modifier.fillMaxSize().padding(inside).padding(GUTTER), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
             added?.let { Text(it) }
             CodeScanner(listOf(BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A), Modifier.fillMaxWidth().weight(1f), ::found)
             Faint("Point the camera at the barcode on the film box.")
             Pill("Add without a barcode") { code = null; known = false; scanning = false }
         } else Body(inside) {
-            if (code != null) item { Text(if (known) "Glassine knows this box. Check the details and add it." else "This box is new to Glassine. Choose its film once, and the next scan fills it in.", Modifier.padding(horizontal = 16.dp)) }
+            if (code != null) item { Text(if (known) "Glassine knows this box. Check the details and add it." else "This box is new to Glassine. Choose its film once, and the next scan fills it in.") }
             item {
                 Group {
-                    Item("Film", stock?.name ?: "Choose a film", onClick = { choosing = true }) { Icon(Icons.Right, null) }
+                    Item("Film", stock?.name ?: "Choose a film", onClick = { choosing = true }, start = stock?.let { s -> { Canister(s.name, s.boxIso, format, 54.dp) } }) { Icon(Icons.Right, null) }
                     Choice("Format", format, formatChoices()) { f ->
                         format = f
                         if (!known) exposures = usualExposures[f] ?: own.firstOrNull { it.name == f }?.exposures?.toString() ?: ""
@@ -305,11 +331,11 @@ private fun FilmPicker(back: () -> Unit, onChoose: (Int) -> Unit) {
     }
     Page("Film", back) { inside ->
         Column(Modifier.padding(inside).consumeWindowInsets(inside).imePadding()) {
-            Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { Find(find) { find = it } }
-            androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize()) {
+            Box(Modifier.padding(horizontal = GUTTER, vertical = 8.dp)) { Find(find) { find = it } }
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = GUTTER)) {
                 if (store.canAdd) item { RowButton("Type in another film", Icons.Plus) { typing = true } }
                 val shown = films.filter { matches(it.first, find) }
-                items(shown.size) { i -> val f = shown[i]; Item(f.first, onClick = { onChoose(f.third()) }) { Faint("ISO ${f.second}") } }
+                items(shown.size) { i -> val f = shown[i]; Item(f.first, onClick = { onChoose(f.third()) }, start = { Canister(f.first, f.second, "35mm", 46.dp) }) { Faint("ISO ${f.second}") } }
             }
         }
     }

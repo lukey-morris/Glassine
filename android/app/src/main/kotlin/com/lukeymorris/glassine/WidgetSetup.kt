@@ -11,7 +11,6 @@ import com.lukeymorris.glassine.ui.Body
 import com.lukeymorris.glassine.ui.GlassineTheme
 import com.lukeymorris.glassine.ui.Group
 import com.lukeymorris.glassine.ui.Item
-import com.lukeymorris.glassine.ui.Line
 import com.lukeymorris.glassine.ui.Page
 import com.lukeymorris.glassine.ui.isDark
 
@@ -38,7 +37,7 @@ class WidgetSetup : ComponentActivity() {
                         item {
                             Group {
                                 Item("The camera used last", onClick = { choose(null) }) { RadioButton(now == null, null) }
-                                for (c in lib.camerasInUse.filter { it.logMode != "roll_only" }) { Line(); Item(lib.title(c), lib.rollIn(c)?.film ?: "Empty", onClick = { choose(c.id) }) { RadioButton(now == c.id, null) } }
+                                for (c in lib.camerasInUse.filter { it.logMode != "roll_only" }) { Item(lib.title(c), lib.rollIn(c)?.film ?: "Empty", onClick = { choose(c.id) }) { RadioButton(now == c.id, null) } }
                             }
                         }
                     }

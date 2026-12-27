@@ -11,7 +11,11 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.lukeymorris.glassine.Store
 import com.lukeymorris.glassine.SyncState
@@ -168,17 +172,21 @@ private fun Show(s: Screen, back: () -> Unit) = when (s) {
     Screen.Sync -> SyncScreen(back)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Tabs(tab: Tab, onTab: (Tab) -> Unit) {
     Scaffold(
         topBar = { TabBar(tab) },
         bottomBar = {
-            NavigationBar {
-                for (t in LocalStore.current.tabs) NavigationBarItem(
-                    selected = t == tab, onClick = { onTab(t) }, label = { Text(t.label) },
-                    icon = { Icon(t.icon, null) },
-                )
+            Column {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                NavigationBar(containerColor = MaterialTheme.colorScheme.background) {
+                    val ink = MaterialTheme.colorScheme.onSurface
+                    val colours = NavigationBarItemDefaults.colors(selectedIconColor = ink, selectedTextColor = ink, indicatorColor = Color.Transparent)
+                    for (t in LocalStore.current.tabs) NavigationBarItem(
+                        selected = t == tab, onClick = { onTab(t) }, label = { Text(t.label, fontWeight = if (t == tab) FontWeight.SemiBold else null) },
+                        icon = { Icon(t.icon, null) }, colors = colours,
+                    )
+                }
             }
         },
     ) { TabBody(tab, null, it) }
@@ -186,21 +194,29 @@ private fun Tabs(tab: Tab, onTab: (Tab) -> Unit) {
 
 val Tab.icon get() = when (this) { Tab.CAMERAS -> Icons.Camera; Tab.STOCK -> Icons.Film; Tab.LAB -> Icons.Flask; Tab.SHEETS -> Icons.Sheet; Tab.STATS -> Icons.Chart }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** The tab's name under its buttons, or beside them where there's more width than height. */
 @Composable
 fun TabBar(tab: Tab) {
     val store = LocalStore.current
     val nav = LocalNav.current
-    TopAppBar(
-        title = { Text(tab.label, style = MaterialTheme.typography.headlineMedium) },
-        colors = TopAppBarDefaults.topAppBarColors(scrolledContainerColor = MaterialTheme.colorScheme.surface),
-        actions = {
-            if (store.computer != null) SyncButton { nav.open(Screen.Sync) }
-            if (tab == Tab.CAMERAS && store.library.canManageStock) IconButton({ nav.open(Screen.GearList) }) { Icon(Icons.Lens, "Gear") }
-            if (tab == Tab.STOCK) IconButton({ nav.open(Screen.AddFilm()) }) { Icon(Icons.Plus, "Add film") }
-            IconButton({ nav.open(Screen.Settings) }) { Icon(Icons.Settings, "Settings") }
-        },
-    )
+    val app = @Composable {
+        if (store.computer != null) SyncButton { nav.open(Screen.Sync) }
+        IconButton({ nav.open(Screen.Settings) }) { Icon(Icons.Settings, "Settings") }
+    }
+    val own = @Composable {
+        // The meter's layout is the phone's, for now.
+        if (tab == Tab.CAMERAS && store.library.camerasInUse.isNotEmpty() && !LocalContext.current.isTablet) IconButton({ nav.open(Screen.Meter()) }) { Icon(Icons.Meter, "Light meter") }
+        if (tab == Tab.CAMERAS && store.library.canManageStock) IconButton({ nav.open(Screen.GearList) }) { Icon(Icons.Camera, "Gear") }
+        if (tab == Tab.STOCK) IconButton({ nav.open(Screen.AddFilm()) }) { Icon(Icons.Plus, "Add film") }
+    }
+    @Composable fun Name(modifier: Modifier = Modifier) = Text(tab.label, modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge, maxLines = 1)
+    Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(horizontal = GUTTER - 12.dp)) { // an icon has 12 of its own
+        if (LocalWidth.current >= 600.dp) Row(Modifier.heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) { Name(Modifier.padding(start = 12.dp).weight(1f)); own(); app() }
+        else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { app(); Spacer(Modifier.weight(1f)); own() }
+            Name(Modifier.padding(start = 12.dp, bottom = 6.dp))
+        }
+    }
 }
 
 /** What's in a tab. [chosen] is what's open beside it. */
@@ -231,14 +247,14 @@ private fun SyncButton(onClick: () -> Unit) {
     val store = LocalStore.current
     val n = store.unsent
     val trouble = store.sync is SyncState.Failed || store.refused > 0
-    TextButton(onClick) {
+    if (n == 0 && !trouble && store.sync != SyncState.Syncing) { IconButton(onClick) { Icon(Icons.Synced, "Synced") }; return }
+    TextButton(onClick, contentPadding = PaddingValues(horizontal = 12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             val colour = if (trouble) MaterialTheme.colorScheme.error else Color.Unspecified
             when {
                 store.sync == SyncState.Syncing -> Text("Syncing")
                 trouble -> { Icon(Icons.Alert, null, tint = MaterialTheme.colorScheme.error); Text("Sync problem", color = colour) }
-                n > 0 -> { Icon(Icons.Sync, null); Text("$n to sync") }
-                else -> { Icon(Icons.Check, null); Text("Synced") }
+                else -> { Icon(Icons.Sync, null); Text("$n to sync") }
             }
         }
     }

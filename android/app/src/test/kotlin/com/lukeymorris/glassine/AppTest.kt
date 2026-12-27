@@ -21,6 +21,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.widget.TextView
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -35,7 +39,10 @@ import com.lukeymorris.glassine.core.Wire
 import com.lukeymorris.glassine.core.asDouble
 import com.lukeymorris.glassine.core.asInt
 import com.lukeymorris.glassine.core.asText
+import com.lukeymorris.glassine.ui.Canister
+import com.lukeymorris.glassine.ui.GlassineTheme
 import com.lukeymorris.glassine.ui.MarkCanvas
+import com.lukeymorris.glassine.ui.hasPrint
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -107,6 +114,14 @@ class AppTest {
     private fun tapLabel(label: String) = press(ui.onAllNodes(hasContentDescription(label, true) and hasClickAction()).onFirst())
     private fun type(field: String, text: String) { ui.onNode(hasText(field) and hasSetTextAction()).performTextReplacement(text); ui.waitForIdle() }
     private fun choose(label: String, option: String) { tapRow(label); tap(option) }
+    /** Slides a scale to a value, as TalkBack does. */
+    private fun slide(scale: String, to: String) {
+        val node = ui.onNodeWithContentDescription(scale)
+        val last = node.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].range.endInclusive.toInt()
+        for (i in 0..last) { node.performSemanticsAction(SemanticsActions.SetProgress) { it(i.toFloat()) }; ui.waitForIdle(); if (set(scale) == to) return }
+        error("$scale has no $to")
+    }
+    private fun set(scale: String) = ui.onNodeWithContentDescription(scale).fetchSemanticsNode().config[SemanticsProperties.StateDescription]
     private fun back() { ui.runOnUiThread { activity.get().onBackPressedDispatcher.onBackPressed() }; ui.waitForIdle() }
     /** Goes before the name when the same steps are pictured on something else. */
     private var on = ""
@@ -221,8 +236,8 @@ class AppTest {
             gps.simulateLocation(Location(LocationManager.FUSED_PROVIDER).apply { latitude = -37.8136; longitude = 144.9631; accuracy = 8f; time = System.currentTimeMillis(); elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() })
         }
         wait("a location") { location.recent != null }
-        tapLabel("Aperture")
-        tap("f/4")
+        assertEquals("Not set", set("Aperture"))
+        slide("Aperture", "f/4")
         for (n in 1..4) tap("Log shot $n")
         tap("Undo")
         see("Log shot 4")
@@ -623,6 +638,36 @@ class AppTest {
         assertEquals(listOf(1, 2), context.store.library.developing!!.single().shots.map { it.number })
     }
 
+    @Test fun `draws the film in its real colours`() {
+        val main = Film.all.filter { hasPrint(it.title) }
+        assertEquals(32, main.size, "every film with a drawing is in the list under the same name")
+        launch()
+        for (dark in listOf(false, true)) {
+            ui.runOnUiThread {
+                activity.get().setContent {
+                    GlassineTheme(dark) {
+                        Surface(Modifier.fillMaxSize()) {
+                            FlowRow(Modifier.padding(12.dp), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) {
+                                for (f in main + Film.all.take(4)) Canister(f.title, f.boxIso, "35mm", 78.dp)
+                                for (f in main.take(16)) Canister(f.title, f.boxIso, if (f.name.startsWith("T")) "sheet" else "120", 78.dp)
+                            }
+                        }
+                    }
+                }
+            }
+            picture(if (dark) "85-canisters-dark" else "85-canisters")
+        }
+    }
+
+    @Test @Config(qualifiers = "w800dp-h360dp-xhdpi") fun `logs with the phone on its side`() {
+        loaded()
+        slide("Shutter", "1/250")
+        picture("86-roll-side")
+        tap("Log shot 1")
+        assertEquals("1/250", shots().single().shutter)
+        assertEquals("1/250, same as the last shot", set("Shutter"))
+    }
+
     @Test @Config(qualifiers = "w891dp-h411dp-xhdpi") fun `keeps the phone's layout on its side`() {
         launch()
         tap("Use on this phone")
@@ -653,7 +698,7 @@ class AppTest {
     @Test fun `meters the light`() {
         context.store.pretendLight = 13.0
         loaded()
-        tapLabel("Light meter")
+        tap("Light meter")
         assertEquals("f/8 at 1/500", dial())
         see("EV\u00A013.0  ·  ISO\u00A0400")
         picture("70-meter")
@@ -719,11 +764,11 @@ class AppTest {
         tap("Use settings")
         see("Log shot 2")
         picture("74-metered-roll")
-        assertEquals(2, ui.onAllNodesWithText("f/5.6").fetchSemanticsNodes().size + ui.onAllNodesWithText("1/500").fetchSemanticsNodes().size)
+        assertEquals(listOf("f/5.6", "1/500"), listOf("Aperture", "Shutter").map(::set))
 
         // At night the film needs longer than the meter says.
         light(1.0)
-        tapLabel("Light meter")
+        tap("Light meter")
         see("needs about", true)
         picture("75-meter-night")
         tap("Timer")
@@ -746,7 +791,7 @@ class AppTest {
         back()
         light(13.0)
         ui.runOnUiThread { context.store.settings.appearance = Appearance.DARK }
-        tapRow("Light meter", "any ISO")
+        tapLabel("Light meter")
         picture("78-meter-no-film-dark")
         tapLabel("Adjustments")
         tapLabel("Less, ISO")
@@ -757,7 +802,7 @@ class AppTest {
     @Test @Config(qualifiers = "w740dp-h360dp-xhdpi") fun `meters with the phone on its side`() {
         context.store.pretendLight = 5.0
         loaded()
-        tapLabel("Light meter")
+        tap("Light meter")
         see("Slow to hold by hand. Try a tripod.")
         picture("79-meter-side")
         tap("Log shot 1")
@@ -768,7 +813,7 @@ class AppTest {
         context.store.pretendLight = 13.0
         loaded()
         picture("80-roll-small")
-        tapLabel("Light meter")
+        tap("Light meter")
         picture("81-meter-small")
         tap("Log shot 1")
         assertEquals(1, shots().size)
@@ -776,7 +821,7 @@ class AppTest {
 
     @Test fun `says so without a camera`() {
         loaded()
-        tapLabel("Light meter")
+        tap("Light meter")
         see("This device has no camera.")
         ui.onNodeWithText("Log shot 1").assertIsNotEnabled()
     }
@@ -790,6 +835,7 @@ class AppTest {
         tapRow("HP5 Plus")
         tap("Load")
         see("Log shot 1")
+        gone("Light meter")
         assertEquals(false, there("Light meter"))
     }
 
@@ -844,6 +890,7 @@ class AppTest {
         back()
         tapLabel("Settings")
         see("Export as a spreadsheet (CSV)")
+        see(context.packageManager.getPackageInfo(context.packageName, 0).run { "$versionName ($longVersionCode)" })
         picture("84-settings-export")
     }
 

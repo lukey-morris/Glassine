@@ -23,15 +23,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -127,12 +121,9 @@ fun MeterScreen(screen: Screen.Meter, back: () -> Unit) {
     }
     val panel: @Composable ColumnScope.(Boolean) -> Unit = { low ->
         Modes(spot != null, canSpot, meter, { on -> point(if (on) Offset(0.5f, 0.5f) else null) }, { meter = meter.copy(tone = it) }) { adjusting = true }
-        Dial(meter, ready, if (low) 86.dp else 112.dp) { meter = it }
-        if (roll != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(
-                { nav.hand(next + meter.settings); back() }, Modifier.heightIn(min = 64.dp), usable, RoundedCornerShape(20.dp),
-                ButtonDefaults.filledTonalButtonColors(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.onSurface), contentPadding = PaddingValues(horizontal = 16.dp),
-            ) { Text("Use settings", fontWeight = FontWeight.SemiBold) }
+        Dial(meter, ready, if (low) 80.dp else 112.dp) { meter = it }
+        if (roll != null) Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Act("Use settings", enabled = usable) { nav.hand(next + meter.settings); back() }
             Button(
                 {
                     logged = store.quickShot(roll.id, next + meter.settings)
@@ -140,17 +131,17 @@ fun MeterScreen(screen: Screen.Meter, back: () -> Unit) {
                     nav.hand(emptyMap(), logged?.clientId)
                     if (store.settings.vibrate) view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                 },
-                Modifier.weight(1f).heightIn(min = 64.dp), usable, RoundedCornerShape(20.dp), softButton(),
-            ) { Text("Log shot ${roll.nextNumber}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+                Modifier.weight(1f).heightIn(min = 64.dp), usable, RoundedCornerShape(18.dp), softButton(),
+            ) { Text("Log shot ${roll.nextNumber}", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)) }
         }
     }
 
     Page("Light meter", back) { inside ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(inside).consumeWindowInsets(inside)) {
-            if (maxWidth > maxHeight) Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), Arrangement.spacedBy(12.dp)) {
+            if (maxWidth > maxHeight) Row(Modifier.padding(start = GUTTER, end = GUTTER, bottom = 12.dp), Arrangement.spacedBy(12.dp)) {
                 finder(Modifier.weight(1f).fillMaxHeight())
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) { panel(true) }
-            } else Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), Arrangement.spacedBy(10.dp)) {
+            } else Column(Modifier.padding(start = GUTTER, end = GUTTER, bottom = 12.dp), Arrangement.spacedBy(10.dp)) {
                 finder(Modifier.fillMaxWidth().weight(1f))
                 panel(false)
             }
@@ -250,36 +241,28 @@ fun advice(m: LightMeter, film: String?): String? {
 
 @Composable
 private fun Modes(spot: Boolean, canSpot: Boolean, meter: LightMeter, onSpot: (Boolean) -> Unit, onTone: (Tone) -> Unit, onAdjust: () -> Unit) = Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
-    Surface(Modifier.weight(1f), RoundedCornerShape(12.dp), MaterialTheme.colorScheme.surfaceContainer) {
-        Row(Modifier.padding(3.dp).selectableGroup()) {
-            if (!spot) { Segment("Whole scene", true) {}; if (canSpot) Segment("Spot", false) { onSpot(true) } }
-            else {
-                Segment("Whole", false) { onSpot(false) }
-                for ((t, name) in listOf(Tone.SHADOW to "Shadow", Tone.MIDTONE to "Mid-tone", Tone.HIGHLIGHT to "Highlight")) Segment(name, meter.tone == t) { onTone(t) }
-            }
+    Row(Modifier.weight(1f).selectableGroup(), if (spot) Arrangement.SpaceBetween else Arrangement.spacedBy(22.dp)) {
+        if (!spot) { Pick("Whole scene", true) {}; if (canSpot) Pick("Spot", false) { onSpot(true) } }
+        else {
+            Pick("Whole", false) { onSpot(false) }
+            for ((t, name) in listOf(Tone.SHADOW to "Shadow", Tone.MIDTONE to "Mid-tone", Tone.HIGHLIGHT to "Highlight")) Pick(name, meter.tone == t) { onTone(t) }
         }
     }
-    Surface(onAdjust, Modifier.fillMaxHeight().semantics { contentDescription = "Adjustments" }, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-        Row(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            Icon(Icons.Settings, null)
+    Surface(onAdjust, Modifier.fillMaxHeight().semantics { contentDescription = "Adjustments" }, shape = CircleShape, color = Color.Transparent) {
+        Row(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            Icon(Icons.Adjust, null)
             if (meter.compensation != 0.0) Text(compensationText(meter.compensation))
         }
     }
 }
-@Composable
-private fun RowScope.Segment(name: String, on: Boolean, onClick: () -> Unit) = Box(
-    Modifier.weight(1f).clip(RoundedCornerShape(9.dp)).background(if (on) MaterialTheme.colorScheme.primaryContainer else Color.Transparent).selectable(on, role = Role.RadioButton, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 2.dp),
-    Alignment.Center,
-) { Text(name, fontWeight = if (on) FontWeight.SemiBold else null, maxLines = 1, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center) }
-
 /** The aperture and shutter, and under them every other pair that gives the same exposure. */
 @Composable
-private fun Dial(meter: LightMeter, ready: Boolean, height: Dp, onChange: (LightMeter) -> Unit) = Surface(Modifier.fillMaxWidth(), RoundedCornerShape(20.dp), MaterialTheme.colorScheme.surfaceContainer) {
+private fun Dial(meter: LightMeter, ready: Boolean, height: Dp, onChange: (LightMeter) -> Unit) {
     val now by rememberUpdatedState(meter)
     Column {
         Row {
-            Big(if (ready) apertureText(meter.aperture)!! else "–", "aperture", meter.keep == Keep.APERTURE, ready) { onChange(meter.keep(Keep.APERTURE)) }
-            Big(if (ready) shutterText(meter.shutter) else "–", "shutter", meter.keep == Keep.SHUTTER, ready) { onChange(meter.keep(Keep.SHUTTER)) }
+            Big(if (ready) apertureText(meter.aperture)!! else "–", "aperture", meter.keep == Keep.APERTURE, ready, height < 100.dp) { onChange(meter.keep(Keep.APERTURE)) }
+            Big(if (ready) shutterText(meter.shutter) else "–", "shutter", meter.keep == Keep.SHUTTER, ready, height < 100.dp) { onChange(meter.keep(Keep.SHUTTER)) }
         }
         // While it's dragged, both rows move by the same amount. Then the chosen two are exactly in the middle.
         var lean by remember { mutableStateOf<Double?>(null) }
@@ -312,12 +295,12 @@ private fun Dial(meter: LightMeter, ready: Boolean, height: Dp, onChange: (Light
 }
 
 @Composable
-private fun RowScope.Big(text: String, name: String, kept: Boolean, enabled: Boolean, onKeep: () -> Unit) = Row(
-    Modifier.weight(1f).selectable(kept, enabled, Role.RadioButton, onClick = onKeep).heightIn(min = 60.dp).padding(start = 8.dp, end = 8.dp, top = 10.dp)
+private fun RowScope.Big(text: String, name: String, kept: Boolean, enabled: Boolean, low: Boolean, onKeep: () -> Unit) = Row(
+    Modifier.weight(1f).selectable(kept, enabled, Role.RadioButton, onClick = onKeep).heightIn(min = 48.dp).padding(start = 8.dp, end = 8.dp, top = if (low) 0.dp else 8.dp)
         .clearAndSetSemantics { contentDescription = if (kept) "$text, this $name stays when the light changes" else "$text, keep this $name"; selected = kept; if (enabled) onClick { onKeep(); true } },
     Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
 ) {
-    Text(text, fontSize = 34.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+    Text(text, style = Thin, fontSize = if (low) 40.sp else 52.sp, lineHeight = if (low) 42.sp else 56.sp, maxLines = 1, softWrap = false)
     Icon(Icons.Lock, null, Modifier.size(18.dp).alpha(if (kept) 1f else 0.25f))
 }
 
@@ -325,7 +308,7 @@ private fun RowScope.Big(text: String, name: String, kept: Boolean, enabled: Boo
 @Composable
 private fun Scale(shutter: Float) {
     val tick = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-    val line = if (MaterialTheme.colorScheme.background.luminance() > 0.5f) Color(0xFFE5A823) else Amber
+    val line = MaterialTheme.colorScheme.tertiary
     androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
         val stop = STOP.toPx()
         val y = center.y
@@ -337,19 +320,13 @@ private fun Scale(shutter: Float) {
     }
 }
 
-/** What reaches the sides fades out instead of being cut off. */
-private fun Modifier.fadedEdges() = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
-    drawContent()
-    drawRect(Brush.horizontalGradient(0.02f to Color.Transparent, 0.22f to Color.Black, 0.78f to Color.Black, 0.98f to Color.Transparent), blendMode = BlendMode.DstIn)
-}
-
 /** A setting on the dial, [off] stops from the middle. One that [crowds] the chosen one isn't shown. */
 @Composable
 private fun Mark(text: String, on: Boolean, off: Float, top: Int, can: Boolean, crowds: Boolean) {
     if (abs(off) > 6 || (crowds && !on)) return
     Text(
         text, Modifier.offset { IntOffset((off * STOP.toPx()).roundToInt(), top.dp.roundToPx()) }.width(STOP).alpha(if (can) 1f else 0.4f), textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
-        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 34.sp, fontSize = if (on) 17.sp else 15.sp), fontWeight = if (on) FontWeight.Bold else null, textDecoration = if (can) null else TextDecoration.LineThrough,
+        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 34.sp, fontSize = if (on) 17.sp else 15.sp), fontWeight = if (on) FontWeight.SemiBold else null, textDecoration = if (can) null else TextDecoration.LineThrough,
         color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
@@ -369,19 +346,17 @@ fun thirds(n: Double): String {
 private fun Adjust(meter: LightMeter, roll: Roll?, camera: String?, onChange: (LightMeter) -> Unit, onClose: () -> Unit) {
     val s = LocalStore.current.settings
     ModalBottomSheet(onClose, containerColor = MaterialTheme.colorScheme.background, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp), Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = GUTTER, end = GUTTER, bottom = 24.dp), Arrangement.spacedBy(16.dp)) {
             Group("Adjustments") {
                 if (roll != null) Fact("ISO, from this roll", plain(meter.iso))
                 else {
                     val i = speeds.indexOfFirst { it >= meter.iso.toInt() }.coerceAtLeast(0)
                     Steps("ISO", null, "${speeds[i]}", i > 0, i < speeds.lastIndex) { s.meterIso = speeds[i + it] }
                 }
-                Line()
                 // Half stops, as a frame keeps them.
                 Steps("Exposure compensation", if (roll != null) "Saved with the shot" else null, if (meter.compensation == 0.0) "0" else compensationText(meter.compensation), meter.compensation > -3, meter.compensation < 3) {
                     onChange(meter.copy(compensation = meter.compensation + it * 0.5))
                 }
-                Line()
                 Choice(if (camera == null) "Fastest shutter" else "Fastest shutter of the $camera", meter.fastest, LightMeter.fastestShutters.map { it to it }) { s.setFastest(camera, it); onChange(meter.copy(fastest = it).settle()) }
             }
             Group(note = "If a meter you trust gives the film more light than this one, add the difference here. It applies to every reading.") {
@@ -396,7 +371,7 @@ private fun Adjust(meter: LightMeter, roll: Roll?, camera: String?, onChange: (L
 }
 
 @Composable
-private fun Steps(label: String, detail: String?, value: String, less: Boolean, more: Boolean, onStep: (Int) -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Steps(label: String, detail: String?, value: String, less: Boolean, more: Boolean, onStep: (Int) -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).ruled(), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) { Text(label); if (detail != null) Faint(detail) }
     IconButton({ onStep(-1) }, enabled = less) { Icon(Icons.Minus, "Less, $label") }
     Text(value, Modifier.widthIn(min = 48.dp), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)

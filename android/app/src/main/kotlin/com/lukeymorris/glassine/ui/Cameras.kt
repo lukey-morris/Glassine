@@ -4,20 +4,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.lukeymorris.glassine.core.Camera
 import com.lukeymorris.glassine.core.Gear
 import com.lukeymorris.glassine.core.Roll
 
@@ -28,7 +27,6 @@ fun CamerasTab(inside: PaddingValues, chosen: Screen.RollLog? = null) {
     val nav = LocalNav.current
     val lib = store.library
     val cameras = lib.camerasInUse
-    val tablet = LocalContext.current.isTablet
     Body(inside) {
         store.saveError?.let { item { Notice(it, danger = true) } }
         if (cameras.isEmpty()) item {
@@ -37,31 +35,33 @@ fun CamerasTab(inside: PaddingValues, chosen: Screen.RollLog? = null) {
                 if (store.canAdd) "Add the camera you're shooting with to start logging." else if (store.notebook.syncedAt == null) "They appear after the first sync." else "Add your cameras in Glassine on your computer, then pull down to sync.",
                 if (store.canAdd) "Add a camera" else null,
             ) { nav.open(Screen.NewGear(Gear.CAMERAS)) }
-        } else item {
-            Group {
-                cameras.forEachIndexed { i, cam ->
-                    if (i > 0) Line()
-                    val roll = lib.rollIn(cam)
-                    if (roll == null) Item(lib.title(cam), "Empty") { Pill("Load film", "Load film in ${lib.title(cam)}") { nav.choose(Screen.LoadCamera(cam.id)) } }
-                    else Item(lib.title(cam), "${roll.film} at ${roll.shotIso ?: roll.boxIso}", Modifier.chosen(chosen != null && store.notebook.current(chosen.rollId) == roll.id), { nav.choose(Screen.RollLog(roll.id)) }) {
-                        Progress(roll)
-                        if (!LocalPane.current) Icon(Icons.Right, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
-        if (cameras.isNotEmpty() && !tablet) item {
-            Group { Item("Light meter", "For any film, at any ISO", onClick = { nav.open(Screen.Meter()) }) { Icon(Icons.Meter, null) } }
-        }
+        } else for (cam in cameras) item(cam.id) { InCamera(cam, chosen) }
+    }
+}
+
+/** A camera as a viewfinder, with its film inside. */
+@Composable
+private fun InCamera(cam: Camera, chosen: Screen.RollLog?) {
+    val store = LocalStore.current
+    val nav = LocalNav.current
+    val lib = store.library
+    val roll = lib.rollIn(cam)
+    val colours = MaterialTheme.colorScheme
+    if (roll == null) Row(Modifier.fillMaxWidth().corners(colours.outline).padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { Text("Empty", style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp)); Faint(lib.title(cam)) }
+        Pill("Load film", "Load film in ${lib.title(cam)}", main = true) { nav.choose(Screen.LoadCamera(cam.id)) }
+    } else {
+        val on = chosen != null && store.notebook.current(chosen.rollId) == roll.id
+        FilmHead(
+            roll, "${lib.title(cam)}, ISO ${roll.shotIso ?: roll.boxIso}",
+            Modifier.fillMaxWidth().corners(if (on) colours.tertiary else colours.onSurface).semantics { selected = on }.clickable(onClickLabel = "Open the roll") { nav.choose(Screen.RollLog(roll.id)) }.padding(horizontal = 18.dp, vertical = 16.dp),
+            large = false,
+        )
     }
 }
 
 @Composable
-private fun Progress(roll: Roll) {
-    if (roll.logMode == "roll_only") return
-    val n = roll.nextNumber - 1
-    Text("$n${roll.exposures?.let { "/$it" } ?: ""}", Modifier.semantics { contentDescription = "${counted(n, "frame")} shot" }, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
+private fun Progress(roll: Roll) = Shot(roll, 40.sp)
 
 /** The cameras side by side, above the open roll, where there's no room for a list of them. */
 @Composable
@@ -70,8 +70,8 @@ fun CameraStrip(chosen: Int?, width: Dp) {
     val nav = LocalNav.current
     val lib = store.library
     val cameras = lib.camerasInUse
-    val each = maxOf(168.dp, (width - 32.dp) / cameras.size)
-    Surface(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).fillMaxWidth(), RoundedCornerShape(20.dp), MaterialTheme.colorScheme.surfaceContainer) {
+    val each = maxOf(168.dp, (width - GUTTER * 2) / cameras.size)
+    Box(Modifier.padding(horizontal = GUTTER).fillMaxWidth().ruled()) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp).height(IntrinsicSize.Min)) {
             cameras.forEachIndexed { i, cam ->
                 val roll = lib.rollIn(cam)
@@ -92,7 +92,7 @@ fun CameraStrip(chosen: Int?, width: Dp) {
     }
 }
 
-fun partShot(r: Roll) = listOf(r.code, if (r.shots.isEmpty()) "no frames logged" else "${r.nextNumber - 1}${r.exposures?.let { " of $it" } ?: ""} shot", r.storage?.let(::sentence)).dotted()
+fun partShot(r: Roll) = listOf(r.code, if (r.shots.isEmpty()) "no frames logged" else "${r.nextNumber - 1}${r.exposures?.let { " of $it" } ?: ""} shot", r.storage).dotted()
 
 @Composable
 fun LoadCameraScreen(screen: Screen.LoadCamera, back: () -> Unit) {
@@ -117,15 +117,14 @@ fun LoadCameraScreen(screen: Screen.LoadCamera, back: () -> Unit) {
         Body(inside) {
             if (roll != null) item { Group { Field("Shoot at ISO", iso, keyboard = KeyboardType.Number) { iso = it } } }
             if (parked.isNotEmpty()) item {
-                Group("Part-shot") { parked.forEachIndexed { i, r -> if (i > 0) Line(); Item(r.film, partShot(r), onClick = { store.reload(r, camera); opened(r.id) }) { Icon(Icons.Right, null) } } }
+                Group("Part-shot") { parked.forEachIndexed { i, r -> Item(r.film, partShot(r), onClick = { store.reload(r, camera); opened(r.id) }, start = { Canister(r, 54.dp) }) { Icon(Icons.Right, null) } } }
             }
             if (kinds.isNotEmpty()) item {
                 Group("Film in stock") {
                     kinds.forEachIndexed { i, same ->
                         val r = same[0]
                         val on = roll in same
-                        if (i > 0) Line()
-                        Item(r.film, listOf(counted(same.size, "roll"), r.exposures?.let { "$it exposures" }, r.expiresOn?.let { "expires ${monthOf(it)}" }).dotted(), Modifier.semantics { selected = on }, { chosen = r.id; iso = "${r.boxIso}" }) {
+                        Item(r.film, listOf(counted(same.size, "roll"), r.exposures?.let { "$it exposures" }, r.expiresOn?.let { "expires ${monthOf(it)}" }).dotted(), Modifier.semantics { selected = on }, { chosen = r.id; iso = "${r.boxIso}" }, start = { Canister(r, 54.dp) }) {
                             RadioButton(on, null)
                         }
                     }

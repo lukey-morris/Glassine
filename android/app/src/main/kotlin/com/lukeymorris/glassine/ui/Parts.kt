@@ -1,14 +1,12 @@
 package com.lukeymorris.glassine.ui
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,24 +14,29 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.lukeymorris.glassine.core.Roll
 import com.lukeymorris.glassine.core.Wire
 import com.lukeymorris.glassine.shareShotLog
@@ -70,30 +73,40 @@ fun Page(title: String, onBack: (() -> Unit)?, close: Boolean = false, actions: 
 @Composable
 fun Body(inside: PaddingValues, full: Boolean = false, content: LazyListScope.() -> Unit) = LazyColumn(
     Modifier.fillMaxSize().padding(inside).consumeWindowInsets(inside).imePadding(),
-    contentPadding = PaddingValues(horizontal = if (full || LocalPane.current) 16.dp else maxOf(16.dp, (LocalWidth.current - 640.dp) / 2), vertical = 16.dp),
-    verticalArrangement = Arrangement.spacedBy(24.dp),
+    contentPadding = PaddingValues(horizontal = if (full || LocalPane.current) GUTTER else maxOf(GUTTER, (LocalWidth.current - 640.dp) / 2), vertical = 12.dp),
+    verticalArrangement = Arrangement.spacedBy(28.dp),
     content = content,
 )
 
+/** What a screen is for goes at the end of its bar, with the yellow line. */
 @Composable
-fun BarAction(text: String, enabled: Boolean = true, onClick: () -> Unit) = TextButton(onClick, enabled = enabled) { Text(text, fontWeight = FontWeight.SemiBold) }
+fun BarAction(text: String, enabled: Boolean = true, main: Boolean = true, onClick: () -> Unit) = Act(text, Modifier.padding(horizontal = 8.dp), main, enabled = enabled, onClick = onClick)
 
-/** A soft card with an optional heading above and a note below. */
+/** A thin line under a row. */
+@Composable
+fun Modifier.ruled(): Modifier {
+    val colour = MaterialTheme.colorScheme.outlineVariant
+    return drawBehind { val w = 1.dp.toPx(); drawLine(colour, Offset(0f, size.height - w / 2), Offset(size.width, size.height - w / 2), w) }
+}
+
+/** Rows between thin lines, with an optional heading above and a note below. */
 @Composable
 fun Group(title: String? = null, note: String? = null, noteIsError: Boolean = false, content: @Composable ColumnScope.() -> Unit) = Column {
-    if (title != null) Text(title, Modifier.padding(start = 16.dp, bottom = 8.dp).semantics { heading() }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Surface(Modifier.fillMaxWidth(), RoundedCornerShape(20.dp), MaterialTheme.colorScheme.surfaceContainer) { Column(Modifier.padding(vertical = 4.dp), content = content) }
-    if (note != null) Text(note, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), style = MaterialTheme.typography.bodySmall, color = if (noteIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+    if (title != null) Text(title, Modifier.padding(bottom = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    content()
+    if (note != null) Text(note, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium, color = if (noteIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
-fun Line() = HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-
-@Composable
-fun Item(title: String, detail: String? = null, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, below: (@Composable ColumnScope.() -> Unit)? = null, end: @Composable RowScope.() -> Unit = {}) = Row(
-    Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).then(modifier).heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 10.dp),
-    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+fun Item(
+    title: String, detail: String? = null, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, start: (@Composable () -> Unit)? = null, below: (@Composable ColumnScope.() -> Unit)? = null,
+    end: @Composable RowScope.() -> Unit = {},
+) = Row(
+    Modifier.fillMaxWidth().ruled().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).then(modifier).heightIn(min = 60.dp).padding(vertical = 8.dp),
+    Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
 ) {
+    start?.invoke()
     Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         if (!detail.isNullOrEmpty()) Faint(detail)
@@ -102,14 +115,31 @@ fun Item(title: String, detail: String? = null, modifier: Modifier = Modifier, o
     end()
 }
 
-/** The main button on a screen: a pale yellow. */
+/** Logging a shot is the one filled button, so it's easy to hit without looking. */
 @Composable
 fun softButton() = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
 
+/** An action is words with a line under them. The [main] one on a screen has a yellow line. */
+@Composable
+fun Act(text: String, modifier: Modifier = Modifier, main: Boolean = false, label: String? = null, enabled: Boolean = true, style: TextStyle = MaterialTheme.typography.labelLarge, onClick: () -> Unit) {
+    val ink = LocalContentColor.current
+    val yellow = MaterialTheme.colorScheme.tertiary
+    Box(
+        modifier.clickable(enabled, role = Role.Button, onClick = onClick).then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier).alpha(if (enabled) 1f else 0.4f).heightIn(min = 48.dp).widthIn(min = 40.dp),
+        Alignment.Center,
+    ) {
+        Text(text, Modifier.drawBehind {
+            val w = (if (main) 2.5.dp else 1.5.dp).toPx()
+            val y = size.height + 3.dp.toPx()
+            drawLine(if (main) yellow else ink.copy(alpha = 0.42f), Offset(0f, y), Offset(size.width, y), w)
+        }, style = style, textAlign = TextAlign.Center)
+    }
+}
+
 /** The row that's open beside its list. */
 fun Modifier.chosen(on: Boolean) = if (!on) this else semantics { selected = true }.drawBehind {
-    val edge = 4.dp.toPx()
-    drawRoundRect(Amber.copy(alpha = 0.2f), Offset(edge, 0f), Size(size.width - edge * 2, size.height), CornerRadius(16.dp.toPx()))
+    val x = -10.dp.toPx()
+    drawLine(Amber, Offset(x, 6.dp.toPx()), Offset(x, size.height - 6.dp.toPx()), 3.dp.toPx())
 }
 
 @Composable
@@ -117,42 +147,57 @@ fun Faint(text: String, modifier: Modifier = Modifier) = Text(text, modifier, st
 
 @Composable
 fun Fact(name: String, value: String?) {
-    if (value != null) Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.heightIn(min = 44.dp).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+    if (value != null) Row(Modifier.fillMaxWidth().ruled().semantics(mergeDescendants = true) {}.heightIn(min = 48.dp).padding(vertical = 10.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         Text(name, Modifier.weight(1f))
         Text(value, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
     }
 }
 
-/** The main action: near-black on light, near-white on dark. */
+/** What a whole screen leads to. */
 @Composable
-fun InkButton(text: String, enabled: Boolean = true, onClick: () -> Unit) =
-    Button(onClick, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled, CircleShape) { Text(text, style = MaterialTheme.typography.titleMedium) }
+fun InkButton(text: String, enabled: Boolean = true, onClick: () -> Unit) = Box(Modifier.fillMaxWidth(), Alignment.Center) { Act(text, main = true, enabled = enabled, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium), onClick = onClick) }
 
+/** A small action among other things. */
 @Composable
-fun Pill(text: String, label: String? = null, enabled: Boolean = true, onClick: () -> Unit) = OutlinedButton(
-    onClick, Modifier.heightIn(min = 44.dp).then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier), enabled, CircleShape,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), contentPadding = PaddingValues(horizontal = 16.dp),
-) { Text(text) }
+fun Pill(text: String, label: String? = null, enabled: Boolean = true, main: Boolean = false, onClick: () -> Unit) = Act(text, main = main, label = label, enabled = enabled, onClick = onClick)
 
 @Composable
 fun RowButton(text: String, icon: ImageVector? = null, danger: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     val colour = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-    Row(Modifier.fillMaxWidth().clickable(enabled, role = Role.Button, onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().ruled().clickable(enabled, role = Role.Button, onClick = onClick).heightIn(min = 52.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         val tint = if (enabled) colour else colour.copy(alpha = 0.4f)
         if (icon != null) Icon(icon, null, tint = tint)
         Text(text, color = tint, fontWeight = FontWeight.Medium)
     }
 }
 
+/** Something to type on a line. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Field(
-    label: String, value: String, hint: String = "", keyboard: KeyboardType = KeyboardType.Text, capitals: KeyboardCapitalization = KeyboardCapitalization.None,
-    error: String? = null, lines: Int = 1, onChange: (String) -> Unit,
-) = OutlinedTextField(
-    value, onChange, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp), label = { Text(label) }, placeholder = { Text(hint) },
-    supportingText = error?.let { { Text(it) } }, isError = error != null, singleLine = lines == 1, minLines = lines, shape = RoundedCornerShape(12.dp),
-    keyboardOptions = KeyboardOptions(capitalization = capitals, autoCorrectEnabled = lines > 1, keyboardType = keyboard),
-)
+    label: String?, value: String, hint: String = "", keyboard: KeyboardType = KeyboardType.Text, capitals: KeyboardCapitalization = KeyboardCapitalization.None,
+    error: String? = null, lines: Int = 1, leading: (@Composable () -> Unit)? = null, trailing: (@Composable () -> Unit)? = null, onChange: (String) -> Unit,
+) = Column(Modifier.fillMaxWidth()) {
+    val theme = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
+    val clear = Color.Transparent
+    val colours = TextFieldDefaults.colors(
+        focusedContainerColor = clear, unfocusedContainerColor = clear, errorContainerColor = clear,
+        focusedIndicatorColor = theme.tertiary, unfocusedIndicatorColor = theme.outline, focusedLabelColor = theme.onSurfaceVariant,
+    )
+    BasicTextField(
+        value, onChange, Modifier.fillMaxWidth().semantics(mergeDescendants = true) { if (error != null) error(error) }.defaultMinSize(minHeight = 56.dp),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, color = theme.onSurface), cursorBrush = SolidColor(theme.onSurface), interactionSource = source,
+        singleLine = lines == 1, minLines = lines, keyboardOptions = KeyboardOptions(capitalization = capitals, autoCorrectEnabled = lines > 1, keyboardType = keyboard),
+    ) { inner ->
+        TextFieldDefaults.DecorationBox(
+            value, inner, true, lines == 1, VisualTransformation.None, source, error != null, label?.let { { Text(it) } }, { Text(hint) }, leading, trailing, colors = colours,
+            contentPadding = if (label == null) PaddingValues(vertical = 14.dp) else PaddingValues(vertical = 8.dp),
+            container = { TextFieldDefaults.Container(true, error != null, source, colors = colours, shape = RectangleShape) },
+        )
+    }
+    if (error != null) Text(error, Modifier.padding(top = 4.dp, bottom = 8.dp), theme.error, style = MaterialTheme.typography.bodyMedium)
+}
 
 /** A setting with a few choices, shown in a menu. */
 @Composable
@@ -161,7 +206,7 @@ fun <T> Choice(label: String, value: T, options: List<Pair<T, String>>, enabled:
     val shown = options.firstOrNull { it.first == value }?.second ?: ""
     Box {
         Row(
-            Modifier.fillMaxWidth().clickable(enabled, role = Role.DropdownList) { open = true }.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().ruled().clickable(enabled, role = Role.DropdownList) { open = true }.heightIn(min = 52.dp).padding(vertical = 8.dp),
             Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
         ) {
             Text(label, Modifier.weight(1f))
@@ -182,7 +227,7 @@ fun <T> ChoiceMenu(open: Boolean, value: T, options: List<Pair<T, String>>, onCl
 
 @Composable
 fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) = Row(
-    Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onChange).heightIn(min = 56.dp).padding(horizontal = 16.dp),
+    Modifier.fillMaxWidth().ruled().toggleable(on, role = Role.Switch, onValueChange = onChange).heightIn(min = 56.dp),
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
 ) {
     Text(label, Modifier.weight(1f))
@@ -190,7 +235,7 @@ fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) = Row(
 }
 
 @Composable
-fun Stepper(label: String, value: Int, range: IntRange, onChange: (Int) -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+fun Stepper(label: String, value: Int, range: IntRange, onChange: (Int) -> Unit) = Row(Modifier.fillMaxWidth().ruled().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(label, Modifier.weight(1f))
     IconButton({ onChange(value - 1) }, enabled = value > range.first) { Icon(Icons.Minus, "Fewer") }
     IconButton({ onChange(value + 1) }, enabled = value < range.last) { Icon(Icons.Plus, "More") }
@@ -200,7 +245,7 @@ fun Stepper(label: String, value: Int, range: IntRange, onChange: (Int) -> Unit)
 @Composable
 fun DayPicker(label: String, value: LocalDate, onChange: (LocalDate) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { open = true }.heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().ruled().clickable(role = Role.Button) { open = true }.heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
         Text(longDay(value.toString())!!, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -229,17 +274,17 @@ fun Confirm(title: String, text: String, action: String, danger: Boolean = true,
 /** What goes here, and how to add the first one. */
 @Composable
 fun Empty(icon: ImageVector, title: String, text: String, action: String? = null, onAction: () -> Unit = {}) = Column(
-    Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 64.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally,
+    Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 64.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally,
 ) {
     Icon(icon, null, Modifier.size(40.dp), MaterialTheme.colorScheme.onSurfaceVariant)
     Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
     Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-    if (action != null) { Spacer(Modifier.height(4.dp)); Pill(action, onClick = onAction) }
+    if (action != null) { Spacer(Modifier.height(4.dp)); Pill(action, main = true, onClick = onAction) }
 }
 
 @Composable
 fun Notice(text: String, danger: Boolean = false) = Row(
-    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(20.dp)).padding(16.dp), Arrangement.spacedBy(12.dp),
+    Modifier.fillMaxWidth().ruled().padding(bottom = 16.dp), Arrangement.spacedBy(12.dp),
 ) {
     val colour = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
     Icon(Icons.Alert, null, tint = colour)

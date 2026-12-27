@@ -34,7 +34,7 @@ fun GearScreen(back: () -> Unit) {
         Body(inside) {
             if (cameras.isEmpty() && lenses.isEmpty()) item { Empty(Icons.Lens, "No gear yet", if (store.canAdd) "Tap the plus to add your cameras and lenses." else "Add your cameras and lenses in Glassine on your computer.") }
             for ((title, list) in listOf("Cameras" to cameras.filter { !it.archived }, "Lenses" to lenses.filter { !it.archived }, "Archived" to (cameras + lenses).filter { it.archived })) if (list.isNotEmpty()) item {
-                Group(title) { list.forEachIndexed { i, g -> if (i > 0) Line(); Item(g.name, g.serial, onClick = { nav.open(Screen.EditGear(g.kind, g.id)) }) { Icon(Icons.Right, null) } } }
+                Group(title) { list.forEachIndexed { i, g -> Item(g.name, g.serial, onClick = { nav.open(Screen.EditGear(g.kind, g.id)) }) { Icon(Icons.Right, null) } } }
             }
         }
     }

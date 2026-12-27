@@ -74,9 +74,9 @@ fun LongExposureScreen(screen: Screen.LongExposure, back: () -> Unit) {
         Box(Modifier.navigationBarsPadding().padding(16.dp)) { InkButton("Start ${exposureText(seconds)} timer") { timing = true } }
     }) { inside ->
         Body(inside) {
+            item { FilmHead(roll, "ISO ${roll.shotIso ?: roll.boxIso}") }
             item {
                 Group {
-                    Fact("Film", roll.film)
                     Choice("Your meter says", metered, (Reciprocity.metered + metered).distinct().sorted().map { it to exposureText(it) }) { metered = it }
                 }
             }
@@ -84,7 +84,7 @@ fun LongExposureScreen(screen: Screen.LongExposure, back: () -> Unit) {
                 Group(note = Reciprocity.films[roll.film]?.let { "From ${it.maker}'s own figures (${it.sheet}). For a shot that matters, take a longer one too." } ?: "Try a few longer exposures too, and note which one worked.") {
                     Column(Modifier.fillMaxWidth().padding(24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
                         Faint("Expose for")
-                        Text(exposureText(seconds), fontSize = if (seconds < 60) 64.sp else 44.sp, lineHeight = 72.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        Text(exposureText(seconds), style = Thin, fontSize = if (seconds < 60) 96.sp else 64.sp, lineHeight = 96.sp, textAlign = TextAlign.Center)
                         Text(correction(answer, metered), textAlign = TextAlign.Center)
                     }
                 }
@@ -140,7 +140,7 @@ private fun ExposureTimer(film: String, seconds: Double, number: Int, cancel: ()
                 ) {
                     val left = ceil(if (elapsed < 0) -elapsed else maxOf(0.0, seconds - elapsed)).toInt()
                     val shown = open?.let(::exposureText) ?: if (left >= 60 && elapsed >= 0) "${left / 60}:${"${left % 60}".padStart(2, '0')}" else "$left"
-                    Text(shown, fontSize = if (shown.length > 5) 40.sp else 64.sp, lineHeight = 72.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    Text(shown, style = Thin, fontSize = if (shown.length > 5) 56.sp else 96.sp, lineHeight = 96.sp, textAlign = TextAlign.Center)
                     Text(if (open != null) (if (open == seconds) "Close the shutter" else "Shutter closed") else if (elapsed < 0) "Get ready to open" else "left of ${exposureText(seconds)}", textAlign = TextAlign.Center)
                 }
             }

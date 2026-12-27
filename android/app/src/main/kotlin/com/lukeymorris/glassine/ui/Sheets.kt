@@ -63,7 +63,6 @@ fun SheetsTab(inside: PaddingValues, chosen: Screen.Sheet?) {
             else item {
                 Group {
                     shown.forEachIndexed { i, r ->
-                        if (i > 0) Line()
                         Item(r.film, sheetDetails(r), Modifier.chosen(chosen?.rollId == r.id), { nav.choose(Screen.Sheet(r.id)) }, below = {
                             Faint(listOf(counted(r.frames, "frame"), r.marked.takeIf { it > 0 }?.let { "$it marked" }).dotted())
                         }) { if (!LocalPane.current) Icon(Icons.Right, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }

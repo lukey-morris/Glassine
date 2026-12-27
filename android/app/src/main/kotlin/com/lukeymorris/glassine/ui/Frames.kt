@@ -34,7 +34,7 @@ private val modeChoices = listOf<Pair<String?, String>>(null to "Not recorded") 
 private fun FocusAndMode(focus: String, onFocus: (String) -> Unit, mode: String?, onMode: (String?) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { Field("Focus distance", focus, "Metres, like 1.5", KeyboardType.Decimal, error = if (Focus.isValid(focus)) null else "Enter metres, like 1.5") { onFocus(it) } }
-        Box(Modifier.padding(end = 16.dp)) { Pill("∞", "Focus at infinity") { onFocus("∞") } }
+        Box(Modifier.padding(start = 16.dp)) { Pill("∞", "Focus at infinity") { onFocus("∞") } }
     }
     Choice("Exposure mode", mode, modeChoices, onChange = onMode)
 }
