@@ -225,7 +225,7 @@ tr.click { cursor: pointer; } tr.click:hover > td { background: var(--panel2); }
 .skeleton div { display: flex; gap: 16px; align-items: center; }
 .skeleton i { display: block; height: 2px; background: var(--line); }
 .skeleton i:first-child { width: 30px; height: 44px; flex: none; }
-.toast { position: fixed; z-index: 70; left: 50%; bottom: calc(24px + var(--status)); transform: translateX(-50%); display: flex; align-items: center; gap: 14px; min-height: 52px; max-width: calc(100vw - 32px); padding: 0 24px; border-radius: var(--r-lg); background: var(--ink); color: var(--on-ink); box-shadow: var(--float); }
+.toast { position: fixed; z-index: 70; left: 50%; bottom: var(--toast, calc(24px + var(--status))); transform: translateX(-50%); display: flex; align-items: center; gap: 14px; min-height: 52px; max-width: calc(100vw - 32px); padding: 0 24px; border-radius: var(--r-lg); background: var(--ink); color: var(--on-ink); box-shadow: var(--float); }
 .toast button { color: inherit; --under: var(--accent); --thick: 2.5px; }
 @media (max-width: 640px) { .toast { width: calc(100vw - 32px); } .toast > span { flex: 1; } }
 
