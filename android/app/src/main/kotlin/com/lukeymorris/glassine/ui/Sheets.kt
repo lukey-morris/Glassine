@@ -16,8 +16,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -63,7 +65,7 @@ fun SheetsTab(inside: PaddingValues, chosen: Screen.Sheet?) {
             else item {
                 Group {
                     shown.forEachIndexed { i, r ->
-                        Item(r.film, sheetDetails(r), Modifier.chosen(chosen?.rollId == r.id), { nav.choose(Screen.Sheet(r.id)) }, below = {
+                        Item(r.film, sheetDetails(r), Modifier.chosen(chosen?.rollId == r.id), { nav.choose(Screen.Sheet(r.id)) }, { Canister(r.film, r.boxIso, r.format, 54.dp) }, below = {
                             Faint(listOf(counted(r.frames, "frame"), r.marked.takeIf { it > 0 }?.let { "$it marked" }).dotted())
                         }) { if (!LocalPane.current) Icon(Icons.Right, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
@@ -119,14 +121,13 @@ fun SheetScreen(rollId: Int, back: (() -> Unit)?, onList: (() -> Unit)? = null) 
 }
 
 /** Room for the tools in one row. */
-private val TOOLS = 580.dp
+private val TOOLS = 630.dp
 
 @Composable
 private fun Canvas(modifier: Modifier, roll: SheetRoll?, frames: List<SheetFrame>, rollId: Int, under: Dp, place: Float, onPlace: (Float) -> Unit, large: Bitmap? = null, open: ((SheetFrame) -> Unit)?) {
     val store = LocalStore.current
     val sheets = store.sheets
-    val faint = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
-    val behind = MaterialTheme.colorScheme.background.toArgb()
+    val bed = if (MaterialTheme.colorScheme.isDark) Lamp.DARK else Lamp.LIGHT
     val bottom = with(LocalDensity.current) { under.toPx() }
     val pictures = frames.associate { it.id to (large ?: sheets.picture(it)) } // read here, as the canvas only asks once it has a size
     AndroidView({ MarkCanvas(it, place) }, modifier) { v ->
@@ -134,22 +135,32 @@ private fun Canvas(modifier: Modifier, roll: SheetRoll?, frames: List<SheetFrame
         v.open = open
         v.reveal = { sheets.showMarks = true }
         v.rested = onPlace
-        v.show(roll, frames, { pictures[it.id] }, sheets.tool, store.settings.drawWithFinger, sheets.showMarks, faint, behind, bottom)
+        v.show(roll, frames, { pictures[it.id] }, sheets.tool.on(roll != null), store.settings.drawWithFinger, sheets.showMarks, bed, bottom)
     }
 }
 
-/** The floating row of pencils and buttons. */
+/** The loupe is for the whole sheet. One frame is large already, so there it's a pencil. */
+private fun MarkTool.on(sheet: Boolean) = if (this == MarkTool.Loupe && !sheet) MarkTool.Pen(Mark.Colour.RED) else this
+
+/** The yellow line under what's chosen. */
+@Composable
+private fun Modifier.underlined(on: Boolean, inset: Dp = 10.dp): Modifier {
+    val yellow = MaterialTheme.colorScheme.tertiary
+    return if (!on) this else drawBehind { drawRect(yellow, Offset(inset.toPx(), size.height - 5.dp.toPx()), Size(size.width - inset.toPx() * 2, 2.5.dp.toPx())) }
+}
+
+/** The floating row of pencils and buttons. The whole sheet's has a loupe, and [clear]. */
 @Composable
 private fun Tools(rollId: Int, hasMarks: Boolean, short: Boolean, modifier: Modifier, clear: (() -> Unit)? = null) {
     val store = LocalStore.current
     val sheets = store.sheets
-    val tool = sheets.tool
+    val tool = sheets.tool.on(clear != null)
     // A crop is drawn in the last pencil's colour.
-    val colour = when (tool) { is MarkTool.Pen -> tool.colour; is MarkTool.Crop -> tool.colour; MarkTool.Eraser -> Mark.Colour.RED }
+    val colour = when (tool) { is MarkTool.Pen -> tool.colour; is MarkTool.Crop -> tool.colour; MarkTool.Eraser, MarkTool.Loupe -> Mark.Colour.RED }
     @Composable fun Choose(t: MarkTool, name: String, icon: @Composable () -> Unit) {
         val on = if (t is MarkTool.Crop) tool is MarkTool.Crop else t == tool
         Box(
-            Modifier.size(48.dp).padding(2.dp).clip(CircleShape).then(if (on) Modifier.background(MaterialTheme.colorScheme.surfaceVariant).border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
+            Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).underlined(on)
                 .selectable(on, role = Role.RadioButton) { sheets.tool = t; sheets.showMarks = true }.semantics { contentDescription = name },
             Alignment.Center,
         ) { icon() }
@@ -158,6 +169,7 @@ private fun Tools(rollId: Int, hasMarks: Boolean, short: Boolean, modifier: Modi
         for (c in Mark.Colour.entries) Choose(MarkTool.Pen(c), "${sentence(c.name.lowercase())} pencil") { Box(Modifier.size(22.dp).background(Color(c.ink), CircleShape).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)) }
         Choose(MarkTool.Crop(colour), "Crop") { Icon(Icons.Crop, null) }
         Choose(MarkTool.Eraser, "Eraser") { Icon(Icons.Eraser, null) }
+        if (clear != null) Choose(MarkTool.Loupe, "Loupe") { Icon(Icons.Loupe, null) }
     }
     val editing = @Composable {
         IconButton({ sheets.undo(rollId) }, enabled = sheets.history.past.isNotEmpty()) { Icon(Icons.Undo, "Undo") }
@@ -166,12 +178,12 @@ private fun Tools(rollId: Int, hasMarks: Boolean, short: Boolean, modifier: Modi
         IconButton({ sheets.showMarks = !sheets.showMarks }) { Icon(if (sheets.showMarks) Icons.Eye else Icons.EyeOff, if (sheets.showMarks) "Hide marks" else "Show marks") }
         val finger = store.settings.drawWithFinger
         Row(
-            Modifier.height(48.dp).padding(vertical = 2.dp).clip(CircleShape).background(if (finger) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+            Modifier.height(48.dp).clip(RoundedCornerShape(8.dp)).underlined(finger, 12.dp)
                 .toggleable(finger, role = Role.Switch) { store.settings.drawWithFinger = it }.semantics { contentDescription = "Draw with a finger" }.padding(horizontal = 12.dp),
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) { Icon(Icons.Finger, null); if (!short) Text("Finger", style = MaterialTheme.typography.labelLarge) }
     }
-    Surface(modifier, RoundedCornerShape(30.dp), MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 6.dp) {
+    Surface(modifier, RoundedCornerShape(14.dp), MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 6.dp) {
         // Taps between the buttons mustn't reach the sheet.
         val own = Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, enabled = false) {}.padding(6.dp)
         if (short) Column(own, horizontalAlignment = Alignment.CenterHorizontally) { Row { pencils() }; Row { editing() } }
@@ -221,7 +233,7 @@ fun SheetFrameScreen(s: Screen.SheetFrame, back: () -> Unit) {
 @Composable
 private fun Flag(name: String, icon: ImageVector, on: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.height(44.dp).clip(CircleShape).background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer).toggleable(on, role = Role.Checkbox, onValueChange = onChange).padding(horizontal = 16.dp),
+        Modifier.height(48.dp).clip(RoundedCornerShape(8.dp)).underlined(on, 12.dp).toggleable(on, role = Role.Checkbox, onValueChange = onChange).padding(horizontal = 12.dp),
         Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
     ) { Icon(icon, null, Modifier.size(20.dp)); Text(name, style = MaterialTheme.typography.labelLarge) }
 }

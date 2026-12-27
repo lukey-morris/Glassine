@@ -41,6 +41,7 @@ object Icons {
     val List by icon("M4 5h16v14H4zM10 5v14M6.5 9h1M6.5 12h1")
     val Share by icon("M12 15V4M8 7.5L12 3.5l4 4M7 11H5v9h14v-9h-2")
     val Crop by icon("M7 3v14h14M3 7h14v14")
+    val Loupe by icon(circle(12.0, 12.0, 8.0) + circle(12.0, 12.0, 4.5))
     val Eraser by icon("M9 19l-5-5 9.5-9.5 6 6L11 19zM8.5 9.5l6 6M9 19h11")
     val Trash by icon("M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5")
     val Eye by icon("M3 12c2.5-4 5.5-6 9-6s6.5 2 9 6c-2.5 4-5.5 6-9 6s-6.5-2-9-6z" + circle(12.0, 12.0, 2.5))

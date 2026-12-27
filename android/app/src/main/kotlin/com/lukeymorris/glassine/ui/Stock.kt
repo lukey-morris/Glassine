@@ -58,7 +58,7 @@ fun StockTab(inside: PaddingValues, chosen: Screen.Film? = null) {
             val first = lib.inStock.filter { it.expiresOn != null }.minByOrNull { it.expiresOn!! }
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Faint("${counted(lib.inStock.size, "roll")} in stock.${first?.let { " Shoot ${it.film} first." } ?: ""}")
-                if (hasExpiryLine(lib.inStock)) Bed { ExpiryLine(lib.inStock) }
+                if (hasExpiryLine(lib.inStock) && !LocalPane.current) Bed { ExpiryLine(lib.inStock) }
             }
         }
         if (lib.inStock.isNotEmpty()) item {

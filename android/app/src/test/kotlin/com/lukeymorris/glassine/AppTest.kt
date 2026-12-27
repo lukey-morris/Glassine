@@ -25,6 +25,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -365,6 +366,17 @@ class AppTest {
     private fun gone(text: String) = assertEquals(0, ui.onAllNodesWithText(text).fetchSemanticsNodes().size, "\"$text\" isn't on screen")
     private fun there(label: String) = ui.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty()
     private fun tapFrame(n: Int) = press(ui.onNode(SemanticsMatcher("edits frame $n") { it.config.getOrElseNullable(SemanticsActions.OnClick) { null }?.label == "Edit frame $n" }))
+    /** Picks up a roll's canister, beside its name, and puts it down under a stage's heading. */
+    private fun drag(film: String, stage: String, shot: String) {
+        val from = ui.onNodeWithText(film, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val to = ui.onNodeWithText(stage).fetchSemanticsNode().boundsInRoot
+        val start = Offset(from.left - 90, from.center.y)
+        val end = Offset(to.left + 120, to.bottom + 260)
+        ui.onAllNodes(isRoot()).onFirst().performTouchInput { down(start); for (i in 1..10) moveTo(start + (end - start) * (i / 10f)) }
+        picture(shot)
+        ui.onAllNodes(isRoot()).onFirst().performTouchInput { up() }
+        ui.waitForIdle()
+    }
     /** As if the tablet was turned, or its window made narrower. */
     private fun resize(size: String) {
         val kept = Bundle()
@@ -454,6 +466,11 @@ class AppTest {
         tap("Lab")
         see("At the lab")
         picture("48-tablet-lab")
+        // Picked up and put down at the lab. Cancelling leaves it where it was.
+        drag("Ilford HP5 Plus", "At the lab", "48b-tablet-drag")
+        see("Send to lab")
+        back()
+        see("Developed at home")
         tap("Send to lab")
         picture("49-tablet-send")
         tap("Save")
@@ -561,6 +578,14 @@ class AppTest {
         assertEquals(5, marked().size, "a dot")
         tapLabel("Draw with a finger")
         picture("62-tablet-marked")
+
+        // The loupe goes where it's put and doesn't draw.
+        tapLabel("Loupe")
+        stroke(2, 0.5 to 0.9, 0.6 to 0.9, MotionEvent.TOOL_TYPE_FINGER)
+        stroke(3, 0.5 to 0.5, 0.5 to 0.5)
+        assertEquals(5, marked().size)
+        picture("62b-tablet-loupe")
+        tapLabel("Red pencil")
 
         // A tap opens the frame.
         stroke(1, 0.5 to 0.5, 0.5 to 0.5, MotionEvent.TOOL_TYPE_FINGER)

@@ -32,10 +32,10 @@ fun Modifier.bed(dark: Boolean) = clip(RoundedCornerShape(14.dp)).drawBehind {
 
 /** Something on the light table. The light stays on in the dark, so what's on it keeps its daytime colours. */
 @Composable
-fun Bed(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun Bed(modifier: Modifier = Modifier, inner: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp), content: @Composable ColumnScope.() -> Unit) {
     val dark = MaterialTheme.colorScheme.isDark
     MaterialTheme(onBed, shapes = MaterialTheme.shapes, typography = MaterialTheme.typography) {
-        CompositionLocalProvider(LocalContentColor provides onBed.onSurface) { Column(modifier.fillMaxWidth().bed(dark).padding(horizontal = 16.dp, vertical = 12.dp), content = content) }
+        CompositionLocalProvider(LocalContentColor provides onBed.onSurface) { Column(modifier.fillMaxWidth().bed(dark).padding(inner), content = content) }
     }
 }
 

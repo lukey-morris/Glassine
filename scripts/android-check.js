@@ -143,12 +143,29 @@ try {
     return [];
   })();
   assert.deepEqual(marks.map((f) => [f.number, JSON.parse(f.marks)[0].c]), [[1, 'red'], [2, 'yellow']], 'the marks reached the computer');
+
+  // The loupe, slid over the film with a finger.
+  await tap('Loupe');
+  const [x3, y3] = (await see('Frame 3')).at;
+  adb('shell', 'input', 'swipe', ...[x3, y3, x3 - 120, y3 + 160, 600].map(String));
+  picture('8b-tablet-loupe');
   await tap('Share');
   await tap('Share as PDF');
   let menu = false;
   for (let i = 0; i < 20 && !menu; i++) { await sleep(1000); menu = /topResumedActivity.*(Chooser|Resolver)/i.test(adb('shell', 'dumpsys', 'activity', 'activities').toString()); }
   picture('9-tablet-share');
   assert.ok(menu, 'the share menu opened with the PDF');
+
+  // A canister on the light table, dragged to the next stage.
+  adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
+  await tap('Lab');
+  const [x4, y4] = (await see('Loaded')).at; // the canister is under this heading
+  const [x5, y5] = (await see('Ready to develop')).at;
+  adb('shell', 'input', 'swipe', ...[x4, y4 + 150, x5, y5 + 300, 900].map(String));
+  await see('Finish this roll?');
+  await tap('Finish');
+  await see('Send to lab');
+  picture('9b-tablet-lab');
   console.log('Shots arrived:', frames.map((f) => [f.number, f.taken_at, f.lat, f.lng]));
 } catch (e) {
   if (there()) console.log(adb('logcat', '-d', '-s', 'AndroidRuntime:E').toString());

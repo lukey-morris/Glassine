@@ -194,26 +194,33 @@ private fun Tabs(tab: Tab, onTab: (Tab) -> Unit) {
 
 val Tab.icon get() = when (this) { Tab.CAMERAS -> Icons.Camera; Tab.STOCK -> Icons.Film; Tab.LAB -> Icons.Flask; Tab.SHEETS -> Icons.Sheet; Tab.STATS -> Icons.Chart }
 
+/** On every tab: whether it's synced, and the settings. */
+@Composable
+fun AppActions() {
+    val store = LocalStore.current
+    val nav = LocalNav.current
+    if (store.computer != null) SyncButton { nav.open(Screen.Sync) }
+    IconButton({ nav.open(Screen.Settings) }) { Icon(Icons.Settings, "Settings") }
+}
+/** One tab's own. */
+@Composable
+fun TabActions(tab: Tab) {
+    val store = LocalStore.current
+    val nav = LocalNav.current
+    // The meter's layout is the phone's, for now.
+    if (tab == Tab.CAMERAS && store.library.camerasInUse.isNotEmpty() && !LocalContext.current.isTablet) IconButton({ nav.open(Screen.Meter()) }) { Icon(Icons.Meter, "Light meter") }
+    if (tab == Tab.CAMERAS && store.library.canManageStock) IconButton({ nav.open(Screen.GearList) }) { Icon(Icons.Camera, "Gear") }
+    if (tab == Tab.STOCK) IconButton({ nav.open(Screen.AddFilm()) }) { Icon(Icons.Plus, "Add film") }
+}
+
 /** The tab's name under its buttons, or beside them where there's more width than height. */
 @Composable
 fun TabBar(tab: Tab) {
-    val store = LocalStore.current
-    val nav = LocalNav.current
-    val app = @Composable {
-        if (store.computer != null) SyncButton { nav.open(Screen.Sync) }
-        IconButton({ nav.open(Screen.Settings) }) { Icon(Icons.Settings, "Settings") }
-    }
-    val own = @Composable {
-        // The meter's layout is the phone's, for now.
-        if (tab == Tab.CAMERAS && store.library.camerasInUse.isNotEmpty() && !LocalContext.current.isTablet) IconButton({ nav.open(Screen.Meter()) }) { Icon(Icons.Meter, "Light meter") }
-        if (tab == Tab.CAMERAS && store.library.canManageStock) IconButton({ nav.open(Screen.GearList) }) { Icon(Icons.Camera, "Gear") }
-        if (tab == Tab.STOCK) IconButton({ nav.open(Screen.AddFilm()) }) { Icon(Icons.Plus, "Add film") }
-    }
     @Composable fun Name(modifier: Modifier = Modifier) = Text(tab.label, modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge, maxLines = 1)
     Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(horizontal = GUTTER - 12.dp)) { // an icon has 12 of its own
-        if (LocalWidth.current >= 600.dp) Row(Modifier.heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) { Name(Modifier.padding(start = 12.dp).weight(1f)); own(); app() }
+        if (LocalWidth.current >= 600.dp) Row(Modifier.heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) { Name(Modifier.padding(start = 12.dp).weight(1f)); TabActions(tab); AppActions() }
         else {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { app(); Spacer(Modifier.weight(1f)); own() }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { AppActions(); Spacer(Modifier.weight(1f)); TabActions(tab) }
             Name(Modifier.padding(start = 12.dp, bottom = 6.dp))
         }
     }
