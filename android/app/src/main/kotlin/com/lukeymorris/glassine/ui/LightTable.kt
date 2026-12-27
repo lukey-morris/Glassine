@@ -150,8 +150,7 @@ fun LabBoard(details: (Roll) -> String) {
     // Scanned on the computer, which only sends them as contact sheets.
     val sheets = if (store.canAdd || !store.hasSheets) emptyList() else store.sheets.book.rolls.orEmpty().take(30)
     fun step(r: Roll, to: String) { nav.open(Screen.NextStep(r.id, to)) }
-    // Paired, finished rolls are looked at on the computer.
-    fun finished(r: Roll): (() -> Unit)? = if (store.canAdd && r.frames != null) { { nav.open(Screen.Finished(r.id)) } } else null
+    fun finished(r: Roll): (() -> Unit)? = if (r.frames != null) { { nav.open(Screen.Finished(r.id)) } } else null
     fun piece(r: Roll, details: List<String>, to: Map<Int, () -> Unit>, open: (() -> Unit)? = finished(r), actions: @Composable FlowRowScope.() -> Unit) =
         BoardRoll("${r.id}", r.film, details, to, open, { Canister(r, 92.dp) }, actions)
     fun of(status: String) = rolls.filter { it.status == status }

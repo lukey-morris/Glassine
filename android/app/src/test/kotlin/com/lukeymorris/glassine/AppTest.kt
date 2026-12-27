@@ -164,6 +164,7 @@ class AppTest {
     private fun pairingLink() = (desktop("/api/phone/pair", "POST") as JsonObject).of("url")!!.content
     /** As if the phone's camera app had read the code. */
     private fun open(link: String) { ui.runOnUiThread { activity.newIntent(Intent(Intent.ACTION_VIEW, link.toUri())) }; ui.waitForIdle() }
+    private fun fix(lat: Double, lng: Double) = Location(LocationManager.FUSED_PROVIDER).apply { latitude = lat; longitude = lng; accuracy = 8f; time = System.currentTimeMillis(); elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() }
     /** Waits for the store. Its timers run on a clock that only moves when told to. */
     private fun wait(what: String, ready: Store.() -> Boolean) = ui.waitUntil(what, 30_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)); context.store.ready() }
     private fun synced() = wait("synced") { sync == SyncState.Idle && unsent == 0 && notebook.syncedAt != null }
@@ -238,7 +239,7 @@ class AppTest {
         tap("Load")
         see("Log shot 1")
         ui.runOnUiThread {
-            gps.simulateLocation(Location(LocationManager.FUSED_PROVIDER).apply { latitude = -37.8136; longitude = 144.9631; accuracy = 8f; time = System.currentTimeMillis(); elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() })
+            gps.simulateLocation(fix(-37.8136, 144.9631))
         }
         wait("a location") { location.recent != null }
         assertEquals("Not set", set("Aperture"))
@@ -255,6 +256,19 @@ class AppTest {
         see("Frame 3")
         picture("15-frame")
         type("Notes", "From the phone")
+        // Move it. The map itself can't run here, but everything around it can.
+        tap("Change location")
+        see("Where was frame 3?")
+        see("Where it was saved")
+        fun window() = ShadowDialog.getLatestDialog().window!!
+        picture("15-move", window())
+        tap("Where I am now")
+        ui.runOnUiThread { gps.simulateLocation(fix(-37.8059, 144.9722)) }
+        ui.waitUntil("found", 15_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)); ui.onAllNodesWithText("37.80590° S, 144.97220° E").fetchSemanticsNodes().isNotEmpty() }
+        see("from where it was saved", true)
+        picture("15-moved", window())
+        tap("Set")
+        see("Save to keep it", true)
         tap("Save")
         back()
         synced()
@@ -311,6 +325,18 @@ class AppTest {
         tap("Save") // the lab used last is filled in
         see("Mark developed")
         picture("25-lab")
+        // A finished roll still opens, to correct a shot.
+        tapRow("HP5 Plus", "Hillvale")
+        see("3 frames", true)
+        picture("25-finished-roll")
+        tapRow("1", "f/4")
+        see("Frame 1")
+        tap("Change location")
+        tapLabel("Remove the location")
+        see("No location saved")
+        tap("Save")
+        see("3 frames", true)
+        back()
         synced()
         tap("Stats")
         see("Cost per frame", true)
@@ -323,7 +349,7 @@ class AppTest {
         assertEquals(listOf<Double?>(4.0, 4.0, 4.0), shots.map { it.of("aperture")?.asDouble })
         assertEquals(listOf<String?>("lens_id", "lens_id,aperture", "lens_id,aperture"), shots.map { it.of("assumed")?.asText })
         assertEquals("From the phone", shots[2].of("notes")?.asText)
-        assertEquals(List<Double?>(3) { -37.8136 }, shots.map { it.of("lat")?.asDouble })
+        assertEquals(listOf(null, -37.8136, -37.8059), shots.map { it.of("lat")?.asDouble })
         assertEquals(1, (shots[2]["exposures"] as JsonArray).size)
         assertEquals("Hillvale", roll.of("lab")?.asText)
         val stock = list("/api/rolls?status=in_stock").filter { it.of("stock_id") == roll.of("stock_id") }

@@ -10,6 +10,10 @@ import android.location.LocationManager
 import android.os.Build
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import com.lukeymorris.glassine.core.Spot
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToLong
 
 /** Keeps a recent position while a roll is on screen. Logging never waits for it. */
@@ -38,10 +42,27 @@ class LocationFinder(private val context: Context) {
     @SuppressLint("MissingPermission") // checked by `allowed`
     fun start() {
         if (!allowed) return
-        val all = manager.allProviders
-        val use = if (Build.VERSION.SDK_INT >= 31 && LocationManager.FUSED_PROVIDER in all) listOf(LocationManager.FUSED_PROVIDER)
-        else listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).filter { it in all }
-        for (p in use) manager.requestLocationUpdates(p, 5000, 10f, listener, context.mainLooper)
+        for (p in providers()) manager.requestLocationUpdates(p, 5000, 10f, listener, context.mainLooper)
     }
     fun stop() = manager.removeUpdates(listener)
+
+    private fun providers(): List<String> {
+        val all = manager.allProviders
+        return if (Build.VERSION.SDK_INT >= 31 && LocationManager.FUSED_PROVIDER in all) listOf(LocationManager.FUSED_PROVIDER)
+        else listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).filter { it in all }
+    }
+
+    /** Where the phone is, found afresh. Null when that takes too long. */
+    @SuppressLint("MissingPermission")
+    suspend fun here(): Spot? {
+        if (!allowed) return null
+        val found = MutableStateFlow<Location?>(null)
+        val once = LocationListener { l -> if (l.hasAccuracy() && l.accuracy < (found.value?.accuracy ?: 1000f)) found.value = l }
+        try {
+            for (p in providers()) manager.requestLocationUpdates(p, 1000, 0f, once, context.mainLooper)
+            // The first answer can be rough, so it waits a while for a good one.
+            withTimeoutOrNull(15_000) { found.first { it != null && it.accuracy <= 30 } }
+        } finally { manager.removeUpdates(once) }
+        return found.value?.let { Spot(it.latitude, it.longitude) }
+    }
 }

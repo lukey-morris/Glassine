@@ -11,9 +11,10 @@ Out in the field, it also has:
 - **Light meter**, on phones: reads the light with the phone's camera, for the whole scene or a spot you place as a shadow, mid-tone or highlight. It reads once and keeps the settings, or follows the light with **Live**. One dial has every aperture and shutter pair for it. Use the settings, or log the shot from there. **Match another meter** corrects every reading. No picture is saved.
 - **Long exposure**: the time a film needs once the meter says a second or more, from the maker's own data sheet, with a timer that logs the frame.
 - **Without opening the app**: a home screen widget with the frame count and a button that logs the next frame, a **Log a shot** tile for Quick Settings, and the same on a long press of the app's icon. These shots have no location.
+- **Locations**: open a frame to see where it was taken. **Change location** moves it: slide the map, search for a place, copy another frame or use where you are now. Finished rolls open too. The map comes from [OpenFreeMap](https://openfreemap.org), which sees the area you look at. The search is whatever looks up addresses on your phone, which on most phones is Google's. Without one there's no search box.
 - **Shot log**: share a roll, or every roll on the phone, as a CSV spreadsheet.
 
-It uses none of Google's services, so it also works on phones without them.
+It doesn't need Google's services, so it also works on phones without them.
 
 On a tablet, the tabs are words across the top and what you open stays beside its list:
 
@@ -25,8 +26,6 @@ On a tablet, the tabs are words across the top and what you open stays beside it
 
 A window narrower than 600 dp, such as beside another app, gets the phone's layout, and so does a phone on its side.
 
-What differs from the iPhone app: a frame's location opens in your maps app, instead of showing a small map.
-
 ## Test it
 
 The app is being tested now, and download links will be added here when they're available. To be a tester, email hello@lukeymorris.com and say which devices you have. See [Be a tester](../README.md#be-a-tester).
@@ -36,6 +35,7 @@ The app is being tested now, and download links will be added here when they're 
 In Glassine on your computer, open **Settings**, turn on sync and choose **Pair an iPhone or iPad**. That code works for Android too. Scan it from the app.
 
 - Stock, Lab, Stats and Gear need desktop version 0.5.0 or later.
+- Opening finished rolls that weren't logged on this phone needs a desktop version newer than 1.3.0.
 - Taking a phone's own rolls across to the computer needs desktop version 0.6.4 or later. With an older one the app says so and keeps them.
 
 ## Contact sheets on a tablet
@@ -75,6 +75,7 @@ The app tests tap through the real app against a real desktop server (`scripts/i
 - `app/`: the screens, camera, location and network. `ui/Wide.kt` puts the same screens beside each other on a tablet.
 - The look: `ui/Theme.kt` has the colours and lettering, `ui/Parts.kt` the rows and underlined actions, `ui/Scales.kt` the scales to slide and `ui/Bed.kt` the light table, which is only for film. `ui/Canister.kt` draws each film in its real colours, the same as the desktop and iPhone apps, so change a colour in all of them. The 32 main films are in the code and 156 more in `src/main/resources/canisters.txt`, which is the same file in every app. Any other film wears its brand's usual colours, or plain grey if the brand has none.
 - The light meter: `core/.../LightMeter.kt` is the arithmetic and mirrors the iPhone's, `ui/LightReader.kt` the camera and `ui/Meter.kt` the screen.
+- The map: `ui/SpotPicker.kt`, drawn by MapLibre. `src/main/assets/map-*.json` are the desktop's map style (`web/src/mapstyle.js`), so run `node scripts/android-map.js` after changing that. The map's own code is most of the app's size.
 - `Outside.kt`: the widget, the tile and the shortcut. They use the same `Store` as the screens.
 - Contact sheets: `core/.../Marks.kt` and `Sheets.kt` mirror the ones in `ios/Core`, and `ui/MarkDrawing.kt` has to draw a mark as `web/src/Marks.jsx` does. `ui/MarkCanvas.kt` handles the pen and fingers, and `SheetStore.kt` keeps the sheets, apart from the shots.
 - `core/src/main/resources/films.txt` is made from the desktop's film list by `node scripts/android-films.js`.
