@@ -1,7 +1,6 @@
 // The Map tab's look: OpenFreeMap's OpenStreetMap data drawn in Glassine's own greys, light or dark,
 // so the only colour on the map is the frames. Field names are from https://openmaptiles.org/schema/.
-import { feature } from 'topojson-client';
-import land from 'world-atlas/land-110m.json';
+// The Android app has a copy of it: run `node scripts/android-map.js` after changing it.
 
 const HOST = 'https://tiles.openfreemap.org';
 const COLOURS = {
@@ -13,24 +12,8 @@ const name = ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name:
 const by = (...stops) => ['interpolate', ['exponential', 1.5], ['zoom'], ...stops];
 const is = (...classes) => ['match', ['get', 'class'], classes, true, false];
 
-/** Fiji and far-east Russia cross the 180° line. Without this their outlines are drawn back across the whole map. */
-function unwrap(ring) {
-  let shift = 0;
-  const out = ring.map(([x, y], i) => {
-    const jump = i ? x - ring[i - 1][0] : 0;
-    if (Math.abs(jump) > 180) shift -= Math.sign(jump) * 360;
-    return [x + shift, y];
-  });
-  return shift ? ring : out; // Antarctica goes all the way round, so it's fine as it is
-}
-const coast = (() => {
-  const f = feature(land, land.objects.land);
-  const fix = (g) => ({ ...g, coordinates: g.type === 'Polygon' ? g.coordinates.map(unwrap) : g.coordinates.map((p) => p.map(unwrap)) });
-  return f.type === 'Feature' ? { ...f, geometry: fix(f.geometry) } : { ...f, features: f.features.map((x) => ({ ...x, geometry: fix(x.geometry) })) };
-})();
-
-/** `online` false: the detailed map can't be reached, so draw the coastlines that come with the app. */
-export function mapStyle(theme, online) {
+/** `online` false: the detailed map can't be reached, so draw `coast`, the coastlines that come with the app. */
+export function mapStyle(theme, online, coast) {
   const c = COLOURS[theme];
   const layer = (id, type, source, extra) => ({ id, type, source: 'map', 'source-layer': source, ...extra });
   const line = (id, source, filter, color, width, extra = {}) => layer(id, 'line', source, {

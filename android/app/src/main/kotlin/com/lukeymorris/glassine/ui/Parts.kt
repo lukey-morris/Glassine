@@ -293,7 +293,7 @@ fun Notice(text: String, danger: Boolean = false) = Row(
 
 /** Shown where a computer on an older version can't send what this screen needs. */
 @Composable
-fun UpdateNote(what: String) = Notice("To $what, update Glassine on your computer to 0.5.0 or later, then sync.")
+fun UpdateNote(what: String, version: String = "0.5.0 or later") = Notice("To $what, update Glassine on your computer to $version, then sync.")
 
 /** Shares a roll's shot log as a spreadsheet, or every roll's. */
 @Composable

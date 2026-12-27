@@ -2,6 +2,7 @@
 import { Map as MapGL, AttributionControl, NavigationControl, setWorkerUrl } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { coast } from './coast.js';
 import { mapStyle } from './mapstyle.js';
 import { resolvedTheme, onThemeChange } from './theme.js';
 
@@ -11,7 +12,7 @@ setWorkerUrl(workerUrl); // served by Glassine itself
 export function makeMap(container, onReach, { compact = false, ...options } = {}) {
   let online = true, theme = resolvedTheme();
   const m = new MapGL({
-    container, style: mapStyle(theme, online), minZoom: 1, maxZoom: 19,
+    container, style: mapStyle(theme, online, coast), minZoom: 1, maxZoom: 19,
     dragRotate: false, pitchWithRotate: false, touchPitch: false, attributionControl: false, ...options,
   });
   m.touchZoomRotate.disableRotation();
@@ -25,7 +26,7 @@ export function makeMap(container, onReach, { compact = false, ...options } = {}
     if (m.isStyleLoaded()) paint(); else m.once('idle', paint);
   };
   // Coastlines come with the app, so the map still makes sense with no connection.
-  const paint = () => m.setStyle(mapStyle(theme, online), { diff: true });
+  const paint = () => m.setStyle(mapStyle(theme, online, coast), { diff: true });
   m.on('error', (e) => { if (e.sourceId === 'map' || /openfreemap|fetch/i.test(e.error?.message + e.error?.url)) reach(false); });
   m.on('data', (e) => { if (e.sourceId === 'map' && e.tile?.state === 'loaded') reach(true); });
   const offTheme = onThemeChange(() => { theme = resolvedTheme(); paint(); });

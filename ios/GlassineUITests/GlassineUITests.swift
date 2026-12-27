@@ -276,6 +276,33 @@ final class GlassineUITests: XCTestCase {
         XCTAssertTrue(map.exists, app.debugDescription)
         sleep(4) // for the map's pictures
         shot("5-map")
+
+        // Move it: slide the map, then find a place.
+        let spot = app.staticTexts["spot"]
+        reach(app.buttons["changeLocation"], in: app)
+        XCTAssertTrue(spot.waitForExistence(timeout: 8), app.debugDescription)
+        let before = spot.label
+        sleep(3) // for the map's pictures
+        shot("5-move")
+        let middle = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.press(forDuration: 0.1, thenDragTo: middle.withOffset(CGVector(dx: -60, dy: 60)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertNotEqual(spot.label, before, "sliding the map moves the shot")
+        let moved = spot.label
+        app.buttons["Same as frame 2"].tap()
+        XCTAssertNotEqual(spot.label, moved)
+        let find = app.textFields["findPlace"]
+        find.tap()
+        find.typeText("Flinders Street Station")
+        if app.buttons["place"].firstMatch.waitForExistence(timeout: 15) { // needs the internet
+            shot("5-find")
+            app.buttons["place"].firstMatch.tap()
+            sleep(3)
+            shot("5-found")
+        } else { find.typeText("\n") }
+        middle.press(forDuration: 0.1, thenDragTo: middle.withOffset(CGVector(dx: 60, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        tap(app.navigationBars.buttons["Done"], toOpen: app.navigationBars["Frame 3"], in: app)
+        XCTAssertTrue(labelled("Save to keep it", in: app).waitForExistence(timeout: 5), app.debugDescription)
+        shot("5-moved")
         reach(notes, in: app)
         notes.typeText("From the phone")
         shot("5-frame")
@@ -351,6 +378,18 @@ final class GlassineUITests: XCTestCase {
         tap(app.buttons["Send to lab"], toOpen: app.textFields["lab"], in: app)
         app.navigationBars.buttons["Save"].tap() // the lab used last is filled in
         XCTAssertTrue(app.buttons["Mark developed"].waitForExistence(timeout: 5), app.debugDescription)
+
+        // A finished roll still opens, to correct a shot.
+        let row = app.descendants(matching: .any)["finished-Ilford HP5 Plus"].firstMatch
+        tap(row, toOpen: app.buttons["frame-1"].firstMatch, in: app)
+        shot("13-finished-roll")
+        tap(app.buttons["frame-1"].firstMatch, toOpen: app.navigationBars["Frame 1"], in: app)
+        reach(app.buttons["changeLocation"], in: app)
+        XCTAssertTrue(spot.waitForExistence(timeout: 8), app.debugDescription)
+        tap(app.buttons["Remove the location"], toOpen: labelled("No location saved", in: app), in: app)
+        app.navigationBars.buttons["Save"].tap()
+        XCTAssertTrue(app.buttons["frame-1"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        app.navigationBars["Ilford HP5 Plus"].buttons.firstMatch.tap()
 
         app.tabBars.buttons["Stats"].tap()
         for _ in 0..<4 where !labelled("Cost per frame", in: app).waitForExistence(timeout: 4) { app.swipeUp() } // off the bottom of a small screen

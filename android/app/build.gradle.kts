@@ -11,9 +11,11 @@ android {
         applicationId = "com.lukeymorris.glassine"
         minSdk = 28
         targetSdk = 36
-        versionCode = 6
+        versionCode = 7
         versionName = "1.3.0"
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") } // for the map
     }
+    packaging.jniLibs.useLegacyPackaging = true // squeezed, or the map would make the download three times as big
     // Test builds install beside a released app, and over an earlier test build if they're signed with the same key.
     val testKey = System.getenv("GLASSINE_TEST_KEYSTORE")
     if (testKey != null) signingConfigs.getByName("debug").storeFile = file(testKey)
@@ -60,6 +62,8 @@ dependencies {
     // Drawing on contact sheets: where the pen will be next, and frames that TalkBack can find.
     implementation("androidx.input:input-motionprediction:1.0.0")
     implementation("androidx.customview:customview:1.2.0")
+    // The map for moving a shot. Its tiles come from OpenFreeMap, not Google.
+    implementation("org.maplibre.gl:android-sdk:13.8.1")
 
     testImplementation(kotlin("test-junit"))
     testImplementation("org.robolectric:robolectric:4.18.1")

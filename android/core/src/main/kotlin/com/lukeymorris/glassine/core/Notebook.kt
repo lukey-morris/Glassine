@@ -229,7 +229,7 @@ data class Notebook(
     /** A fresh copy from the computer. Returns the files of sent photos whose rolls are finished. */
     fun refresh(lib: Library, at: Instant): List<String> {
         val own = ownThings
-        // The computer doesn't send the frames of finished rolls, so keep the ones that are here.
+        // Desktop 1.3.0 and earlier don't send the frames of finished rolls, so keep the ones that are here.
         val frames = synced.shot.filter { it.frames != null }.associate { it.id to it.frames }
         synced = lib.copy(developing = lib.developing?.map { if (it.frames == null) it.copy(frames = frames[it.id]) else it })
         syncedAt = at.toEpochMilli()
