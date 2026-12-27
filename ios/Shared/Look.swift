@@ -72,6 +72,9 @@ struct CanisterView: View {
                 draw(w.color)
             }
 
+            // An edge, so a black label doesn't disappear on a dark screen.
+            if format != "sheet", c.environment.colorScheme == .dark { c.stroke(format == "120" ? box(13.4, 25, 65.2, 90) : box(9, 25, 74, 90), with: .color(metal), lineWidth: 1) }
+
             // Round, with light from the left.
             guard format != "sheet" else { return }
             let shine = Gradient(stops: [.init(color: .black.opacity(0.3), location: 0), .init(color: .black.opacity(0.04), location: 0.14), .init(color: .white.opacity(0.3), location: 0.27), .init(color: .white.opacity(0), location: 0.44),

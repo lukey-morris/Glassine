@@ -24,8 +24,8 @@ public struct Canister: Equatable, Sendable {
 
     /// `film` is the maker and name, like "Kodak Portra 400". A film that hasn't been matched wears its brand's usual colours, or plain grey.
     public init(film: String) {
-        let look = Self.looks[film] ?? Self.usual(film)
-        var l = 9.0, r = 83.0, name = look.name ?? look.ink, number = look.ink, nameY = 58.0, numberY = 91.0
+        let look = Self.looks[film] ?? Self.more[film.lowercased()] ?? Self.usual(film)
+        var l = 9.0, r = 83.0, name = look.name ?? look.ink, number = look.number ?? look.ink, nameY = 58.0, numberY = 91.0
         func block(_ x: Double, _ y: Double, _ w: Double, _ h: Double, _ c: UInt32, fade: UInt32? = nil) { blocks.append(Block(x, y, w, h, c, fade: fade)) }
         switch look.kind {
         case .pro: block(9, 25, 74, 90, Self.black); block(9, 25, 21, 90, Self.yellow); l = 30
@@ -36,7 +36,8 @@ public struct Canister: Equatable, Sendable {
         case .provia: block(9, 25, 74, 90, 0x3F9F38); block(9, 43, 74, 52, 0x2622A6); block(9, 25, 13, 90, Self.white); l = 22; nameY = 60; numberY = 87
         case .foma(let n): block(9, 25, 74, 90, 0x26378F); block(70, 25, 8, 90, Self.white); r = 70; number = n
         case .plain, .holes, .pin, .lines:
-            block(9, 25, 74, 90, look.bg)
+            block(9, 25, 74, 90, look.bg, fade: look.fade)
+            if let two = look.two { block(9, 62, 74, 53, two); nameY = 53 }
             if let s = look.spine { let w = look.wide ? 21.0 : 13; block(9, 25, w, 90, s); l = 9 + w }
             if let e = look.end { let w = look.wide ? 7.0 : 11; block(83 - w, 25, w, 90, e); r = 83 - w }
         }
@@ -56,7 +57,7 @@ public struct Canister: Equatable, Sendable {
     }
 
     /// Whether the film's own colours are known.
-    public static func isMatched(_ film: String) -> Bool { looks[film] != nil }
+    public static func isMatched(_ film: String) -> Bool { looks[film] != nil || more[film.lowercased()] != nil }
 
     private static let yellow: UInt32 = 0xF2B430, black: UInt32 = 0x1C1C1E, white: UInt32 = 0xF4F4F1, silver: UInt32 = 0xCDD0D6
 
@@ -110,9 +111,34 @@ public struct Canister: Equatable, Sendable {
         var short: String, iso: Int?
         var kind = Kind.plain
         var bg: UInt32 = black, ink: UInt32 = 0xFFFFFF
-        var name: UInt32?, spine: UInt32?, end: UInt32?
+        var name: UInt32?, spine: UInt32?, end: UInt32?, number: UInt32?, two: UInt32?, fade: UInt32?
         var wide = false
     }
+    private static let more: [String: Look] = {
+        var all: [String: Look] = [:]
+        for line in CanisterColours.text.split(separator: "\n") {
+            let parts = line.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }
+            guard let film = parts.first, !film.isEmpty else { continue }
+            var look = Look(short: short(film), iso: speed(film))
+            for part in parts.dropFirst() {
+                let pair = part.split(separator: "=")
+                guard pair.count == 2, let c = UInt32(pair[1], radix: 16) else { continue }
+                switch pair[0] {
+                case "bg": look.bg = c
+                case "two": look.two = c
+                case "fade": look.fade = c
+                case "ink": look.ink = c
+                case "name": look.name = c
+                case "num": look.number = c
+                case "spine": look.spine = c
+                case "right": look.end = c
+                default: break
+                }
+            }
+            all[film.lowercased()] = look
+        }
+        return all
+    }()
     private static let looks: [String: Look] = {
         let ilford = { (short: String, iso: Int, kind: Kind, name: UInt32, spine: UInt32) in Look(short: short, iso: iso, kind: kind, bg: white, ink: black, name: name, spine: spine) }
         let gold = { (short: String, iso: Int, kind: Kind) in Look(short: short, iso: iso, kind: kind, bg: yellow, ink: black, spine: black) }

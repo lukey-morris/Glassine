@@ -50,7 +50,7 @@ struct SettingDial: View {
             .scrollTargetLayout()
         }
         .scrollIndicators(.hidden)
-        .scrollTargetBehavior(.viewAligned)
+        .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
         .scrollPosition(id: $at, anchor: .center)
         .contentMargins(.horizontal, max(0, (width - stop) / 2), for: .scrollContent)
         .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.18), .init(color: .black, location: 0.82), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing) }

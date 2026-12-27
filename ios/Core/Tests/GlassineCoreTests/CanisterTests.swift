@@ -4,7 +4,7 @@ import XCTest
 final class CanisterTests: XCTestCase {
     func testEveryMatchedFilmIsInTheList() {
         let matched = Film.all.filter { Canister.isMatched($0.title) }
-        XCTAssertEqual(matched.count, 32)
+        XCTAssertEqual(matched.count, 188)
         for f in matched { XCTAssertEqual(Canister(film: f.title).blocks.isEmpty, false, f.title) }
     }
 
@@ -24,6 +24,9 @@ final class CanisterTests: XCTestCase {
         // The brand's colours, and the range's where the brand has several.
         XCTAssertEqual(Canister(film: "Agfa APX 25").blocks.map(\.color), [0xD8451F])
         XCTAssertEqual(Canister(film: "Kodak Vision3 500T").blocks.map(\.color), [0x1C1C1E, 0xF2B430])
+        XCTAssertEqual(Canister(film: "Rollei RPX 25").words.map(\.color), [0xF5D638, 0xF5D638])
+        XCTAssertEqual(Canister(film: "Konica Centuria 100").blocks.map(\.color), [0xC8283C, 0x22409A])
+        XCTAssertEqual(Canister(film: "Yodica Vega").blocks.first?.fade, 0xD0522C)
         XCTAssertEqual(Canister(film: "Kodak Verichrome Pan").blocks.map(\.color), [0xCDD0D6, 0xF2B430])
     }
 }
