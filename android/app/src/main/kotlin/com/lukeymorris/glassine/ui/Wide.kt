@@ -1,12 +1,21 @@
 package com.lukeymorris.glassine.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -56,26 +65,23 @@ fun firstPane(tab: Tab, store: Store, last: List<Screen>, width: Dp): Screen? = 
     else -> null
 }
 
-/** The tabs down the side, and what's open in the chosen one. [open] is what [panes] or [firstPane] gave. */
+/** The tabs across the top, and what's open in the chosen one. [open] is what [panes] or [firstPane] gave. */
 @Composable
 fun WideTabs(tab: Tab, onTab: (Tab) -> Unit, open: List<Screen>, states: SaveableStateHolder, width: Dp) {
     val store = LocalStore.current
     val nav = LocalNav.current
     fun choose(t: Tab) { if (t != tab) { nav.home(); onTab(t) } }
     BackHandler(tab != store.startPage) { choose(store.startPage) }
-    Row(Modifier.fillMaxSize()) {
-        NavigationRail(containerColor = MaterialTheme.colorScheme.background) {
-            Spacer(Modifier.weight(1f))
-            for (t in store.tabs) NavigationRailItem(t == tab, { choose(t) }, { Icon(t.icon, null) }, label = { Text(t.label) })
-            Spacer(Modifier.weight(1f))
-        }
-        // The rail and the bar have already kept clear of these edges.
-        BoxWithConstraints(Modifier.weight(1f).consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))) {
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+        TopLine(tab, ::choose, width)
+        BoxWithConstraints(Modifier.weight(1f)) {
             val across = maxWidth
             if (tab == Tab.SHEETS) Sheets(open.firstOrNull() as? Screen.Sheet, states, width, across)
             else Column {
-                TabBar(tab)
-                Row(Modifier.weight(1f).consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))) {
+                // Above both the list and the film, as it's about all of them.
+                val stock = store.library.inStock
+                if (tab == Tab.STOCK && open.isNotEmpty() && hasExpiryLine(stock)) Bed(Modifier.padding(horizontal = GUTTER, vertical = 4.dp), PaddingValues(horizontal = 24.dp, vertical = 14.dp)) { ExpiryLine(stock, height = 64.dp) }
+                Row(Modifier.weight(1f)) {
                     val first = open.firstOrNull()
                     when {
                         tab == Tab.CAMERAS && store.library.camerasInUse.isNotEmpty() -> Cameras(first as? Screen.RollLog, open.getOrNull(1) as? Screen.EditFrame, states, width, across)
@@ -90,6 +96,25 @@ fun WideTabs(tab: Tab, onTab: (Tab) -> Unit, open: List<Screen>, states: Saveabl
             }
         }
     }
+}
+
+/** The tabs as words, with a yellow line under where you are. */
+@Composable
+private fun TopLine(tab: Tab, onTab: (Tab) -> Unit, width: Dp) = Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = GUTTER - 12.dp, end = GUTTER - 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    if (width >= 900.dp) Text("Glassine", Modifier.padding(start = 12.dp, end = 20.dp), style = MaterialTheme.typography.titleMedium)
+    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup()) {
+        for (t in LocalStore.current.tabs) {
+            val on = t == tab
+            val yellow = MaterialTheme.colorScheme.tertiary
+            Box(
+                Modifier.heightIn(min = 48.dp).selectable(on, role = Role.Tab) { onTab(t) }.padding(horizontal = 12.dp)
+                    .drawBehind { if (on) drawRect(yellow, Offset(0f, size.height - 8.dp.toPx()), Size(size.width, 2.5.dp.toPx())) },
+                Alignment.Center,
+            ) { Text(t.label, style = MaterialTheme.typography.titleMedium, color = if (on) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
+    TabActions(tab)
+    AppActions()
 }
 
 @Composable
@@ -116,7 +141,6 @@ private fun RowScope.Cameras(roll: Screen.RollLog?, chosen: Screen.EditFrame?, s
     }
 }
 
-/** The sheet has the whole height, with a bar of its own, so there's as much as possible to draw on. */
 @Composable
 private fun Sheets(open: Screen.Sheet?, states: SaveableStateHolder, width: Dp, across: Dp) {
     val nav = LocalNav.current
@@ -124,7 +148,7 @@ private fun Sheets(open: Screen.Sheet?, states: SaveableStateHolder, width: Dp, 
     var listed by rememberSaveable { mutableStateOf(true) }
     val list = if (!columns) across else if (listed || open == null) 320.dp else 0.dp
     Row {
-        if (list > 0.dp && (columns || open == null)) Part(list, pane = columns) { Column { TabBar(Tab.SHEETS); Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))) { TabBody(Tab.SHEETS, open) } } }
+        if (list > 0.dp && (columns || open == null)) Part(list, pane = columns) { TabBody(Tab.SHEETS, open) }
         if (open != null) Part(if (columns) across - list else across) { Kept(states, 1, open) { if (columns) SheetScreen(open.rollId, null) { listed = !listed } else SheetScreen(open.rollId, nav::home) } }
         else if (columns) Part(across - list) { Box(Modifier.safeDrawingPadding()) { Empty(Icons.Sheet, "No roll chosen", "Choose a roll to see its contact sheet.") } }
     }

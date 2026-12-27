@@ -15,11 +15,12 @@ Out in the field, it also has:
 
 It uses none of Google's services, so it also works on phones without them.
 
-On a tablet, the tabs move to the side and what you open stays beside its list:
+On a tablet, the tabs are words across the top and what you open stays beside its list:
 
 - **Cameras**: your cameras, the open roll and one of its frames. A new shot's details open as soon as you log it. Choosing another frame, or turning the tablet, saves what you changed.
-- **Stock**: your films, and the rolls of the one you choose.
-- **Lab** and **Stats** are laid out side by side.
+- **Stock**: your films lined up by expiry date, and the rolls of the one you choose.
+- **Lab**: your rolls on a light table. Drag a canister to the roll's next stage, or tap the words under it. Nothing changes until you save that step.
+- **Stats** are laid out side by side.
 - **Sheets**: your scanned rolls from the computer, to draw on with a pen. See below.
 
 A window narrower than 600 dp, such as beside another app, gets the phone's layout, and so does a phone on its side.
@@ -39,6 +40,8 @@ Needs a paired computer with desktop version 1.1.0 or later, and the same Wi-Fi.
 
 - A pen draws in red, white or yellow, or draws a crop. Fingers scroll and pinch, and tapping a frame opens it large, with Pick, Reject and stars. Turn on **Finger** to draw without a pen.
 - The pen's eraser end, or its button held down, rubs marks out.
+- Picks are ringed in red pencil and rejects are crossed out. Rings and crosses are not marks, so the eraser leaves them.
+- The **Loupe** enlarges what's under it. Slide it with a finger or the pen, or tap it to open that frame.
 - **Share** makes a PDF or a picture, with or without the marks.
 - Your scans are never changed. The marks also show on your computer and on an iPad.
 

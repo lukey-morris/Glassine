@@ -4,10 +4,14 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PointF
+import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.Typeface
+import android.graphics.Shader
 import android.os.Bundle
 import android.text.TextPaint
 import android.text.TextUtils
@@ -20,6 +24,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.OverScroller
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.customview.widget.ExploreByTouchHelper
@@ -39,12 +44,14 @@ sealed interface MarkTool {
     data class Pen(val colour: Mark.Colour) : MarkTool
     data class Crop(val colour: Mark.Colour) : MarkTool
     data object Eraser : MarkTool
+    /** Draws nothing: a magnifying glass to slide over the film. */
+    data object Loupe : MarkTool
 }
 
 /**
  * A contact sheet to draw on: strips of film as on the computer, with the marks on top. Or one frame, large.
  * A pen draws while fingers scroll and pinch. With [finger] on, one finger draws and two scroll.
- * A pen's eraser end, or its button held down, rubs out.
+ * A pen's eraser end, or its button held down, rubs out. With the loupe out, one finger or the pen moves it.
  */
 @SuppressLint("ViewConstructor") // only made in code
 class MarkCanvas(context: Context, private var place: Float) : FrameLayout(context) {
@@ -59,7 +66,7 @@ class MarkCanvas(context: Context, private var place: Float) : FrameLayout(conte
 
     private val d = resources.displayMetrics.density
     private val sheet = Layer { drawSheet(it) }
-    private val top = Layer { c -> live?.draw(c, liveAt) }
+    private val top = Layer { c -> live?.draw(c, liveAt); if (tool == MarkTool.Loupe && roll != null) drawLoupe(c) }
 
     private var roll: SheetRoll? = null
     private var wanted = emptyList<SheetFrame>()
@@ -108,7 +115,7 @@ class MarkCanvas(context: Context, private var place: Float) : FrameLayout(conte
     // Showing
 
     /** Without a roll, the one frame is shown large. [bottom] is left clear for the tools, in pixels. */
-    fun show(roll: SheetRoll?, frames: List<SheetFrame>, picture: (SheetFrame) -> Bitmap?, tool: MarkTool, finger: Boolean, showMarks: Boolean, faint: Int, behind: Int, bottom: Float) {
+    fun show(roll: SheetRoll?, frames: List<SheetFrame>, picture: (SheetFrame) -> Bitmap?, tool: MarkTool, finger: Boolean, showMarks: Boolean, bed: Lamp?, bottom: Float) {
         val stale = this.roll != roll || wanted.map { it.id } != frames.map { it.id } || this.bottom != bottom
         this.roll = roll
         wanted = frames
@@ -116,8 +123,7 @@ class MarkCanvas(context: Context, private var place: Float) : FrameLayout(conte
         this.finger = finger
         this.showMarks = showMarks
         this.bottom = bottom
-        caption.color = faint
-        hole.color = behind
+        if (bed != null && bed != this.bed) { this.bed = bed; caption.color = bed.faint.toArgb(); lit = null }
         this.picture = picture
         if (stale) arrange()
         for ((cell, f) in cells.zip(frames)) {
@@ -126,7 +132,9 @@ class MarkCanvas(context: Context, private var place: Float) : FrameLayout(conte
             if (p != null && p !== cell.picture) cell.fit(p)
             if (mode != Mode.DRAW) cell.reset() // a line in progress isn't lost if a sync arrives meanwhile
         }
+        if (mode == Mode.LOUPE && tool != MarkTool.Loupe) mode = Mode.IGNORE
         sheet.invalidate()
+        top.invalidate()
         reader.invalidateRoot()
     }
     private var picture: (SheetFrame) -> Bitmap? = { null }
@@ -136,6 +144,8 @@ class MarkCanvas(context: Context, private var place: Float) : FrameLayout(conte
         cancel()
         zoom = 1f
         ox = 0f
+        lit = null
+        loupe = null
         arrange()
     }
 
@@ -179,35 +189,128 @@ class MarkCanvas(context: Context, private var place: Float) : FrameLayout(conte
 
     // Drawing the sheet
 
-    private val film = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF0F0E0D.toInt() }
-    private val hole = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var bed = Lamp.LIGHT
+    /** The light under the film, brightest in the middle. */
+    private var lit: Paint? = null
+    private fun light(): Paint = lit ?: Paint().also { p ->
+        p.shader = RadialGradient(0f, 0f, 1f, bed.light.map { it.toArgb() }.toIntArray(), Lamp.STOPS, Shader.TileMode.CLAMP)
+            .apply { setLocalMatrix(Matrix().apply { setScale(width * 1.2f, height * 0.9f); postTranslate(width * 0.5f, height * 0.4f) }) }
+        lit = p
+    }
+    private val sleeve = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val film = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF120F0D.toInt() }
+    private val hole = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFEEF4F6.toInt() }
     private val blank = Paint().apply { color = 0xFF242424.toInt() }
     private val smooth = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
-    private val print = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply { typeface = Typeface.MONOSPACE; textSize = 10 * d; color = 0xFFF2B84A.toInt() }
-    private val caption = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply { textSize = 12 * d; fontFeatureSettings = "tnum" }
+    private val print = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply { typeface = context.lettering(500); textSize = 11 * d; letterSpacing = 0.03f; color = 0xFFF0B35C.toInt() }
+    private val caption = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply { typeface = context.lettering(400); textSize = 13 * d; fontFeatureSettings = "tnum" }
     private val box = RectF()
 
-    private fun drawSheet(c: Canvas) {
+    /** The part of it between [above] and [below], measured down this view. */
+    private fun drawSheet(c: Canvas, above: Float = 0f, below: Float = height.toFloat()) {
+        if (roll != null) c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), light())
         c.save()
         c.translate(ox, oy)
         c.scale(zoom, zoom)
-        val from = -oy / zoom
-        val to = from + height / zoom
+        val from = (above - oy) / zoom
+        val to = (below - oy) / zoom
+        if (strips.isNotEmpty()) {
+            val pad = SLEEVE * d
+            box.set(strips.first().box.left - pad, strips.first().box.top - pad, strips.first().box.right + pad, strips.last().box.bottom + CAPTION * d + pad / 2)
+            sleeve.style = Paint.Style.FILL
+            sleeve.color = bed.sleeve.toArgb()
+            c.drawRoundRect(box, 4 * d, 4 * d, sleeve)
+            sleeve.style = Paint.Style.STROKE
+            sleeve.strokeWidth = d
+            sleeve.color = bed.line.toArgb()
+            c.drawRoundRect(box, 4 * d, 4 * d, sleeve)
+        }
         for (s in strips) if (s.box.bottom + CAPTION * d > from && s.box.top < to) drawStrip(c, s)
         for (cell in cells) if (cell.box.bottom > from && cell.box.top < to) {
             box.set(cell.at.x.toFloat(), cell.at.y.toFloat(), (cell.at.x + cell.at.width).toFloat(), (cell.at.y + cell.at.height).toFloat())
             cell.picture?.let { c.drawBitmap(it, null, box, smooth) } ?: c.drawRect(box, blank)
         }
         // Above every picture: marks can run over the next frame.
+        if (roll != null) for (cell in cells) if (cell.box.bottom > from && cell.box.top < to) drawFlag(c, cell)
         if (showMarks) for (cell in cells) for (m in cell.marks) m.draw(c, cell.at)
         c.restore()
     }
+
+    private val pencil = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeWidth = 2.6f * d; color = 0xFFE02A1F.toInt() }
+    private val flagLine = Path()
+    private val stretch = Matrix()
+
+    /** Picks are ringed in red pencil and rejects crossed out, as on the computer. */
+    private fun drawFlag(c: Canvas, cell: Cell) {
+        val path = when (cell.frame.flag) { 1 -> RING; -1 -> CROSS; else -> return }
+        val over = 6 * d
+        stretch.setScale(((cell.at.width + over * 2) / 100).toFloat(), ((cell.at.height + over * 2) / 70).toFloat())
+        stretch.postTranslate(cell.at.x.toFloat() - over, cell.at.y.toFloat() - over)
+        path.transform(stretch, flagLine)
+        c.drawPath(flagLine, pencil)
+    }
+
+    /** Where the loupe's middle is on this view, once it has been put down. */
+    private var loupe: PointF? = null
+    private val glass = Path()
+    private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
+    /** What's under its middle, larger. */
+    private fun drawLoupe(c: Canvas) {
+        val first = cells.firstOrNull() ?: return
+        val at = loupe ?: PointF(cells.getOrElse(1) { first }.box.centerX() * zoom + ox, first.box.centerY() * zoom + oy).also { loupe = it; keepLoupeInside() }
+        val r = LOUPE * d
+        // Its shadow on the film.
+        rim.strokeWidth = 5 * d
+        for (i in 1..4) { rim.color = 0x0E1E3040; c.drawCircle(at.x, at.y + 8 * d, r + (6 + i * 4) * d, rim) }
+        c.save()
+        glass.rewind()
+        glass.addCircle(at.x, at.y, r, Path.Direction.CW)
+        c.clipPath(glass)
+        c.translate(at.x, at.y)
+        c.scale(LARGER, LARGER)
+        c.translate(-at.x, -at.y)
+        drawSheet(c, at.y - r / LARGER, at.y + r / LARGER)
+        c.restore()
+        rim.strokeWidth = 8 * d
+        rim.color = 0xFFFDFDFD.toInt()
+        c.drawCircle(at.x, at.y, r + 4 * d, rim)
+        rim.strokeWidth = d
+        rim.color = 0xFFCFD8DC.toInt()
+        c.drawCircle(at.x, at.y, r + 8.5f * d, rim)
+        rim.color = 0x40000000
+        c.drawCircle(at.x, at.y, r, rim)
+    }
+    private fun keepLoupeInside() { loupe?.apply { x = x.coerceIn(0f, width.toFloat()); y = y.coerceIn(0f, height.toFloat()) } }
+    private fun holdLoupe(x: Float, y: Float) {
+        loupe = PointF(x + heldX, y + heldY)
+        keepLoupeInside()
+        top.invalidate()
+    }
+    private var heldX = 0f
+    private var heldY = 0f
+    /** Picks it up where it's touched, or brings it over, above the finger so that it can be seen. */
+    private fun grabLoupe(e: MotionEvent, i: Int) {
+        mode = Mode.LOUPE
+        device = e.deviceId
+        pointer = e.getPointerId(i)
+        startX = e.getX(i)
+        startY = e.getY(i)
+        val at = loupe
+        onLoupe = at != null && hypot(at.x - startX, at.y - startY) < (LOUPE + 8) * d
+        still = onLoupe
+        if (onLoupe) { heldX = at!!.x - startX; heldY = at.y - startY; return }
+        heldX = 0f
+        heldY = if (e.isPen(i) || e.getToolType(i) == MotionEvent.TOOL_TYPE_MOUSE) 0f else -LOUPE * 0.7f * d
+        holdLoupe(startX, startY)
+    }
+    private var onLoupe = false
 
     /** A strip of film with its edge print, and what was logged under each frame. The film is dark in light and dark mode. */
     private fun drawStrip(c: Canvas, s: Strip) {
         val roll = roll ?: return
         val b = s.box
-        c.drawRoundRect(b, 4 * d, 4 * d, film)
+        c.drawRect(b, film)
         if (Strips.of(roll).hasHoles) for (y in listOf(b.top + (EDGE - 9) * d, b.bottom - (EDGE - 3) * d)) {
             var x = b.left + 6 * d
             while (x < b.right - 14 * d) { c.drawRoundRect(x, y, x + 10 * d, y + 6 * d, 1.5f * d, 1.5f * d, hole); x += 20 * d }
@@ -216,7 +319,7 @@ class MarkCanvas(context: Context, private var place: Float) : FrameLayout(conte
             val f = cell.frame
             c.drawText("${f.number}", cell.box.left, b.top + 12 * d, print)
             if (roll.format == "35mm") "${f.number}A".let { c.drawText(it, cell.box.right - print.measureText(it), b.top + 12 * d, print) }
-            val line = listOf(flagText(f.flag, caption), "★".repeat((f.rating ?: 0).coerceIn(0, 5)), listOfNotNull(apertureText(f.aperture), f.shutter).joinToString("  ")).filter { it.isNotEmpty() }.joinToString(" ")
+            val line = listOf("★".repeat((f.rating ?: 0).coerceIn(0, 5)), listOfNotNull(apertureText(f.aperture), f.shutter).joinToString("  ")).filter { it.isNotEmpty() }.joinToString(" ")
             if (line.isNotEmpty()) c.drawText(TextUtils.ellipsize(line, caption, cell.box.width(), TextUtils.TruncateAt.END).toString(), cell.box.left, b.bottom + 17 * d, caption)
         }
         val step = if (s.cells.isEmpty()) return else s.cells[0].box.width() + GAP * d
@@ -228,7 +331,7 @@ class MarkCanvas(context: Context, private var place: Float) : FrameLayout(conte
 
     // Touches
 
-    private enum class Mode { NONE, IGNORE, MOVE, DRAW }
+    private enum class Mode { NONE, IGNORE, MOVE, DRAW, LOUPE }
     private var mode = Mode.NONE
     private var device = -1
     private var pointer = -1
@@ -254,8 +357,9 @@ class MarkCanvas(context: Context, private var place: Float) : FrameLayout(conte
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val i = e.actionIndex
         val starts = e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_POINTER_DOWN
+        if (starts && tool == MarkTool.Loupe && roll != null && (e.pointerCount == 1 || (e.isPen(i) && mode != Mode.LOUPE))) { cancel(); grabLoupe(e, i); return true }
         // The pen takes over from a palm or finger, and nothing takes over from the pen.
-        if (starts && e.isPen(i)) { if (mode != Mode.DRAW || !pen) { cancel(); startDrawing(e, i) }; return true }
+        if (starts && e.isPen(i) && tool != MarkTool.Loupe) { if (mode != Mode.DRAW || !pen) { cancel(); startDrawing(e, i) }; return true }
         if (mode == Mode.DRAW && pen && (e.deviceId != device || e.findPointerIndex(pointer) < 0)) return true
         if (mode != Mode.NONE && e.deviceId != device && e.actionMasked != MotionEvent.ACTION_DOWN) return true
         when (e.actionMasked) {
@@ -281,6 +385,11 @@ class MarkCanvas(context: Context, private var place: Float) : FrameLayout(conte
             MotionEvent.ACTION_MOVE -> when (mode) {
                 Mode.DRAW -> { addPoints(e); draw() }
                 Mode.MOVE -> move(e)
+                Mode.LOUPE -> e.findPointerIndex(pointer).takeIf { it >= 0 }?.let {
+                    if (still && hypot(e.getX(it) - startX, e.getY(it) - startY) < slop) return@let
+                    still = false
+                    holdLoupe(e.getX(it), e.getY(it))
+                }
                 else -> {}
             }
             MotionEvent.ACTION_POINTER_UP -> when (mode) {
@@ -290,6 +399,11 @@ class MarkCanvas(context: Context, private var place: Float) : FrameLayout(conte
             }
             MotionEvent.ACTION_UP -> when (mode) {
                 Mode.DRAW -> finish(e)
+                Mode.LOUPE -> {
+                    val tapped = still && e.eventTime - e.downTime < 500 && e.flags and MotionEvent.FLAG_CANCELED == 0
+                    cancel()
+                    if (tapped) loupe?.let { cellAt(it.x, it.y) }?.let { open?.invoke(it.frame) }
+                }
                 Mode.MOVE -> {
                     val tapped = still && e.eventTime - e.downTime < 500 && e.flags and MotionEvent.FLAG_CANCELED == 0
                     speed?.apply { addMovement(e); computeCurrentVelocity(1000, ViewConfiguration.get(context).scaledMaximumFlingVelocity.toFloat()) }
@@ -423,7 +537,7 @@ class MarkCanvas(context: Context, private var place: Float) : FrameLayout(conte
                 fun inside(p: Mark.Point) = Mark.Point(p.x.coerceIn(0.0, 1.0), p.y.coerceIn(0.0, at.height / at.width))
                 Mark.crop(t.colour, width * 0.6, inside(a.on()), inside(b.on()))
             }
-            MarkTool.Eraser -> null
+            MarkTool.Eraser, MarkTool.Loupe -> null
         }
     }
 
@@ -497,6 +611,14 @@ class MarkCanvas(context: Context, private var place: Float) : FrameLayout(conte
     }
     init { ViewCompat.setAccessibilityDelegate(this, reader) }
 
+    /** A mouse, or a pen held just above the glass, moves the loupe without touching. */
+    override fun onHoverEvent(e: MotionEvent): Boolean {
+        if (tool != MarkTool.Loupe || roll == null || mode != Mode.NONE || !(e.isPen(0) || e.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE)) return super.onHoverEvent(e)
+        heldX = 0f
+        heldY = 0f
+        holdLoupe(e.x, e.y)
+        return true
+    }
     override fun dispatchHoverEvent(e: MotionEvent) = reader.dispatchHoverEvent(e) || super.dispatchHoverEvent(e)
     override fun dispatchKeyEvent(e: KeyEvent) = reader.dispatchKeyEvent(e) || super.dispatchKeyEvent(e)
     override fun onFocusChanged(gain: Boolean, direction: Int, from: Rect?) { super.onFocusChanged(gain, direction, from); reader.onFocusChanged(gain, direction, from) }
@@ -521,6 +643,15 @@ class MarkCanvas(context: Context, private var place: Float) : FrameLayout(conte
         const val EDGE = 26f
         const val CAPTION = 24f
         const val BETWEEN = 12f
+        /** The sleeve's edge around the strips. */
+        const val SLEEVE = 10f
+        /** The loupe's radius, and how much larger things are in it. */
+        const val LOUPE = 105f
+        const val LARGER = 2.5f
+
+        // On a frame 100 wide and 70 high, from the design.
+        val RING = Path().apply { moveTo(14f, 5f); cubicTo(40f, 1f, 78f, 2f, 95f, 6f); rCubicTo(4f, 14f, 3f, 42f, 1f, 58f); rCubicTo(-22f, 4f, -66f, 4f, -91f, 1f); cubicTo(1f, 48f, 2f, 20f, 6f, 7f); rCubicTo(14f, -4f, 38f, -4f, 58f, -2f) }
+        val CROSS = Path().apply { moveTo(9f, 9f); cubicTo(36f, 28f, 66f, 47f, 92f, 62f); moveTo(91f, 8f); cubicTo(62f, 27f, 34f, 46f, 8f, 63f) }
     }
 }
 

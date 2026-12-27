@@ -96,8 +96,12 @@ fun RollScreen(rollId: Int, chosen: String? = null, back: () -> Unit) {
             else item { Group { roll.shots.reversed().forEachIndexed { i, f -> FrameRow(f, lib, f.clientId == chosen) { nav.open(Screen.EditFrame(rollId, f.clientId)) } } } }
         }
     }
-    if (finishing) Confirm("Finish this roll?", "${counted(roll.shots.size, "frame")} logged. The roll moves to the Lab tab, ready to develop.", "Finish", danger = false, { finishing = false }) { back(); store.finish(roll) }
+    if (finishing) FinishDialog(roll, { finishing = false }) { back(); store.finish(roll) }
 }
+
+@Composable
+fun FinishDialog(roll: Roll, onClose: () -> Unit, onFinish: () -> Unit) =
+    Confirm("Finish this roll?", "${counted(roll.shots.size, "frame")} logged. The roll moves to the Lab tab, ready to develop.", "Finish", danger = false, onClose, onFinish)
 
 @Composable
 private fun Controls(rollId: Int, roll: Roll, lib: Library) {

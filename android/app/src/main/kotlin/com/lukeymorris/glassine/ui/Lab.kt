@@ -51,11 +51,10 @@ fun LabTab(inside: PaddingValues) {
         }
     @Composable fun Section(title: String, list: List<Roll>, steps: List<Pair<String, String>>) = Rolls(title) {
         if (title == SCANNED && sheets.isNotEmpty()) {
-            for (r in sheets) OnTable(r.film, lib.stocks.firstOrNull { it.name == r.film }?.boxIso ?: 0, "35mm", sheetDetails(r)) { Pill("Open contact sheet") { nav.home(); nav.showTab(Tab.SHEETS); nav.open(Screen.Sheet(r.id)) } }
+            for (r in sheets) OnTable(r.film, r.boxIso, r.format, sheetDetails(r)) { Pill("Open contact sheet") { nav.home(); nav.showTab(Tab.SHEETS); nav.open(Screen.Sheet(r.id)) } }
             return@Rolls
         }
-        if (list.isEmpty()) Faint("None", Modifier.padding(vertical = 12.dp))
-        for (r in list) {
+               for (r in list) {
             val open = store.canAdd && r.frames != null // paired, finished rolls are looked at on the computer
             OnTable(r.film, r.boxIso, r.format, details(r), if (open) { { nav.open(Screen.Finished(r.id)) } } else null) {
                 steps.forEachIndexed { i, (text, to) -> Pill(text, main = i == 0) { nav.open(Screen.NextStep(r.id, to)) } }
@@ -68,17 +67,12 @@ fun LabTab(inside: PaddingValues) {
         Triple("Ready to scan", rolls.filter { it.status == "developed" }, if (store.canAdd) listOf("Mark scanned" to "scanned") else emptyList()),
         if (store.canAdd || sheets.isNotEmpty()) Triple(SCANNED, rolls.filter { it.status == "scanned" }.sortedByDescending { it.scannedOn }, emptyList()) else null,
     )
-    val width = LocalWidth.current
-    val wide = width >= 520.dp && (rolls.isNotEmpty() || sheets.isNotEmpty())
+    val wide = LocalWidth.current >= 520.dp && lib.canManageStock && (rolls.isNotEmpty() || sheets.isNotEmpty())
     Body(inside, full = wide) {
         if (!lib.canManageStock && store.notebook.syncedAt != null) item { UpdateNote("follow rolls to the lab and back") }
         else if (rolls.isEmpty() && sheets.isEmpty()) item { Empty(Icons.Flask, "Nothing to develop", if (store.canAdd) "Rolls appear here when you finish them, with every frame you logged." else "Rolls appear here when you finish them, and leave once they're scanned.") }
-        if (wide) for (row in sections.chunked(if (width >= 880.dp) sections.size else 2)) item {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                for ((title, list, steps) in row) Box(Modifier.weight(1f)) { Section(title, list, steps) }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
-            }
-        } else for ((title, list, steps) in sections) if (list.isNotEmpty() || (title == SCANNED && sheets.isNotEmpty())) item { Section(title, list, steps) }
+        if (wide) item { LabBoard(::details) }
+        else for ((title, list, steps) in sections) if (list.isNotEmpty() || (title == SCANNED && sheets.isNotEmpty())) item { Section(title, list, steps) }
     }
 }
 
