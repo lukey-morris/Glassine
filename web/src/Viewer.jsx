@@ -45,6 +45,7 @@ export default function Viewer({ items, index, onIndex, onLeave, onClose, thumbO
     s.measure = () => {
       s.W = root.current.clientWidth; s.H = root.current.clientHeight;
       s.top = top.current.offsetHeight + 4; s.bottom = bottom.current.offsetHeight + 4;
+      document.documentElement.style.setProperty('--toast', `${s.bottom + 8}px`); // messages go above the stars, not over them
       const stride = s.W + 24;
       if (stride !== s.stride) { s.stride = stride; s.X.set(s.index * stride); }
     };
@@ -97,7 +98,7 @@ export default function Viewer({ items, index, onIndex, onLeave, onClose, thumbO
     v.measure(); v.home(false); v.open();
     const o = new ResizeObserver(() => { v.measure(); v.home(false); v.paint(); });
     o.observe(root.current); o.observe(bottom.current);
-    return () => { o.disconnect(); v.show(null); [v.X, v.DX, v.DY, v.O].forEach((s) => s.stop()); };
+    return () => { o.disconnect(); v.show(null); document.documentElement.style.removeProperty('--toast'); [v.X, v.DX, v.DY, v.O].forEach((s) => s.stop()); };
   }, [v]);
 
   // Another frame was asked for from outside, or a filter took this one away.
