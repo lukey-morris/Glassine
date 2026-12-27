@@ -73,6 +73,7 @@ With your own Apple Developer account, change the bundle ids of both targets, an
 ## Look
 
 - Lettering is Barlow, with Barlow Condensed Light for large numbers. The files are in `Shared/Fonts`, with their licence (SIL Open Font License), and are listed in both `Info.plist` files. Use `Font.app` and `Font.number` from `Shared/Look.swift`, so text still follows the size chosen in iOS Settings.
+- A pressed button shrinks to 96%, without a bounce, and only fades with Reduce Motion on (`PressButton`, `BigButton` and `WordButton` in `Glassine/Style.swift`). List rows only fade. Nothing the app moves itself takes longer than 300 ms.
 - Things you read or set are drawn as in a viewfinder: thin lines, scales and corners. Film lies on a light table.
 - `CanisterView` draws the film's canister in the real product's colours, without logos. The colours are in `Canister.swift` and `CanisterColours.swift` in `Core/Sources/GlassineCore`. A film that isn't there gets its brand's usual colours, or plain grey. Keep them the same as `web/src/canister.jsx`.
 - The version number is the same on every platform. The build number is this app's own and goes up with each fix or upload. Settings shows both.

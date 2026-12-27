@@ -152,7 +152,7 @@ struct MarkTools: View {
         }
         .padding(6)
         .background(.regularMaterial, in: .rect(cornerRadius: 28)).clipShape(.rect(cornerRadius: 28)).shadow(color: .black.opacity(0.2), radius: 12, y: 2)
-        .buttonStyle(.plain)
+        .buttonStyle(PressButton())
     }
     private func line(_ room: Double) -> some View { Divider().frame(height: 28).padding(.horizontal, room) }
     @ViewBuilder
@@ -247,13 +247,13 @@ private struct FrameSheet: View {
             ForEach(1...5, id: \.self) { n in
                 let on = n <= (f.rating ?? 0)
                 Button { store.sheets.rate(rollId, f.id, stars: f.rating == n ? 0 : n) } label: { Image(systemName: on ? "star.fill" : "star").frame(width: 40, height: 44).contentShape(.rect) }
-                    .buttonStyle(.plain).accessibilityLabel(counted(n, "star")).accessibilityAddTraits(on ? .isSelected : [])
+                    .buttonStyle(PressButton()).accessibilityLabel(counted(n, "star")).accessibilityAddTraits(on ? .isSelected : [])
             }
         }
     }
     private func toggle(_ name: String, _ icon: String, on: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) { Label(name, systemImage: icon).lineLimit(1).fixedSize().padding(.horizontal, 16).frame(minHeight: 44).foregroundStyle(.primary).background(on ? AnyShapeStyle(Color.softAmber) : AnyShapeStyle(.fill.tertiary), in: .capsule) }
-            .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+            .buttonStyle(PressButton()).accessibilityAddTraits(on ? .isSelected : [])
     }
     private func steps(_ i: Int, _ frames: [SheetFrame]) -> some View {
         HStack(spacing: 8) {
