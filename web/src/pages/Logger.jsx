@@ -44,6 +44,7 @@ export function applyQueue(frames, queue, rollId) {
 }
 
 const seconds = (s) => { const [a, b = 1] = s.split('/').map(Number); return a / b || Infinity; }; // B is as long as you like
+const shutterText = (s) => (s.includes('/') || !/^\d/.test(s) ? s : `${s}″`); // whole seconds are marked, as on a camera
 /** A dial's values in order, starting with none. A value that isn't a usual stop gets its own place. */
 const dialOf = (usual, value, order, text) => [[null, '–', 'Not set'],
   ...(value && !usual.includes(value) ? [...usual, value].sort((a, b) => order(a) - order(b)) : usual).map((v) => [v, text(v)])];
@@ -186,7 +187,7 @@ export default function Logger({ id }) {
   const apertures = own ?? (halfStops ? [...FULL, ...HALF].sort((a, b) => a - b) : FULL)
     .filter((a) => !lens?.max_aperture || a >= lens.max_aperture - 0.05);
   const stops = dialOf(apertures, draft?.aperture, (a) => a, (a) => `f/${a}`);
-  const speeds = dialOf(SHUTTERS, draft?.shutter, (s) => -seconds(s), (s) => (s.includes('/') || !/^\d/.test(s) ? s : `${s}″`));
+  const speeds = dialOf(SHUTTERS, draft?.shutter, (s) => -seconds(s), shutterText);
 
   const saved = (text) => {
     clearTimeout(flashTimer.current);
@@ -287,7 +288,7 @@ export default function Logger({ id }) {
             <Canister film={roll} format={roll.format} size={92} />
           </div>
           <div className="huge num">{twice || draft.number}</div>
-          <p className="reading num">{[draft.aperture && `f/${draft.aperture}`, draft.shutter, draft.exposure_comp && `${draft.exposure_comp > 0 ? '+' : ''}${(+draft.exposure_comp).toFixed(1)} EV`].filter(Boolean).join('   ') || 'No settings yet'}</p>
+          <p className="reading num">{[draft.aperture && `f/${draft.aperture}`, draft.shutter && shutterText(draft.shutter), draft.exposure_comp && `${draft.exposure_comp > 0 ? '+' : ''}${(+draft.exposure_comp).toFixed(1)} EV`].filter(Boolean).join('   ') || 'No settings yet'}</p>
         </section>
         <CompLine value={draft.exposure_comp} onChange={(v) => set('exposure_comp', v)} />
         <section className="log-fields">

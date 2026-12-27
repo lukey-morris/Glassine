@@ -231,6 +231,7 @@ tr.click { cursor: pointer; } tr.click:hover > td { background: var(--panel2); }
 
 /* Table columns that give way first when there's less room */
 @media (max-width: 960px) { .table-wrap .less { display: none; } }
+@media (max-width: 800px) { .topline { gap: 0 12px; } .topline .brand span, .table-wrap .mini { display: none; } }
 @media (max-width: 640px) { .table-wrap .least { display: none; } .film-cell { gap: 8px; } .film-cell .cover { width: 48px; } }
 
 /* Scales: thin marks with a needle (scales.jsx) */

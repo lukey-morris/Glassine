@@ -86,8 +86,10 @@ function createWindow() {
     minHeight: 500,
     title: 'Glassine',
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#161719' : '#fcfcfa',
+    show: false, // until the page is drawn: its theme can differ from the system's
     webPreferences: { preload: path.join(here, 'preload.cjs'), contextIsolation: true, sandbox: true },
   });
+  win.once('ready-to-show', () => win?.show());
   win.loadURL(baseUrl + (pendingRoute ? `#${pendingRoute}` : ''));
   pendingRoute = null;
   // Links to other sites open in the default browser, not inside the app.
