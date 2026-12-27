@@ -31,6 +31,7 @@ final class LightReader {
         []
         #endif
     }()
+    static var isPretend: Bool { !pretend.isEmpty }
 
     /// Runs until its task is cancelled.
     func run() async {

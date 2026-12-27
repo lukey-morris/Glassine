@@ -29,7 +29,7 @@ struct LabView: View {
     /// Scanned on the computer, which only sends them as contact sheets.
     private var scanned: [SheetRoll] { store.canAdd ? [] : Array((store.sheets.book.rolls ?? []).prefix(30)) }
     private var note: some View { UpdateNote(what: "follow rolls to the lab and back") }
-    private var shotsNote: some View { UpdateNote(what: "see and edit the shots on every finished roll", version: "a version newer than 1.3.0") }
+    private var shotsNote: some View { UpdateNote(what: "see and edit the shots on every finished roll", version: "1.3.1 or later") }
     private var needsUpdate: Bool { !store.library.canManageStock && store.notebook.syncedAt != nil }
     /// Desktop 1.3.0 and earlier leave out the shots of finished rolls. Ones logged on this phone are here anyway.
     private func shotsMissing(_ rolls: [Roll]) -> Bool { !store.canAdd && rolls.contains { $0.frames == nil } }

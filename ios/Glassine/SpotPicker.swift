@@ -37,12 +37,11 @@ struct SpotPicker: View {
         NavigationStack {
             VStack(spacing: 0) {
                 map.overlay(alignment: .top) { search }
-                Divider()
-                panel
+                Divider() // always, or the map runs on under the keyboard and its middle moves
+                if !typing { panel } // in large text it leaves no map above the keyboard
             }
             .background(Color.paper)
-            .ignoresSafeArea(.keyboard) // or the map would shrink, and its middle move
-            .navigationTitle("Where was frame \(frame.number)?").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Place frame \(frame.number)").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { set(at); dismiss() }.disabled(at == nil) }
@@ -96,25 +95,34 @@ struct SpotPicker: View {
             }
             .padding(.horizontal, 14).frame(minHeight: 48)
             if typing, let found {
-                ForEach(found.prefix(4), id: \.self) { item in
-                    Divider()
-                    Button { choose(item) } label: {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(item.name ?? "Unnamed place")
-                            if let t = item.placemark.title, t != item.name { Text(t).font(.app(.footnote)).foregroundStyle(.secondary) }
-                        }
-                        .lineLimit(1).padding(.horizontal, 14).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 46, alignment: .leading).contentShape(.rect)
-                    }
-                    .buttonStyle(.plain).accessibilityIdentifier("place")
-                }
-                if found.isEmpty {
-                    Divider()
-                    Text(searchFailed ? "Couldn't search. Check your connection." : "Nothing found").foregroundStyle(.secondary).padding(14)
+                ViewThatFits(in: .vertical) {
+                    results(found)
+                    ScrollView { results(found) }
                 }
             }
         }
         .background(Color.paper, in: .rect(cornerRadius: 14)).shadow(color: .black.opacity(0.18), radius: 6, y: 2)
         .frame(maxWidth: 520).padding(.horizontal, 14).padding(.top, 10)
+    }
+
+    private func results(_ found: [MKMapItem]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(found.prefix(4), id: \.self) { item in
+                Divider()
+                Button { choose(item) } label: {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(item.name ?? "Unnamed place")
+                        if let t = item.placemark.title, t != item.name { Text(t).font(.app(.footnote)).foregroundStyle(.secondary) }
+                    }
+                    .lineLimit(1).padding(.horizontal, 14).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 46, alignment: .leading).contentShape(.rect)
+                }
+                .buttonStyle(.plain).accessibilityIdentifier("place")
+            }
+            if found.isEmpty {
+                Divider()
+                Text(searchFailed ? "Couldn't search. Check your connection." : "Nothing found").foregroundStyle(.secondary).padding(14)
+            }
+        }
     }
 
     private func look() async {
@@ -152,7 +160,7 @@ struct SpotPicker: View {
 
     private var panel: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(at?.text ?? "No spot chosen yet").font(.app(.body, .medium)).monospacedDigit().accessibilityIdentifier("spot")
+            Text(at?.text ?? "No spot chosen yet").font(.app(.body, .medium)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4).accessibilityIdentifier("spot")
             Text(note).font(.app(.subheadline)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Actions {
                 if let n = roll.neighbour(of: frame), let s = n.spot { Button("Same as frame \(n.number)") { go(s) } }

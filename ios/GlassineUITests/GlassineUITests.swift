@@ -295,13 +295,16 @@ final class GlassineUITests: XCTestCase {
         find.typeText("Flinders Street Station")
         if app.buttons["place"].firstMatch.waitForExistence(timeout: 15) { // needs the internet
             shot("5-find")
+            let finder = app.descendants(matching: .any)["spotMap"].firstMatch.frame
+            XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == '2' OR label == 'Frame 2'")).allElementsBoundByIndex.contains { abs($0.frame.midX - finder.midX) < 3 && abs($0.frame.midY - finder.midY) < 3 }, "the keyboard doesn't move the map under the viewfinder")
             app.buttons["place"].firstMatch.tap()
             sleep(3)
             shot("5-found")
         } else { find.typeText("\n") }
         middle.press(forDuration: 0.1, thenDragTo: middle.withOffset(CGVector(dx: 60, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.3)
         tap(app.navigationBars.buttons["Done"], toOpen: app.navigationBars["Frame 3"], in: app)
-        XCTAssertTrue(labelled("Save to keep it", in: app).waitForExistence(timeout: 5), app.debugDescription)
+        for _ in 0..<4 where !labelled("Save to keep it", in: app).waitForExistence(timeout: 5) { app.swipeUp(velocity: .slow) } // off the bottom of a big screen too
+        XCTAssertTrue(labelled("Save to keep it", in: app).exists, app.debugDescription)
         shot("5-moved")
         reach(notes, in: app)
         notes.typeText("From the phone")

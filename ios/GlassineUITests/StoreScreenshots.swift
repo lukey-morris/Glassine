@@ -3,7 +3,12 @@ import XCTest
 /// The App Store screenshots, from a made-up library (Glassine/Demo.swift). Runs only with TEST_RUNNER_STORE_SHOTS=1,
 /// on a simulator without the app installed, so it can't touch anyone's data.
 final class StoreScreenshots: XCTestCase {
-    override func setUp() { continueAfterFailure = false }
+    private let pad = UIDevice.current.userInterfaceIdiom == .pad
+    override func setUp() {
+        continueAfterFailure = false
+        if pad { XCUIDevice.shared.orientation = .landscapeLeft }
+    }
+    override func tearDown() { XCUIDevice.shared.orientation = .portrait }
 
     func testTakeThem() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["STORE_SHOTS"] == "1", "Only for making App Store screenshots")
@@ -24,14 +29,19 @@ final class StoreScreenshots: XCTestCase {
 
         app.buttons["frame-14"].firstMatch.tap()
         XCTAssertTrue(app.descendants(matching: .any)["frameMap"].firstMatch.waitForExistence(timeout: 8), app.debugDescription)
-        sleep(6) // for the map's pictures
+        sleep(30) // for the map's pictures, slow to come on a new simulator
         shot("4-frame")
-        app.navigationBars.buttons["Cancel"].tap()
-        app.navigationBars.buttons.firstMatch.tap()
+        if !pad { // the iPad shows them side by side
+            app.navigationBars.buttons["Cancel"].tap()
+            app.navigationBars.buttons.firstMatch.tap()
+        }
 
         for (tab, name) in [("Stock", "3-stock"), ("Lab", "5-lab"), ("Stats", "6-stats")] {
-            XCTAssertTrue(app.tabBars.buttons[tab].waitForExistence(timeout: 8), app.debugDescription)
-            app.tabBars.buttons[tab].tap()
+            // On an iPad the tabs are at the top, and can be listed twice.
+            XCTAssertTrue(app.buttons[tab].firstMatch.waitForExistence(timeout: 8), app.debugDescription)
+            let button = app.buttons.matching(NSPredicate(format: "label == %@", tab)).allElementsBoundByIndex.first { $0.isHittable }
+            XCTAssertNotNil(button, app.debugDescription)
+            button?.tap()
             sleep(2)
             shot(name)
         }
