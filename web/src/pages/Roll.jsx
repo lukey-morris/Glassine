@@ -6,7 +6,7 @@ import { go, trailTo, toQuery } from '../router.js';
 import { useFormats } from '../formats.js';
 import ScanSetup from '../ScanSetup.jsx';
 import ExposureList, { FOCUS_FIELD, MODE_FIELD, focusText } from '../Exposures.jsx';
-import FrameMap from '../FrameMap.jsx';
+import FrameLocation from '../FrameLocation.jsx';
 import ReferencePhoto from '../ReferencePhoto.jsx';
 import ScanIngest from './ScanIngest.jsx';
 import ExifWrite from './ExifWrite.jsx';
@@ -328,7 +328,9 @@ function Frames({ roll, reload }) {
       {edit && (
         <Modal title={edit.id ? `Frame ${edit.number}` : 'Add frame'} onClose={() => setEdit(null)}>
           <form onSubmit={save} className="stack">
-            <FrameMap frame={edit} />
+            <FrameLocation frame={edit} others={roll.frames.filter((f) => f.id !== edit.id)} start={roll} onChange={(c) => setEdit((e) => ({ ...e, ...c, moved: true }))}>
+              {edit.moved && <div className="muted small">{edit.lat != null && edit.lat !== '' ? 'Location changed' : 'Location removed'}. Save to keep it.</div>}
+            </FrameLocation>
             <Fields value={edit} onChange={(n) => setEdit(n.location === edit.location && (n.lat !== edit.lat || n.lng !== edit.lng) ? { ...n, place_point: null } : n)} fields={[
               { k: 'number', label: 'Frame #', type: 'number' },
               { k: 'lens_id', label: roll.lens_name ? `Lens (blank = ${roll.lens_name})` : 'Lens', gear: { kind: 'lenses', list: lenses.data || [], onAdded: lenses.reload } },

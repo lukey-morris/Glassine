@@ -7,7 +7,7 @@ import { FrameDate } from '../EditDate.jsx';
 import Icon from '../icons.jsx';
 import ImportDialog from './Import.jsx';
 import BulkImport from './BulkImport.jsx';
-import FrameMap from '../FrameMap.jsx';
+import { SavedLocation } from '../FrameLocation.jsx';
 import PlaceInput from '../PlaceInput.jsx';
 import GearPicker from '../picker.jsx';
 import BulkEdit from '../BulkEdit.jsx';
@@ -381,7 +381,7 @@ function Folder({ path, lib, notes, onAdd, onRename }) {
         {data.missing.length > 0 && <p className="muted small">{data.missing.length} catalogued file{data.missing.length > 1 ? 's are' : ' is'} missing from this folder. Run Sync to review.</p>}
       </section>
       <aside className="lib-panel">
-        <Inspector key={sel.join('|')} selected={selected} rolls={data.rolls} reload={state.reload} onRate={(c) => rate(sel, c)} />
+        <Inspector key={sel.join('|')} selected={selected} all={all} rolls={data.rolls} reload={state.reload} onRate={(c) => rate(sel, c)} />
       </aside>
       {open && (
         <Viewer items={images.map((i) => ({ key: i.path, src: thumb(i.path, 'large'), thumb: thumb(i.path), alt: i.name }))} index={loupe} onIndex={setLoupe}
@@ -395,12 +395,15 @@ function Folder({ path, lib, notes, onAdd, onRename }) {
 
 /* ---------- Right-hand panel: info and metadata editing ---------- */
 
-function Inspector({ selected, rolls, reload, onRate }) {
+const asFrame = (scan) => ({ ...scan, id: scan.frame_id, number: scan.frame_number });
+
+function Inspector({ selected, all, rolls, reload, onRate }) {
   if (!selected.length) {
     return <Empty icon="grid">Select an image to see and edit its camera, lens, location and film. Shift-click or {/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'}-click to select several.</Empty>;
   }
   const rollIds = [...new Set(selected.map((i) => i.scan?.roll_id).filter(Boolean))];
   const one = selected.length === 1 ? selected[0] : null;
+  const others = one?.scan ? all.filter((i) => i.scan?.frame_id && i.scan.roll_id === one.scan.roll_id && i.scan.frame_id !== one.scan.frame_id).map((i) => asFrame(i.scan)) : [];
   const rated = selected.filter((i) => i.scan?.frame_id);
   const shared = (k) => (rated.every((i) => i.scan[k] === rated[0].scan[k]) ? rated[0]?.scan[k] : null);
   const roll = one?.scan && rolls.find((r) => r.id === one.scan.roll_id);
@@ -428,7 +431,7 @@ function Inspector({ selected, rolls, reload, onRate }) {
             {filedAt(roll) && <div>Negative: {filedAt(roll)}, frame {one.scan.frame_number}</div>}
             <div>{one.scan.exif_written_at ? `Metadata written ${when(one.scan.exif_written_at)}` : 'Metadata not written to the file yet'}</div>
           </div>
-          <FrameMap frame={{ ...one.scan, number: one.scan.frame_number }} />
+          {one.scan.frame_id && <SavedLocation frame={asFrame(one.scan)} others={others} start={roll} written={!!one.scan.exif_written_at} />}
         </>
       )}
       {one && window.glassine?.reveal && <button className="linkish small" onClick={async () => {
@@ -455,6 +458,8 @@ function MetadataEditor({ roll, scans, reload }) {
   const same = (k) => (frames.every((f) => (f[k] ?? '') === (frames[0]?.[k] ?? '')) ? frames[0]?.[k] ?? '' : null);
   const [f, setF] = useState(() => ({ lens_id: same('lens_id'), location: same('location') }));
   const [fDirty, setFDirty] = useState({});
+  const place = same('location');
+  useEffect(() => { if (!fDirty.location) setF((x) => ({ ...x, location: place })); }, [place]); // eslint-disable-line react-hooks/exhaustive-deps -- it can change with Change location
   const [status, setStatus] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
