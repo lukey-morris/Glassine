@@ -259,6 +259,27 @@ final class GlassineUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Log shot 5"].waitForExistence(timeout: 5) || log.label == "Log shot 5", log.label)
         app.buttons["Undo"].tap()
         XCTAssertEqual(log.label, "Log shot 4")
+
+        // The line is still on f/4 now that the dash has gone from the scale: one stop along is f/5.6.
+        let line = aperture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        line.press(forDuration: 0.05, thenDragTo: line.withOffset(CGVector(dx: -72, dy: 0)), withVelocity: 100, thenHoldForDuration: 0.3)
+        sleep(1)
+        XCTAssertEqual(aperture.value as? String, "f/5.6")
+        app.buttons["Aperture"].tap()
+        app.buttons["f/4"].tap()
+        XCTAssertEqual(aperture.value as? String, "f/4")
+
+        // A swipe deletes one too. Slowly, because a fast one deletes it without showing the button.
+        log.tap()
+        let last = app.buttons["frame-4"].firstMatch, delete = app.buttons["Delete"]
+        XCTAssertTrue(last.waitForExistence(timeout: 5), app.debugDescription)
+        let end = last.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+        end.press(forDuration: 0.05, thenDragTo: end.withOffset(CGVector(dx: -110, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.1)
+        XCTAssertTrue(delete.waitForExistence(timeout: 5) && delete.isHittable, app.debugDescription)
+        shot("4-delete")
+        delete.tap()
+        XCTAssertTrue(last.waitForNonExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(log.label, "Log shot 4")
         shot("4-roll")
 
         // A double exposure: a second one on frame 3, not a fourth frame.

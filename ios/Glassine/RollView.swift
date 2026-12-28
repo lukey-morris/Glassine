@@ -57,7 +57,7 @@ struct RollView: View {
                         Button { editing = f } label: { FrameRow(frame: f, lens: store.library.lens(f.lensId)?.name, photo: store.photo(f)) }.buttonStyle(.plain)
                             .paperRow(beside && editing?.id == f.id ? .softAmber : .clear)
                             .accessibilityIdentifier("frame-\(f.number)")
-                            .swipeActions { Button("Delete", role: .destructive) { store.delete(f, in: roll); if undo?.id == f.id { undo = nil }; if editing?.id == f.id { editing = nil } } }
+                            .swipeActions { Button("Delete", role: .destructive) { store.delete(f, in: roll); if undo?.id == f.id { undo = nil }; if editing?.id == f.id { editing = nil } }.tint(Color.deleteRed) }
                     }
                 }
             }

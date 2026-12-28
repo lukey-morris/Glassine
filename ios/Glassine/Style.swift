@@ -46,7 +46,7 @@ struct BigButton: ButtonStyle {
 struct WordButton: ButtonStyle {
     var main = false
     @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration c: Configuration) -> some View { Word(main: main) { c.label }.opacity(enabled ? 1 : 0.4).modifier(Press(down: c.isPressed, faded: 0.5)) }
+    func makeBody(configuration c: Configuration) -> some View { Word(main: main) { c.label.foregroundStyle(c.role == .destructive ? AnyShapeStyle(Color.deleteInk) : AnyShapeStyle(.primary)) }.opacity(enabled ? 1 : 0.4).modifier(Press(down: c.isPressed, faded: 0.5)) }
 }
 struct Word<Label: View>: View {
     var main = false

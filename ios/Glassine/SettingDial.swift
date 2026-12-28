@@ -31,6 +31,12 @@ struct SettingDial: View {
         .frame(height: 56)
     }
 
+    /// Puts the line back on the value when the scale itself has changed. Without the nil, `at` is the same as before, so nothing scrolls and the line is left over another value.
+    private func lineUp() {
+        at = nil
+        Task { at = value ?? Self.none }
+    }
+
     private var scale: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 0) {
@@ -57,11 +63,8 @@ struct SettingDial: View {
         .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.18), .init(color: .black, location: 0.82), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing) }
         .overlay(alignment: .top) { Capsule().fill(Color.amberLine).frame(width: 3.5, height: 22).allowsHitTesting(false) }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .onChange(of: width) {
-            guard width > 0 else { return }
-            at = nil // or it's the same as before and nothing scrolls, with the line left over another value
-            Task { at = value ?? Self.none }
-        }
+        .onChange(of: width) { if width > 0 { lineUp() } }
+        .onChange(of: all) { lineUp() } // another lens, or the dash goes once there's a shot to carry over from
         .onChange(of: value) { if at != value ?? Self.none { at = value ?? Self.none } }
         .onChange(of: at) { _, now in
             // Only a drag: when it was moved to follow the value, they're the same already.
