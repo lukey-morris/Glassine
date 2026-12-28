@@ -9,7 +9,7 @@
   macOS · Windows · Linux · iPhone · iPad &nbsp;|&nbsp; free, open source, no ads, no account
 </p>
 
-![Contact sheet of a scanned roll, with marks from an iPad and the logged settings and note under each frame](docs/screenshots/contact-sheet.png)
+![Contact sheet of a scanned roll, with the logged settings and note under each frame](docs/screenshots/contact-sheet.png)
 
 ---
 
