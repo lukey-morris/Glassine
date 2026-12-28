@@ -11,6 +11,10 @@ extension Color {
     static let amberLine = Color(light: 0xE5A823, dark: 0xFAB617)
     /// Behind every screen.
     static let paper = Color(light: 0xFCFCFA, dark: 0x161719)
+    /// Behind white text, on a button that deletes. The app's tint is black or white, and would colour that button too.
+    static let deleteRed = Color(light: 0xA3261A, dark: 0xC2412F)
+    /// The words of a button that deletes, without a colour behind them.
+    static let deleteInk = Color(light: 0xA3261A, dark: 0xFF9D8A)
     static let hairline = Color(light: 0xDCDDDD, dark: 0x34363A)
     static let tick = Color(light: 0x8B8D93, dark: 0x75787F)
 }
