@@ -22,6 +22,7 @@
     "start": "npm run build:web && electron .",
     "dev:server": "node --watch server/src/index.js",
     "dev:web": "npm --prefix web run dev",
+    "demo": "npm run build:web && node scripts/demo-library.js",
     "test": "node --test \"server/test/**/*.test.js\"",
     "vendor:exiftool": "node scripts/fetch-exiftool.js",
     "dist": "npm run build:web && npm run vendor:exiftool && electron-builder --publish never",
