@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { get, post } from './api.js';
 import { useWidth, Empty } from './ui.jsx';
 import { filedAt, isAssumed, stockName } from './format.js';
@@ -8,6 +8,8 @@ import { MarkedImage, marksOf } from './Marks.jsx';
 import Icon from './icons.jsx';
 import { SavedLocation } from './FrameLocation.jsx';
 import Viewer from './Viewer.jsx';
+import Editor from './Editor.jsx';
+import { editCount, pic } from './pictures.js';
 import Glass from './Glass.jsx';
 import { Pencil, Stars } from './rating.jsx';
 import { useOwnFormats } from './formats.js';
@@ -20,11 +22,15 @@ const FILM = {
   120: { per: 4, ratio: '1 / 1', min: 150 },
 };
 
+const titleOf = (roll, s) => { const f = roll.frames.find((x) => x.id === s.frame_id); return f ? `Frame ${f.number}` : s.path.split('/').pop(); };
+
 /** The roll's scans laid out as cut film in a sleeve. Sheet film is a plain grid. */
 export default function ContactSheet({ roll, reload }) {
   const [open, setOpen] = useState(null); // which scan the viewer shows
   const [rated, setRated] = useState({}); // stars and flags just given, by frame id, ahead of the server
   const [error, setError] = useState(null);
+  const [editing, setEditing] = useState(false);
+  const toEdit = useMemo(() => roll.scans.map((s) => ({ id: s.id, path: s.path, edit: s.edit, title: titleOf(roll, s) })), [roll]);
   const [ref, width] = useWidth();
   const [shown, setShown] = useState(() => localStorage.getItem('hideMarks') !== '1');
   const [glass, setGlass] = useState(() => localStorage.getItem('loupe') !== '0');
@@ -40,9 +46,9 @@ export default function ContactSheet({ roll, reload }) {
   const cols = film && Math.max(2, Math.min(film.per, Math.floor(width / film.min)));
   const strips = film ? Array.from({ length: Math.ceil(roll.scans.length / cols) }, (_, i) => roll.scans.slice(i * cols, (i + 1) * cols)) : [];
   const edge = stockName(roll).toUpperCase();
-  const pic = (s, ratio) => (
+  const cell = (s, ratio) => (
     <button key={s.id} type="button" data-scan={s.id} onClick={() => setOpen(roll.scans.indexOf(s))} aria-label={`Frame ${frames.get(s.frame_id)?.number ?? 'not matched'}`}>
-      <MarkedImage loading="lazy" src={`/api/files/${s.id}/preview`} alt="" style={{ aspectRatio: ratio }} marks={shown ? marksOf(frames.get(s.frame_id)) : []} />
+      <MarkedImage loading="lazy" src={pic(s.id)} alt="" style={{ aspectRatio: ratio }} marks={shown ? marksOf(frames.get(s.frame_id), s) : []} />
       <Pencil flag={frames.get(s.frame_id)?.flag} />
     </button>
   );
@@ -63,7 +69,7 @@ export default function ContactSheet({ roll, reload }) {
           <button type="button" className="loupe-switch" aria-pressed={glass} onClick={() => { setGlass(!glass); localStorage.setItem('loupe', glass ? '0' : '1'); }}><Icon name="loupe" />{glass ? 'Put loupe away' : 'Use loupe'}</button>
         </span>
       </div>
-      <Glass on={glass && !scan} large={(id) => `/api/files/${id}/preview?size=large`}>
+      <Glass on={glass && !scan} large={(id) => pic(id, 'large')}>
       <section className="sleeve" aria-label="Contact sheet" ref={ref}>
         {width > 0 && film && strips.map((strip) => {
           const grid = { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` };
@@ -73,7 +79,7 @@ export default function ContactSheet({ roll, reload }) {
               <div className="strip">
                 <div className="cells" style={grid} aria-hidden="true">{strip.map((s) => <span key={s.id} className="edge"><span>{n(s)}</span>{roll.format === '35mm' && <span style={{ opacity: 0.75 }}>{n(s)}A</span>}</span>)}</div>
                 {holes && <div className="holes" />}
-                <div className="cells" style={grid}>{strip.map((s) => pic(s, film.ratio))}</div>
+                <div className="cells" style={grid}>{strip.map((s) => cell(s, film.ratio))}</div>
                 {holes && <div className="holes" />}
                 <div className="edge" aria-hidden="true"><span>{edge}</span>{cols > 3 && <span>{edge}</span>}</div>
               </div>
@@ -83,19 +89,20 @@ export default function ContactSheet({ roll, reload }) {
         })}
         {!film && (
           <div className="sheet">
-            {roll.scans.map((s) => <figure key={s.id}>{pic(s)}<figcaption><strong>Frame {frames.get(s.frame_id)?.number ?? '?'}</strong><Caption scan={s} f={frames.get(s.frame_id)} /></figcaption></figure>)}
+            {roll.scans.map((s) => <figure key={s.id}>{cell(s)}<figcaption><strong>Frame {frames.get(s.frame_id)?.number ?? '?'}</strong><Caption scan={s} f={frames.get(s.frame_id)} /></figcaption></figure>)}
           </div>
         )}
       </section>
       </Glass>
       {scan && (
-        <Viewer items={roll.scans.map((s) => ({ key: s.id, src: `/api/files/${s.id}/preview?size=large`, thumb: `/api/files/${s.id}/preview`, alt: `Frame ${frames.get(s.frame_id)?.number ?? 'not matched'}`, marks: shown ? marksOf(frames.get(s.frame_id)) : [] }))}
+        <Viewer items={roll.scans.map((s) => ({ key: `${s.id} ${editCount(s.id)}`, src: pic(s.id, 'large'), thumb: pic(s.id), alt: `Frame ${frames.get(s.frame_id)?.number ?? 'not matched'}`, marks: shown ? marksOf(frames.get(s.frame_id), s) : [] }))}
           index={open} onIndex={(i) => { setError(null); setOpen(i); }} onClose={() => setOpen(null)} thumbOf={(i) => document.querySelector(`[data-scan="${roll.scans[i].id}"] img`)}
           title={`Frame ${frame?.number ?? '?'}`} caption={[frame?.aperture && `f/${frame.aperture}`, frame?.shutter, frame?.location].filter(Boolean).join(' · ')}
-          rating={frame?.rating} flag={frame?.flag} onRate={frame ? rate : null} error={error}>
+          rating={frame?.rating} flag={frame?.flag} onRate={frame ? rate : null} onEdit={() => setEditing(true)} error={error}>
           <ScanDetails key={scan.id} roll={roll} scan={scan} frame={frame} />
         </Viewer>
       )}
+      {editing && <Editor frames={toEdit} index={open} onClose={async (i, changed) => { if (changed) await reload(); setOpen(i); setEditing(false); }} />}
     </>
   );
 }

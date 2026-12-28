@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { get, post, patch } from '../api.js';
 import { useLoad, ErrorBox, Empty, Skeleton, PageHead } from '../ui.jsx';
+import Editor from '../Editor.jsx';
+import { editCount, picAt } from '../pictures.js';
 import { notify } from '../toast.jsx';
 import { dateTime, filedAt, month, plural, when, STATUS_LABEL } from '../format.js';
 import { FrameDate } from '../EditDate.jsx';
@@ -17,7 +19,6 @@ import Canister from '../canister.jsx';
 import { dialogOpen } from '../motion.js';
 
 const desktop = typeof window !== 'undefined' && !!window.glassine?.desktop;
-const thumb = (p, size = 'thumb') => `/api/fs/preview?size=${size}&path=${encodeURIComponent(p)}`;
 const parentsOf = (p) => p.split('/').map((_, i, a) => a.slice(0, i + 1).join('/'));
 
 export default function Library({ query }) {
@@ -201,7 +202,7 @@ function RollTile({ roll, onOpen }) {
   const first = folder.data?.images[0];
   return (
     <figure>
-      <button type="button" onClick={() => onOpen(roll.folder)} aria-label={`${roll.code} ${roll.stock}`}>{first ? <img loading="lazy" src={thumb(first.path)} alt="" /> : <div className="thumb-empty" />}</button>
+      <button type="button" onClick={() => onOpen(roll.folder)} aria-label={`${roll.code} ${roll.stock}`}>{first ? <img loading="lazy" src={picAt(first.path)} alt="" /> : <div className="thumb-empty" />}</button>
       <figcaption className="film-name"><Canister film={roll.stock} size={44} /><span><strong>{roll.folder.split('/').pop()}</strong><br /><span className="small muted">{[roll.code, roll.stock].filter(Boolean).join(', ')}</span></span></figcaption>
     </figure>
   );
@@ -246,6 +247,7 @@ function Folder({ path, lib, notes, onAdd, onRename }) {
   const [sel, setSel] = useState([]); // selected image paths
   const [anchor, setAnchor] = useState(null);
   const [loupe, setLoupe] = useState(null);
+  const [editing, setEditing] = useState(null); // which of toEdit the Edit screen starts with
   const [size, setSize] = useState(() => Number(localStorage.getItem('libThumb') || 180));
   const data = state.data;
   const [filter, setFilter] = useState({ stars: 0, flag: '' });
@@ -254,6 +256,7 @@ function Folder({ path, lib, notes, onAdd, onRename }) {
   const all = data?.images || [];
   const images = useMemo(() => all.filter((i) => (i.scan?.rating || 0) >= filter.stars
     && flagged(i, filter.flag)), [all, filter]);
+  const toEdit = useMemo(() => images.filter((i) => i.scan).map((i) => ({ id: i.scan.id, path: i.path, edit: i.scan.edit, title: i.scan.frame_number != null ? `Frame ${i.scan.frame_number}` : i.name })), [images]);
   const pending = all.filter((i) => i.scan?.rating_pending);
 
   /** Rate or flag images straight away; the screen updates first and the server follows. */
@@ -370,7 +373,7 @@ function Folder({ path, lib, notes, onAdd, onRename }) {
         {images.length > 0 && <div className="bed"><div className="lib-thumbs" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(${size}px, 100%), 1fr))` }}>
           {images.map((img, i) => (
             <figure key={img.path} data-i={i} title={img.name} className={`${sel.includes(img.path) ? 'on' : ''} ${img.scan?.flag === -1 ? 'rejected' : ''}`} onClick={(e) => click(e, i)} onDoubleClick={() => setLoupe(i)}>
-              <div className="thumb corners"><img loading="lazy" src={thumb(img.path)} alt={img.name} draggable={false} /><Pencil flag={img.scan?.flag} /></div>
+              <div className="thumb corners"><img loading="lazy" src={picAt(img.path)} alt={img.name} draggable={false} /><Pencil flag={img.scan?.flag} /></div>
               <figcaption>
                 {img.scan?.frame_number != null ? <span className="mono">{img.scan.frame_number}</span> : <span>Not in a roll</span>}
                 <span>{img.scan?.exif_written_at && <Icon name="check" size={14} label="Metadata written to the file" />}<Stars value={img.scan?.rating} /></span>
@@ -384,11 +387,12 @@ function Folder({ path, lib, notes, onAdd, onRename }) {
         <Inspector key={sel.join('|')} selected={selected} all={all} rolls={data.rolls} reload={state.reload} onRate={(c) => rate(sel, c)} />
       </aside>
       {open && (
-        <Viewer items={images.map((i) => ({ key: i.path, src: thumb(i.path, 'large'), thumb: thumb(i.path), alt: i.name }))} index={loupe} onIndex={setLoupe}
+        <Viewer items={images.map((i) => ({ key: `${i.path} ${editCount(i.path)}`, src: picAt(i.path, 'large'), thumb: picAt(i.path), alt: i.name }))} index={loupe} onIndex={setLoupe}
           onLeave={(i) => { setSel([images[i].path]); setAnchor(i); }} onClose={() => setLoupe(null)} thumbOf={(i) => document.querySelector(`.lib-thumbs figure[data-i="${i}"] img`)}
           title={open.scan?.frame_number != null ? `Frame ${open.scan.frame_number}` : 'Not in a roll'} caption={open.name}
-          rating={open.scan?.rating} flag={open.scan?.flag} onRate={open.scan?.frame_id ? (c) => rate([open.path], c) : null} error={error} />
+          rating={open.scan?.rating} flag={open.scan?.flag} onRate={open.scan?.frame_id ? (c) => rate([open.path], c) : null} onEdit={open.scan ? () => setEditing(toEdit.findIndex((f) => f.id === open.scan.id)) : null} error={error} />
       )}
+      {editing != null && <Editor frames={toEdit} index={editing} onClose={async (i, changed) => { if (changed) await state.reload(); setLoupe(images.findIndex((x) => x.scan?.id === toEdit[i].id)); setEditing(null); }} />}
     </>
   );
 }
@@ -409,7 +413,7 @@ function Inspector({ selected, all, rolls, reload, onRate }) {
   const roll = one?.scan && rolls.find((r) => r.id === one.scan.roll_id);
   return (
     <div className="stack">
-      {one ? <img className="panel-preview" src={thumb(one.path)} alt="" /> : <h2>{selected.length} images selected</h2>}
+      {one ? <img className="panel-preview" src={picAt(one.path)} alt="" /> : <h2>{selected.length} images selected</h2>}
       {one && (
         <div className="row spread" style={{ flexWrap: 'nowrap' }}>
           <strong style={{ fontSize: 17 }}>{one.scan ? `Frame ${one.scan.frame_number ?? '?'}` : 'Not in a roll yet'}</strong>

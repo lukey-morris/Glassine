@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { get, post } from '../api.js';
 import { ErrorBox, Modal, Skeleton } from '../ui.jsx';
+import { picAt } from '../pictures.js';
 import Icon from '../icons.jsx';
 import ScanSetup from '../ScanSetup.jsx';
 import ReferencePhoto from '../ReferencePhoto.jsx';
@@ -176,7 +177,7 @@ export default function ScanIngest({ roll, onDone, onRenamed }) {
               <tbody>
                 {preview.mapping.map((m) => (
                   <tr key={m.path} style={m.skipped ? { opacity: 0.5 } : undefined}>
-                    <td><img className="thumb-sm" loading="lazy" src={`/api/fs/preview?path=${encodeURIComponent(m.path)}`} alt="" /></td>
+                    <td><img className="thumb-sm" loading="lazy" src={picAt(m.path)} alt="" /></td>
                     <td className="small mono">{m.file}{m.existing_scan_id && <div className="muted">already catalogued</div>}{m.other_roll && <div style={{ color: 'var(--red-ink)' }}>belongs to another roll</div>}</td>
                     <td style={{ width: 110 }}>
                       <input type="number" inputMode="numeric" value={m.frame_number ?? ''} placeholder="skip"

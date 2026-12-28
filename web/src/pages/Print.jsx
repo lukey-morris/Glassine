@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { get } from '../api.js';
 import { useLoad, Modal, ErrorBox } from '../ui.jsx';
+import { pic } from '../pictures.js';
 import { exposureExtras, exposureLine } from '../Exposures.jsx';
 import { MarkedImage, marksOf } from '../Marks.jsx';
 import { stockName, isoLabel, date, dateTime, filedAt, isAssumed, formatLabel } from '../format.js';
@@ -87,7 +88,7 @@ function Contact({ roll, cols, settings, notes, marks }) {
           const s = scans.get(f.id);
           return (
             <figure key={f.id}>
-              {scans.size > 0 && <div className="contact-img">{s ? <MarkedImage src={`/api/files/${s.id}/preview?size=print`} alt="" marks={marks ? marksOf(f) : []} paper /> : <span>No scan</span>}</div>}
+              {scans.size > 0 && <div className="contact-img">{s ? <MarkedImage src={pic(s.id, 'print')} alt="" marks={marks ? marksOf(f, s) : []} paper /> : <span>No scan</span>}</div>}
               <figcaption>
                 <div className="contact-n"><strong>{f.number}</strong>{f.flag === 1 && ' ⚑'} {f.rating > 0 && '★'.repeat(f.rating)}</div>
                 {settings && (

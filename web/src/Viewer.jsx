@@ -16,10 +16,10 @@ function pictureIn(img) {
 
 /**
  * items: [{ key, src, thumb, alt, marks }]. thumbOf(i) is the <img> on the page behind that frame i came from.
- * With onRate it also shows stars and Pick or Reject. Children go in a panel behind a Details button.
+ * With onEdit it shows an Edit button. With onRate it also shows stars and Pick or Reject. Children go in a panel behind a Details button.
  * onLeave(i) runs as it starts to close, onClose once it has gone.
  */
-export default function Viewer({ items, index, onIndex, onLeave, onClose, thumbOf, title, caption, rating, flag, onRate, error, children }) {
+export default function Viewer({ items, index, onIndex, onLeave, onClose, thumbOf, title, caption, rating, flag, onRate, onEdit, error, children }) {
   const [details, setDetails] = useState(false);
   const [near, setNear] = useState(index); // full-size pictures are made for the frames either side of this one
   const root = useRef(null), bg = useRef(null), stage = useRef(null), top = useRef(null), bottom = useRef(null);
@@ -197,7 +197,7 @@ export default function Viewer({ items, index, onIndex, onLeave, onClose, thumbO
   const [panel, panelRef] = usePresence(details && children ? children : null, grow, 300);
   const seen = (key) => (e) => {
     const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
-    if (w && !v.ratios.has(key)) { v.ratios.set(key, w / h); v.paint(); }
+    if (w && !(Math.abs(v.ratios.get(key) - w / h) < .02)) { v.ratios.set(key, w / h); v.paint(); }
   };
   const shown = items.map((it, i) => [it, i]).filter(([, i]) => Math.abs(i - index) <= 2);
   for (const [it, i] of shown) { // the shape is known at once when its thumbnail is already on the page
@@ -220,6 +220,7 @@ export default function Viewer({ items, index, onIndex, onLeave, onClose, thumbO
       <div className="viewer-top" ref={top}>
         <strong>{title}</strong><span className="muted num">{index + 1} of {items.length}</span>
         <div className="row">
+          {onEdit && <button type="button" onClick={onEdit}>Edit</button>}
           {children && <button type="button" aria-expanded={details} onClick={() => setDetails(!details)}>Details</button>}
           <button type="button" className="icon-btn" onClick={v.close} aria-label="Close"><Icon name="x" /></button>
         </div>

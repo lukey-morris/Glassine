@@ -14,6 +14,7 @@ import { findPoint } from '../places.js';
 import { renameFolder } from '../folders.js';
 import { readFolderName } from '../foldername.js';
 import { ratingKey } from '../tags.js';
+import { withEdit } from './edits.js';
 import { cameraSegments } from '../cameras.js';
 import { nextRollCode, nowLocal, today } from '../film.js';
 
@@ -307,10 +308,10 @@ export default async function libraryRoutes(app, { db, config, backups, activity
     const rel = toRelative(root, String(req.query.path || ''));
     const files = await listImages(root, rel);
     const scans = new Map(db.prepare(`SELECT sf.id, sf.path, sf.kind, sf.roll_id, sf.frame_id, sf.exif_written_at,
-        f.number AS frame_number, f.lens_id, f.location, f.lat, f.lng, f.place_point, f.filter, f.aperture, f.shutter, f.notes, f.taken_at, f.rating, f.flag, sf.rating_written, sf.original_name, l.name AS lens_name
-      FROM scan_file sf LEFT JOIN frame f ON f.id = sf.frame_id LEFT JOIN lens l ON l.id = f.lens_id
+        f.number AS frame_number, f.lens_id, f.location, f.lat, f.lng, f.place_point, f.filter, f.aperture, f.shutter, f.notes, f.taken_at, f.rating, f.flag, sf.rating_written, sf.original_name, l.name AS lens_name, e.edit
+      FROM scan_file sf LEFT JOIN frame f ON f.id = sf.frame_id LEFT JOIN lens l ON l.id = f.lens_id LEFT JOIN scan_edit e ON e.scan_id = sf.id
       WHERE sf.path IN (SELECT value FROM json_each(?))`).all(JSON.stringify(files.map((f) => f.path)))
-      .map((s) => [s.path, { ...s, rating_pending: ratingKey(s) !== null && ratingKey(s) !== s.rating_written }]));
+      .map((s) => [s.path, { ...withEdit(s), rating_pending: ratingKey(s) !== null && ratingKey(s) !== s.rating_written }]));
     const images = files.map((f) => ({ ...f, scan: scans.get(f.path) || null }));
     const rollIds = [...new Set(images.map((i) => i.scan?.roll_id).filter(Boolean))];
     const linked = rollsByFolder().get(rel);

@@ -1,10 +1,14 @@
 // Pictures with the grease pencil marks drawn on them with a tablet. How a mark is stored: server/src/sync/marks.js.
 import { useState } from 'react';
+import { moveMarks } from '../../server/src/develop.js';
 
 const COLOURS = { red: '#d6241f', white: '#fff', yellow: '#ffd23e' };
 
-/** A frame's marks. They're kept as text in the library. */
-export const marksOf = (frame) => (frame?.marks ? JSON.parse(frame.marks) : []);
+/** A frame's marks, where they belong on its scan as edited. They're kept as text in the library, for the scan as it was. */
+export const marksOf = (frame, scan) => {
+  const marks = frame?.marks ? JSON.parse(frame.marks) : [];
+  return scan?.edit ? moveMarks(marks, scan.edit).map((m) => ({ ...m, cut: true })) : marks;
+};
 
 /** A line that gets thicker and thinner, as a few paths that each have one thickness. */
 function pen(m) {
@@ -43,7 +47,8 @@ export function MarkedImage({ marks = [], paper = false, ...img }) {
       <img {...img} ref={marks.length ? (e) => { if (e?.complete) seen(e); } : undefined} onLoad={(e) => seen(e.currentTarget)} />
       {marks.length > 0 && ratio && (
         <svg className="marks" viewBox={`0 0 1 ${ratio}`} role="img" aria-label="Marked on a tablet" fill="none" strokeLinecap="round" strokeLinejoin="round">
-          {marks.map((m, i) => <Mark key={i} m={m} paper={paper} />)}
+          {/* On an edited scan, what was drawn on a part that's now cropped away goes with it. */}
+          <svg width="1" height={ratio} overflow={marks[0].cut ? 'hidden' : 'visible'}>{marks.map((m, i) => <Mark key={i} m={m} paper={paper} />)}</svg>
         </svg>
       )}
     </>
