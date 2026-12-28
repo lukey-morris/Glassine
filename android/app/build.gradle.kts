@@ -11,14 +11,22 @@ android {
         applicationId = "com.lukeymorris.glassine"
         minSdk = 28
         targetSdk = 36
-        versionCode = 9
-        versionName = "1.3.2"
+        versionCode = 10
+        versionName = "1.3.3"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") } // for the map
     }
     packaging.jniLibs.useLegacyPackaging = true // squeezed, or the map would make the download three times as big
     // Test builds install beside a released app, and over an earlier test build if they're signed with the same key.
     val testKey = System.getenv("GLASSINE_TEST_KEYSTORE")
     if (testKey != null) signingConfigs.getByName("debug").storeFile = file(testKey)
+    // The released app is signed with a key that's never in the repository.
+    val uploadKey = System.getenv("GLASSINE_UPLOAD_KEYSTORE")
+    if (uploadKey != null) signingConfigs.create("upload") {
+        storeFile = file(uploadKey)
+        storePassword = System.getenv("GLASSINE_UPLOAD_PASSWORD")
+        keyAlias = "upload"
+        keyPassword = System.getenv("GLASSINE_UPLOAD_PASSWORD")
+    }
     buildTypes {
         debug {
             applicationIdSuffix = ".test"
@@ -27,6 +35,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfig = signingConfigs.findByName("upload")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
         // The released app in every way but its name and key, for trying on a phone.

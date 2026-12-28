@@ -1008,6 +1008,8 @@ class AppTest {
         tapLabel("Settings")
         see("Export as a spreadsheet (CSV)")
         see(context.packageManager.getPackageInfo(context.packageName, 0).run { "$versionName ($longVersionCode)" })
+        tapRow("Privacy policy")
+        assertEquals("https://lukeymorris.com/glassine-privacy.html", shadowOf(context as Application).nextStartedActivity.dataString)
         picture("84-settings-export")
     }
 
