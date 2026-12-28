@@ -1,6 +1,6 @@
 # Privacy policy: Glassine for iPhone and iPad
 
-Last updated: 27 December 2026
+Last updated: 28 December 2026
 
 Glassine doesn't collect your data. There's no Glassine account, no advertising, no analytics and no tracking, and nothing you record is sent to the people who make it.
 
@@ -36,6 +36,6 @@ Your data stays until you delete it. Deleting the app removes what's on your iPh
 
 ## Changes and questions
 
-If this policy changes, the new version will be on this page with a new date. For questions, email hello@lukeymorris.com.
+If this policy changes, the new version will be on this page with a new date. For questions, email glassine@lukeymorris.com.
 
 <!-- Published at https://lukeymorris.com/glassine-privacy.html. Change both together. -->
