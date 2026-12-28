@@ -19,7 +19,7 @@ Logs shots in the field. It works on its own, or syncs with the desktop app over
 
 ## Test it
 
-The app is being tested now, and download links will be added here when they're available. To be a tester, email hello@lukeymorris.com and say which devices you have. See [Be a tester](../README.md#be-a-tester).
+The app is being tested now, and download links will be added here when they're available. To be a tester, email glassine@lukeymorris.com and say which devices you have. See [Be a tester](../README.md#be-a-tester).
 
 ## Put it on your iPhone
 
