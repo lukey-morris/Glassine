@@ -184,6 +184,9 @@ test('exports are new files with the film details, and the scans are never touch
   assert.deepEqual([tiff.width, tiff.height, tiff.depth, tiff.hasProfile], [400, 600, 'ushort', true]);
   const again = (await ctx.call('POST', '/api/scans/export', { scan_ids: [ids[1]], type: 'tiff' })).body;
   assert.deepEqual(again.files, ['2026/pier/Edited/a2_edit-2.tif'], 'an earlier export is kept');
+  await save({ [ids[0]]: null });
+  const plain = (await ctx.call('POST', '/api/scans/export', { scan_ids: [ids[0]], type: 'tiff' })).body.files[0];
+  assert.equal((await sharp(path.join(ctx.photos, plain)).metadata()).depth, 'ushort', 'a TIFF is 16-bit from any scan');
   assert.deepEqual(scans.map((s) => hash(s.path)), was);
   await ctx.call('POST', '/api/library/sync');
   assert.equal((await ctx.call('GET', `/api/rolls/${roll.id}`)).body.scans.length, 3, 'copies are not taken for more frames');
@@ -201,4 +204,27 @@ test('a scan that has gone is reported, and the others still export', async () =
 test('forgetting a scan takes its edit with it', async () => {
   await ctx.call('DELETE', `/api/scans/${scans[0].id}`);
   assert.equal(ctx.db.prepare('SELECT COUNT(*) FROM scan_edit WHERE scan_id = ?').pluck().get(scans[0].id), 0);
+});
+
+test('colours come out as they were, from 8-bit and 16-bit scans with and without a profile', async () => {
+  const patches = [[0, 255, 127], [255, 0, 0], [30, 60, 200], [128, 128, 128], [250, 240, 200], [40, 20, 10]];
+  const strip = (T, k) => sharp(T.from(patches.flatMap((c) => Array(400).fill(c).flat()).map((v) => v * k)), { raw: { width: 20, height: 120, channels: 3 } });
+  const seen = async (img) => { const { data } = await img.toColourspace('srgb').raw().toBuffer({ resolveWithObject: true }); return patches.map((_, i) => [...data.subarray((i * 400 + 210) * 3, (i * 400 + 210) * 3 + 3)]); };
+  const was = scans[1].path, file = path.join(ctx.photos, was), kept = fs.readFileSync(file);
+  const wide = await sharp(await strip(Uint8Array, 1).png().toBuffer()).withIccProfile('p3').tiff({ compression: 'lzw' }).toBuffer();
+  const deep = await strip(Uint16Array, 257).toColourspace('rgb16').tiff({ compression: 'lzw' }).toBuffer();
+  const deepWide = await sharp(deep).toColourspace('rgb16').withIccProfile('p3').tiff({ compression: 'lzw' }).toBuffer();
+  await save({ [scans[1].id]: null });
+  for (const [name, scan] of Object.entries({ plain: await strip(Uint8Array, 1).tiff({ compression: 'lzw' }).toBuffer(), wide, deep, deepWide })) {
+    fs.writeFileSync(file, scan);
+    const want = await seen(sharp(scan));
+    for (const type of ['tiff', 'jpeg']) {
+      const r = (await ctx.call('POST', '/api/scans/export', { scan_ids: [scans[1].id], type })).body;
+      const made = sharp(path.join(ctx.photos, r.files[0]), { ignoreIcc: true }); // the numbers as written, which are sRGB
+      assert.match((await made.metadata()).icc.toString('latin1'), /s\0?R\0?G\0?B/, `${name} ${type} says it's sRGB`);
+      const got = await seen(made);
+      assert.ok(got.flat().every((v, i) => Math.abs(v - want.flat()[i]) <= (type === 'jpeg' ? 4 : 2)), `${name} ${type}: ${JSON.stringify(got)} for ${JSON.stringify(want)}`);
+    }
+  }
+  fs.writeFileSync(file, kept);
 });

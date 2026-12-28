@@ -2,6 +2,7 @@
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import sharp from 'sharp';
 import { NONE, cleanEdit, lookOf } from '../develop.js';
 import { safeResolve, photosRoot, stemOf } from '../paths.js';
 import { writeArgs } from '../tags.js';
@@ -55,19 +56,23 @@ export default async function editRoutes(app, { db, config, exiftool, activity, 
     }
   }
 
+  const srgbProfile = async () => (await sharp(await sharp({ create: { width: 1, height: 1, channels: 3, background: '#000' } }).withIccProfile('srgb').png().toBuffer()).metadata()).icc;
+
   async function exportOne(scan, { type, edge }) {
     const abs = safeResolve(photosRoot(config), scan.path), ext = type === 'tiff' ? 'tif' : 'jpg';
-    const tmp = path.join(config.dataDir, 'thumbs', `export-${crypto.randomUUID()}.${ext}`);
+    const tmp = path.join(config.dataDir, 'thumbs', `export-${crypto.randomUUID()}.${ext}`), profile = `${tmp}.icc`;
     try {
-      const img = (await previews.finished(abs, edge, scan.edit || NONE, tmp, { deep: type === 'tiff' })).withIccProfile('srgb');
-      await (type === 'tiff' ? img.tiff({ compression: 'lzw', predictor: 'horizontal' }) : img.jpeg({ quality: 94, chromaSubsampling: '4:4:4' })).toFile(tmp);
+      const deep = type === 'tiff', img = await previews.finished(abs, edge, scan.edit || NONE, tmp, { deep });
+      // sharp takes 16-bit colours for Display P3 when it adds a profile, and changes them. So a TIFF gets its profile from exiftool.
+      if (deep) await fsp.writeFile(profile, await srgbProfile());
+      await (deep ? img.tiff({ compression: 'lzw', predictor: 'horizontal' }) : img.withIccProfile('srgb').jpeg({ quality: 94, chromaSubsampling: '4:4:4' })).toFile(tmp);
       const [{ tags }] = loadContext(db, scan.roll_id, [scan.id]);
-      await exiftool.run(['-overwrite_original', '-charset', 'filename=utf8', '-TagsFromFile', abs, ...KEEP, tmp]);
+      await exiftool.run(['-overwrite_original', '-charset', 'filename=utf8', '-TagsFromFile', abs, ...KEEP, ...(deep ? [`-ICC_Profile<=${profile}`] : []), tmp]);
       const { stdout, stderr } = await exiftool.run(writeArgs(tags, tmp));
       if (!/1 image files? (updated|unchanged)/.test(stdout)) throw new Error(stderr.trim() || "The film details couldn't be written");
       const rel = path.posix.join(path.posix.dirname(scan.path), EXPORTS);
       return path.posix.join(rel, await file(tmp, safeResolve(photosRoot(config), rel), stemOf(path.posix.basename(scan.path)), ext));
-    } finally { await fsp.rm(tmp, { force: true }); }
+    } finally { await fsp.rm(tmp, { force: true }); await fsp.rm(profile, { force: true }); }
   }
 
   app.post('/api/scans/export', async (req) => {

@@ -82,6 +82,7 @@ export default function Editor({ frames, index, onClose }) {
   const [looks, setLooks] = useState([]);
   const [dialog, setDialog] = useState(null); // copy, look or export
   const [tick, loaded] = useReducer((n) => n + 1, 0);
+  const [, redraw] = useReducer((n) => n + 1, 0); // when only the book has changed, for Undo and Redo
   const [room, setRoom] = useState(null);
   const root = useRef(null), stage = useRef(null), view = useRef(null), box = useRef(null), strip = useRef(null);
   const live = useRef(null), scale = useRef(1), hand = useRef(null);
@@ -96,7 +97,9 @@ export default function Editor({ frames, index, onClose }) {
   /* ---- Changing, undoing, saving ---- */
   const change = (fields, ids = [frame.id]) => {
     setBefore(false);
-    setEdits((all) => { const m = new Map(all); for (const id of ids) m.set(id, { ...m.get(id), ...fields }); live.current.edits = m; return m; });
+    const m = new Map(live.current.edits);
+    for (const id of ids) m.set(id, { ...m.get(id), ...fields });
+    live.current.edits = m; setEdits(m);
   };
   const save = useCallback(() => {
     const b = book.current;
@@ -119,16 +122,15 @@ export default function Editor({ frames, index, onClose }) {
     b.last = next; clearTimeout(b.timer); b.timer = setTimeout(save, 500);
   };
   /** A change is finished: it can be undone, and is saved. */
-  const done = () => setEdits((all) => {
-    const b = book.current;
-    if (all !== b.last && frames.some((f) => !same(all.get(f.id), b.last.get(f.id)))) { b.past.push([b.last, live.current.at]); b.next = []; settle(all); }
-    return all;
-  });
+  const done = () => {
+    const b = book.current, all = live.current.edits;
+    if (all !== b.last && frames.some((f) => !same(all.get(f.id), b.last.get(f.id)))) { b.past.push([b.last, live.current.at]); b.next = []; settle(all); redraw(); }
+  };
   const step = (from, to) => {
     const b = book.current, p = b[from].pop();
     if (!p) return;
     b[to].push([b.last, live.current.at]);
-    settle(p[0]); setEdits(p[0]); setAt(p[1]); setBefore(false); clearToast();
+    settle(p[0]); live.current.edits = p[0]; setEdits(p[0]); setAt(p[1]); setBefore(false); clearToast();
   };
   const undo = () => step('past', 'next'), redo = () => step('next', 'past');
   const go = (i) => { if (i < 0 || i >= frames.length || i === at) return; setAt(i); setBefore(false); setNear(null); };
@@ -294,7 +296,7 @@ export default function Editor({ frames, index, onClose }) {
           <button type="button" className="icon-btn" disabled={!b.past.length} onClick={undo} aria-label="Undo" title="Undo"><Icon name="undo" /></button>
           <button type="button" className="icon-btn ed-redo" disabled={!b.next.length} onClick={redo} aria-label="Redo" title="Redo"><Icon name="undo" /></button>
           <button type="button" aria-pressed={before} disabled={plain(e) && !before} onClick={() => setBefore(!before)}>{before ? 'After' : 'Before'}</button>
-          <button type="button" onClick={() => setDialog('export')}>Export</button>
+          <button type="button" onClick={() => { clearToast(); setDialog('export'); }}>Export</button>
           <button type="button" className="primary" onClick={leave}>Done</button>
         </div>
       </div>
@@ -323,7 +325,7 @@ export default function Editor({ frames, index, onClose }) {
             <Slide label="Straighten" min={-15} max={15} step={.1} value={e.an} say={(v) => `${signed(v, 1, '')}°`} onChange={(an) => change({ an })} onDone={done} />
             <div className="lbl">Shape</div><div className="chips">{Object.keys(RATIOS).map((n) => <button key={n} type="button" className={e.ratio === n ? 'on' : ''} aria-pressed={e.ratio === n} onClick={() => pickRatio(n)}>{n}</button>)}</div>
             <div className="lbl">Turn</div><div className="row"><button type="button" onClick={() => turn(-1)}>Left</button><button type="button" onClick={() => turn(1)}>Right</button><button type="button" onClick={flip}>Flip</button></div></>}
-          {tab === 'looks' && <><button type="button" className="primary" disabled={!looked} onClick={() => setDialog('look')}>Save this edit as a look</button>
+          {tab === 'looks' && <><button type="button" className="primary" disabled={!looked} onClick={() => { clearToast(); setDialog('look'); }}>Save this edit as a look</button>
             {!looks.length && <p className="muted small">Save light, colour and detail under a name, then use them on any frame.</p>}
             <div className="ed-looks">{room && looks.map((l) => (
               <div key={l.id}><button type="button" onClick={() => useLook(l)}><Thumb room={room} id={frame.id} edit={wear(l.settings)} tall={88} tick={tick} /><span>{l.name}</span></button>
@@ -332,7 +334,7 @@ export default function Editor({ frames, index, onClose }) {
         </div>
         <div className="row spread ed-foot">
           <button type="button" disabled={plain(e)} onClick={() => { change({ ...NONE }); done(); notify(`${frame.title} is back to the scan`, undo); }}>Reset</button>
-          <button type="button" disabled={frames.length < 2} onClick={() => setDialog('copy')}>Copy to other frames</button>
+          <button type="button" disabled={frames.length < 2} onClick={() => { clearToast(); setDialog('copy'); }}>Copy to other frames</button>
         </div>
       </div>
       {dialog === 'copy' && <CopyDialog room={room} frames={frames} edits={edits} from={frame} onCopy={copyTo} onClose={() => setDialog(null)} />}

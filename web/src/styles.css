@@ -630,7 +630,7 @@ html.paper, html.paper body { background: #fff; color: #000; color-scheme: light
 .curve-ends { margin: -10px 8px 0; flex-wrap: nowrap; }
 .ed-looks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 12px 0; } .ed-looks > div { position: relative; }
 .ed-looks button:first-child { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; justify-items: start; gap: 6px; width: 100%; background: none; font-weight: 400; text-align: left; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
-.ed-looks canvas { width: 100%; object-fit: contain; object-position: left bottom; } .ed-looks .icon-btn { position: absolute; right: -6px; top: -6px; width: 34px; min-height: 34px; border-radius: 50%; background: var(--bg); }
+.ed-looks canvas { width: 100%; object-fit: contain; object-position: left bottom; } .ed-looks span { min-height: 34px; padding: 6px 34px 0 0; } .ed-looks .icon-btn { position: absolute; right: 0; bottom: 0; width: 34px; min-height: 34px; }
 .ed-to { display: flex; flex-wrap: wrap; gap: 14px; max-height: 40vh; overflow-y: auto; padding: 8px 0; } .ed-to label { display: grid; justify-items: center; gap: 4px; cursor: pointer; } .ed-to label:not(:has(:checked)) canvas { opacity: .4; }
 .ed-end { justify-content: flex-end; margin-top: 16px; }
 @media (max-width: 760px) {

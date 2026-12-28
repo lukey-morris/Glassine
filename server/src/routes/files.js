@@ -88,20 +88,23 @@ export default async function fileRoutes(app, { db, config, exiftool, activity, 
     return use(sharp(await sharp(inside.buf).withMetadata({ orientation: inside.orientation }).toBuffer()).rotate());
   }
 
-  /** The edited picture as pixels, with its longest side no more than `edge`. Colours are sRGB. */
+  /** The edited picture as pixels, with its longest side no more than `edge`. Colours are sRGB, 16-bit with `deep`. */
   const edited = (edge, edit, { deep = false } = {}) => async (img) => {
-    const { autoOrient, depth } = await img.metadata();
+    const { autoOrient, depth, icc } = await img.metadata();
     const crop = cropOf(edit, autoOrient.height / autoOrient.width);
     const whole = Math.ceil(edge / Math.max(crop.w, crop.h)); // big enough that the part kept is still sharp
     if (Number.isFinite(whole)) img = img.resize({ width: whole, height: whole, fit: 'inside', withoutEnlargement: true });
     const big = deep && depth !== 'uchar';
+    if (big && icc) img = img.withIccProfile('srgb'); // or sharp gives 16-bit colours as Display P3
     const { data, info } = await img.flatten({ background: '#fff' }).toColourspace(big ? 'rgb16' : 'srgb').raw({ depth: big ? 'ushort' : 'uchar' }).toBuffer({ resolveWithObject: true });
-    const from = big ? new Uint16Array(data.buffer, data.byteOffset, data.length / 2) : data;
+    let from = data;
+    if (big) from = new Uint16Array(data.buffer, data.byteOffset, data.length / 2);
+    else if (deep) from = Uint16Array.from(data, (v) => v * 257); // an 8-bit scan gets the finer steps too, so edits don't band
     let rgb = from;
-    if (info.channels < 3) { rgb = new (big ? Uint16Array : Uint8Array)(info.width * info.height * 3); for (let i = 0, s = 0; i < rgb.length; i += 3, s += info.channels) rgb[i] = rgb[i + 1] = rgb[i + 2] = from[s]; }
+    if (info.channels < 3) { rgb = new (deep ? Uint16Array : Uint8Array)(info.width * info.height * 3); for (let i = 0, s = 0; i < rgb.length; i += 3, s += info.channels) rgb[i] = rgb[i + 1] = rgb[i + 2] = from[s]; }
     const made = await develop({ data: rgb, width: info.width, height: info.height }, edit);
     const done = sharp(made.data, { raw: { width: made.width, height: made.height, channels: 3 }, limitInputPixels: false });
-    return big ? done.toColourspace('rgb16') : done;
+    return deep ? done.toColourspace('rgb16') : done;
   };
   previews.finished = (abs, edge, edit, scratch, opts) => open(abs, edge, scratch, edited(edge, edit, opts));
 
