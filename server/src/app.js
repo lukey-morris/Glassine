@@ -21,6 +21,7 @@ import barcodeRoutes from './routes/barcodes.js';
 import phoneRoutes from './routes/phone.js';
 import { PhoneSync } from './sync/phone.js';
 import recipeRoutes from './routes/recipes.js';
+import editRoutes from './routes/edits.js';
 import formatRoutes from './routes/formats.js';
 import renameRoutes from './routes/rename.js';
 import activityRoutes, { Activity } from './activity.js';
@@ -52,7 +53,7 @@ export async function buildApp(config, { db, exiftool, logger = true } = {}) {
   const activity = new Activity();
   const deps = { db, config, exiftool, backups, phone, activity, previews };
   app.get('/api/health', async () => ({ ok: true, exiftool: await exiftool.version().catch(() => null) }));
-  for (const r of [gearRoutes, rollRoutes, frameRoutes, fsRoutes, scanRoutes, exifRoutes, fileRoutes, libraryRoutes, searchRoutes, settingsRoutes, insightRoutes, backupRoutes, renameRoutes, placeRoutes, barcodeRoutes, phoneRoutes, activityRoutes, recipeRoutes, formatRoutes]) {
+  for (const r of [gearRoutes, rollRoutes, frameRoutes, fsRoutes, scanRoutes, exifRoutes, fileRoutes, libraryRoutes, searchRoutes, settingsRoutes, insightRoutes, backupRoutes, renameRoutes, placeRoutes, barcodeRoutes, phoneRoutes, activityRoutes, recipeRoutes, formatRoutes, editRoutes]) {
     await app.register(r, deps);
   }
 

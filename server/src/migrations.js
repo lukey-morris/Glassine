@@ -263,4 +263,19 @@ ALTER TABLE frame ADD COLUMN marks TEXT;
 ALTER TABLE frame ADD COLUMN marks_at INTEGER; -- when they were drawn, in milliseconds
 `,
   },
+  {
+    // Edits to scans and saved looks, each as JSON. What they hold: develop.js. The files themselves are never changed.
+    version: 12,
+    sql: `
+CREATE TABLE scan_edit (
+  scan_id INTEGER PRIMARY KEY REFERENCES scan_file(id) ON DELETE CASCADE,
+  edit TEXT NOT NULL
+);
+CREATE TABLE look (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  settings TEXT NOT NULL
+);
+`,
+  },
 ];

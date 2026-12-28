@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { get } from '../api.js';
 import { StatusBadge, ErrorBox, PageHead, Empty } from '../ui.jsx';
+import { pic } from '../pictures.js';
 import Canister, { FilmName } from '../canister.jsx';
 import { stockName, filedAt } from '../format.js';
 import { ScanLabelButton } from '../QrScanner.jsx';
@@ -43,7 +44,7 @@ export default function Search({ q = '' }) {
           <h2>Frames <span className="muted small">{res.frames.length}</span></h2>
           {res.frames.map((f) => (
             <div key={f.id} className="hit row" style={{ flexWrap: 'nowrap', gap: 16 }}>
-              {f.scan_id ? <img className="thumb-sm" loading="lazy" src={`/api/files/${f.scan_id}/preview`} alt="" /> : <span className="cover none" />}
+              {f.scan_id ? <img className="thumb-sm" loading="lazy" src={pic(f.scan_id)} alt="" /> : <span className="cover none" />}
               <Canister film={f.stock} />
               <div>
                 <a href={`#/rolls/${f.roll_id}?tab=${f.scan_id ? 'sheet' : 'frames'}`}><strong>{f.stock}</strong>, frame {f.number}</a>

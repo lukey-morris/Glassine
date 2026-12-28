@@ -132,7 +132,7 @@ export function useDialogMotion(title) {
 }
 
 /** Is a dialog open? One on its way out doesn't count. */
-export const dialogOpen = () => !!document.querySelector('.modal-back:not(.leaving)');
+export const dialogOpen = () => !!document.querySelector('.modal-back:not(.leaving), .editor');
 
 /* ---------- Swiping between frames ---------- */
 

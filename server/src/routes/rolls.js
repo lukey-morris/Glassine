@@ -1,6 +1,7 @@
 import { findPoint } from '../places.js';
 import { pick, updateRow, notFound, badRequest, HttpError } from '../util.js';
 import { STATUSES, STATUS_DATE_FIELD, nextStatuses, expiredSuggestion, expiryState, nextRollCode, nowLocal, today } from '../film.js';
+import { withEdit } from './edits.js';
 import { attachExposures } from './frames.js';
 import { cameraSegments } from '../cameras.js';
 import { withRecipe } from './recipes.js';
@@ -140,8 +141,9 @@ export default async function rollRoutes(app, { db }) {
     const frames = db.prepare(`SELECT f.*, l.name AS lens_name FROM frame f LEFT JOIN lens l ON l.id = f.lens_id
       WHERE f.roll_id = ? ORDER BY f.number`).all(roll.id);
     attachExposures(db, roll.id, frames);
-    const scans = db.prepare(`SELECT id, frame_id, path, kind, exif_written_at, original_name, original_exif IS NOT NULL AS has_original_exif
-      FROM scan_file WHERE roll_id = ? ORDER BY path`).all(roll.id);
+    const scans = db.prepare(`SELECT id, frame_id, path, kind, exif_written_at, original_name, original_exif IS NOT NULL AS has_original_exif,
+        (SELECT edit FROM scan_edit WHERE scan_id = scan_file.id) AS edit
+      FROM scan_file WHERE roll_id = ? ORDER BY path`).all(roll.id).map(withEdit);
     const events = db.prepare('SELECT * FROM roll_event WHERE roll_id = ? ORDER BY at, id').all(roll.id);
     const camera = roll.camera_id ? db.prepare('SELECT * FROM camera WHERE id = ?').get(roll.camera_id) : null;
     // New frames start from the usual lens, unless it's archived.

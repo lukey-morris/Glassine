@@ -8,7 +8,8 @@ import { cameraSegments, cameraIdFor } from '../cameras.js';
 import { attachExposures } from './frames.js';
 import { nowLocal } from '../film.js';
 
-function loadContext(db, rollId, scanIds) {
+/** A roll's scans with the tags each one gets. */
+export function loadContext(db, rollId, scanIds) {
   const roll = db.prepare('SELECT * FROM film_roll WHERE id = ?').get(rollId);
   if (!roll) throw notFound('Roll not found');
   const stock = db.prepare('SELECT * FROM film_stock WHERE id = ?').get(roll.stock_id);

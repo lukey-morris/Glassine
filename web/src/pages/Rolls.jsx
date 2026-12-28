@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { get } from '../api.js';
 import { describeList, scrollBack, toQuery } from '../router.js';
 import { useLoad, Loading, StatusBadge, ExpiryBadge, PageHead, Empty } from '../ui.jsx';
+import { pic } from '../pictures.js';
 import { ScanLabelButton } from '../QrScanner.jsx';
 import { RollDate } from '../EditDate.jsx';
 import Icon from '../icons.jsx';
@@ -87,7 +88,7 @@ export default function Rolls({ query }) {
                       <td><div className="film-cell"><Canister film={r} format={r.format} />
                         <div><a href={`#/rolls/${r.id}`} onClick={(e) => e.stopPropagation()} style={{ textDecoration: 'none' }}><strong>{stockName(r)}</strong></a>
                           <span className="muted small">{[r.code, formatLabel(r.format)].filter(Boolean).join(', ')}</span></div>
-                        {r.cover_scan_id && <img className="cover" loading="lazy" src={`/api/files/${r.cover_scan_id}/preview`} alt="" />}
+                        {r.cover_scan_id && <img className="cover" loading="lazy" src={pic(r.cover_scan_id)} alt="" />}
                       </div></td>
                       <td className="least">{r.camera_names || r.camera_name}</td>
                       <td><StatusBadge status={r.status} />{['expired', 'expiring'].includes(r.expiry_state) && <div style={{ marginTop: 4 }}><ExpiryBadge state={r.expiry_state} date={r.expires_on} /></div>}</td>

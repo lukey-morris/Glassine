@@ -118,6 +118,18 @@ A Lightroom-style view of your photos folder: the folder tree on the left (with 
 
 ![Stats](docs/screenshots/stats.png)
 
+### Editing scans
+Fill the window with a frame and choose **Edit**. What you change shows as you change it, in Glassine's thumbnails and contact sheets too, and the scan's file stays as it is.
+
+- **Light**: exposure, contrast, highlights, shadows and a tone curve.
+- **Colour**: temperature, tint and saturation, or black and white with a cool to warm tone.
+- **Detail**: sharpening and grain. Click the picture to see it close up.
+- **Crop**: straighten, crop to a shape, turn and flip.
+- **Looks**: save an edit under a name and use it on any frame. **Copy to other frames** does the rest of the roll at once.
+- **Export** saves finished copies as JPEG or 16-bit TIFF, with the film camera, lens and film written in. They go in an **Edited** folder beside the scans.
+
+It's for finishing scans. It doesn't turn negatives into positives or remove dust. A raw scan is edited from the preview picture inside it, so scan to TIFF or JPEG for the best copies.
+
 ### Contact sheets and sleeve labels
 - **Click a frame** on a roll's contact sheet to fill the window with it. Swipe or use the arrow keys for the next one, rate it, and choose **Details** for its settings and metadata.
 - **Export contact sheet** saves a roll as a PDF or an image, with your settings and notes under each frame. Marks drawn on a tablet are included, and you can turn them off.
@@ -229,11 +241,12 @@ The iPhone and iPad link will go here as soon as it's available. If you'd like t
 8. **Metadata tab**: preview, then write. Import into Lightroom or digiKam and the film camera, lens and keywords are there.
 
 ### What Glassine touches
-Glassine never moves or deletes your folders or images. It changes your files in three ways only, and only when you ask:
+Glassine never moves or deletes your folders or images. It changes your files in four ways only, and only when you ask:
 
 - **Import** copies images into a new folder inside your photos folder. It never overwrites a file, and the folder or `.zip` you imported from is left as it is.
 - **Write** updates the metadata of the original files, after saving their original EXIF in the database. For raw files it writes an `.xmp` file beside them instead.
 - **Rename** (optional) names a roll's scans after the roll and frame. It never overwrites a file, and it can be undone.
+- **Export** from the editor saves new copies in an **Edited** folder beside the scans. It never overwrites a file, and editing by itself changes no files.
 
 ### Your data
 Everything is in one SQLite file, `glassine.db`, in the app's data folder (the path is shown in **Settings**):

@@ -3,6 +3,7 @@ import { Marker, LngLatBounds, MercatorCoordinate } from 'maplibre-gl';
 import { makeMap } from '../basemap.js';
 import { get, post } from '../api.js';
 import { useLoad, Loading, ErrorBox, Empty } from '../ui.jsx';
+import { pic } from '../pictures.js';
 import { when, plural } from '../format.js';
 import { Stars } from '../rating.jsx';
 import PlaceInput from '../PlaceInput.jsx';
@@ -155,7 +156,7 @@ function MapView({ data, reload, found, onWrong }) {
             {!placing && <button onClick={() => startPlacing({ place: open.length === 1 ? 'this frame' : `these ${open.length} frames`, frame_ids: open.map((f) => f.id), move: open })}>Move {open.length === 1 ? 'this frame' : `these ${open.length} frames`}</button>}
             {open.map((f) => (
               <a key={f.id} href={`#/rolls/${f.roll_id}?tab=${f.scan_id ? 'sheet' : 'frames'}`} className="row map-frame">
-                {f.scan_id ? <img className="thumb-sm" loading="lazy" src={`/api/files/${f.scan_id}/preview`} alt="" /> : <span className="thumb-sm" />}
+                {f.scan_id ? <img className="thumb-sm" loading="lazy" src={pic(f.scan_id)} alt="" /> : <span className="thumb-sm" />}
                 <span className="small"><span className="mono">{f.roll_code}</span> frame {f.number} <Stars value={f.rating} />
                   <span className="muted" style={{ display: 'block' }}>{[f.place, f.stock, when(f.taken_at)].filter(Boolean).join(' · ')}</span></span>
               </a>

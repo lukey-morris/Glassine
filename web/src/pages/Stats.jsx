@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { get } from '../api.js';
 import { useLoad, Loading, PageHead, Empty } from '../ui.jsx';
+import { pic } from '../pictures.js';
 import { money, isoLabel, plural, MONTHS } from '../format.js';
 import { Stars } from '../rating.jsx';
 import { FilmName } from '../canister.jsx';
@@ -148,7 +149,7 @@ function Compare({ query }) {
                 <div className="muted small">{g.rolls} roll{g.rolls === 1 ? '' : 's'} · {g.frames} frames{g.picks ? ` · ${g.picks} pick${g.picks === 1 ? '' : 's'}` : ''}{g.avg_rating != null ? ` · ${g.avg_rating.toFixed(1)} stars on average` : ''}</div>
                 <div className="compare-pics">
                   {g.scans.map((s) => (
-                    <button key={s.scan_id} onClick={() => setOpen(s)} aria-label={`${s.roll_code} frame ${s.number}`}><img loading="lazy" src={`/api/files/${s.scan_id}/preview`} alt="" /></button>
+                    <button key={s.scan_id} onClick={() => setOpen(s)} aria-label={`${s.roll_code} frame ${s.number}`}><img loading="lazy" src={pic(s.scan_id)} alt="" /></button>
                   ))}
                 </div>
                 {g.scans.length === 0 && <p className="muted small">No scans.</p>}
@@ -158,7 +159,7 @@ function Compare({ query }) {
           <p className="muted small">Picks and the highest-rated frames come first. Rejected frames are left out.</p>
           {open && (
             <div className="loupe" onClick={() => setOpen(null)}>
-              <img src={`/api/files/${open.scan_id}/preview?size=large`} alt="" />
+              <img src={pic(open.scan_id, 'large')} alt="" />
               <div className="loupe-cap">
                 <a href={`#/rolls/${open.roll_id}`} className="mono">{open.roll_code}</a> #{open.number} · {[open.camera, isoLabel(open), open.aperture && `f/${open.aperture}`, open.shutter, open.lab].filter(Boolean).join(' · ')} <Stars value={open.rating} />
               </div>
