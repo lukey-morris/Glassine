@@ -93,7 +93,7 @@ final class GlassineUITests: XCTestCase {
         useTheMeter(app)
         finishRoll(app)
 
-        app.tabs.buttons["Lab"].tap()
+        app.bottomBar.buttons["Lab"].tap()
         tap(app.buttons["Developed at home"], toOpen: app.navigationBars.buttons["Save"], in: app)
         app.navigationBars.buttons["Save"].tap()
         let row = app.descendants(matching: .any)["finished-Kodak Gold 200"].firstMatch
@@ -106,7 +106,7 @@ final class GlassineUITests: XCTestCase {
         app.navigationBars.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["Scanned"].waitForExistence(timeout: 5) || app.staticTexts["SCANNED"].exists, app.debugDescription)
         shot("1g-scanned")
-        app.tabs.buttons["Stats"].tap()
+        app.bottomBar.buttons["Stats"].tap()
         let used = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Mamiya 7'")).firstMatch
         XCTAssertTrue(app.navigationBars["Stats"].waitForExistence(timeout: 5), app.debugDescription)
         shot("1h-stats")
@@ -177,7 +177,7 @@ final class GlassineUITests: XCTestCase {
         app.launchEnvironment["METER_EV"] = "13.4,10.4"
         app.launchEnvironment["DEMO"] = "1" // made-up rolls, unless another test left some
         app.launch()
-        tap(app.tabs.buttons["Cameras"], toOpen: app.buttons["Light meter"], in: app)
+        tap(app.bottomBar.buttons["Cameras"], toOpen: app.buttons["Light meter"], in: app)
         let open = app.buttons["Light meter"], reading = app.staticTexts["reading"], dial = app.descendants(matching: .any)["dial"].firstMatch
         tap(open, toOpen: reading, in: app)
         shot("m1-locked")
@@ -215,7 +215,8 @@ final class GlassineUITests: XCTestCase {
     }
 
     /// The loading screen, slowed down, then skipped with a tap. Then each tab, on an iPhone or an iPad.
-    func testLoadingAndTabs() {
+    /// Its name puts it after testLogARollAndSyncIt, which needs an app without made-up rolls. So it has to work with the rolls and settings that leaves.
+    func testTabsAndLoading() {
         let app = XCUIApplication()
         app.launchEnvironment["DEMO"] = "1"
         app.launchEnvironment["LOADING"] = "20"
@@ -226,11 +227,10 @@ final class GlassineUITests: XCTestCase {
         shot("l1-loading")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).tap()
         XCTAssertTrue(loading.waitForNonExistence(timeout: 3), "a tap skips it")
-        let title = app.navigationBars["Cameras"]
-        XCTAssertTrue(title.waitForExistence(timeout: 5), app.debugDescription)
-        shot("l2-cameras")
+        XCTAssertTrue(app.bottomBar.buttons["Cameras"].waitForExistence(timeout: 5), app.debugDescription)
+        shot("l2-open")
         for tab in ["Stock", "Lab", "Stats", "Cameras"] {
-            let b = app.tabs.buttons[tab]
+            let b = app.bottomBar.buttons[tab]
             XCTAssertTrue(b.waitForExistence(timeout: 5), app.debugDescription)
             b.tap()
             XCTAssertTrue(app.navigationBars[tab].waitForExistence(timeout: 5), app.debugDescription)
@@ -240,13 +240,13 @@ final class GlassineUITests: XCTestCase {
         }
         // Tapping the open tab goes back to its first screen.
         guard UIDevice.current.userInterfaceIdiom == .phone else { return }
-        app.tabs.buttons["Stock"].tap()
-        let film = labelled("Kodak", in: app)
-        XCTAssertTrue(film.waitForExistence(timeout: 5), app.debugDescription)
-        let row = app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS 'Kodak'")).allElementsBoundByIndex.last { $0.isHittable }
-        row?.tap()
+        app.bottomBar.buttons["Stock"].tap()
+        let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'stock-'"))
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        for _ in 0..<4 where !rows.firstMatch.isHittable { app.swipeUp() } // off the bottom of a small screen
+        rows.firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Stock"].buttons["Stock"].waitForExistence(timeout: 5) || app.navigationBars.buttons["Stock"].waitForExistence(timeout: 5), app.debugDescription)
-        app.tabs.buttons["Stock"].tap()
+        app.bottomBar.buttons["Stock"].tap()
         XCTAssertTrue(app.navigationBars["Stock"].waitForExistence(timeout: 5), app.debugDescription)
     }
 
@@ -256,7 +256,7 @@ final class GlassineUITests: XCTestCase {
         let bar = app.navigationBars.firstMatch.frame // the dialog's button has the same name as the one in the bar
         guard let finish = app.buttons.matching(identifier: "Finish roll").allElementsBoundByIndex.first(where: { !bar.intersects($0.frame) }) else { return XCTFail(app.debugDescription) }
         finish.tap()
-        XCTAssertTrue(app.tabs.buttons["Lab"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.bottomBar.buttons["Lab"].waitForExistence(timeout: 5), app.debugDescription)
     }
 
     func testLogARollAndSyncIt() throws {
@@ -381,7 +381,7 @@ final class GlassineUITests: XCTestCase {
         app.buttons["Done"].tap()
 
         // Stock: move one of the two rolls left, then buy more.
-        app.tabs.buttons["Stock"].tap()
+        app.bottomBar.buttons["Stock"].tap()
         // It's also listed under Running low, where tapping the name does nothing.
         let hp5 = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'stock-' AND label CONTAINS 'Ilford HP5 Plus'")).firstMatch
         XCTAssertTrue(app.navigationBars["Stock"].waitForExistence(timeout: 5), app.debugDescription)
@@ -407,7 +407,7 @@ final class GlassineUITests: XCTestCase {
         tap(app.buttons["Load in camera"].firstMatch, toOpen: app.navigationBars.buttons["Load"], in: app)
         shot("10-load-from-stock")
         app.navigationBars.buttons["Load"].tap()
-        app.tabs.buttons["Cameras"].tap()
+        app.bottomBar.buttons["Cameras"].tap()
         let xa = labelled("Olympus XA", in: app)
         XCTAssertTrue(xa.waitForExistence(timeout: 5), app.debugDescription)
         tap(xa, toOpen: app.buttons["More"], in: app)
@@ -431,10 +431,10 @@ final class GlassineUITests: XCTestCase {
         app.navigationBars.buttons["Done"].tap()
 
         // Finish the roll and send it to the lab.
-        app.tabs.buttons["Cameras"].tap()
+        app.bottomBar.buttons["Cameras"].tap()
         tap(labelled("Leica M4", in: app), toOpen: app.navigationBars.buttons["Finish roll"], in: app)
         finishRoll(app)
-        app.tabs.buttons["Lab"].tap()
+        app.bottomBar.buttons["Lab"].tap()
         XCTAssertTrue(app.buttons["Send to lab"].waitForExistence(timeout: 5), app.debugDescription)
         shot("13-lab")
         tap(app.buttons["Send to lab"], toOpen: app.textFields["lab"], in: app)
@@ -453,7 +453,7 @@ final class GlassineUITests: XCTestCase {
         XCTAssertTrue(app.buttons["frame-1"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
         app.navigationBars["Ilford HP5 Plus"].buttons.firstMatch.tap()
 
-        app.tabs.buttons["Stats"].tap()
+        app.bottomBar.buttons["Stats"].tap()
         for _ in 0..<4 where !labelled("Cost per frame", in: app).waitForExistence(timeout: 4) { app.swipeUp() } // off the bottom of a small screen
         XCTAssertTrue(labelled("Cost per frame", in: app).exists, app.debugDescription)
         expectation(for: NSPredicate(format: "label == 'Synced'"), evaluatedWith: app.buttons["sync"].firstMatch)
@@ -490,5 +490,5 @@ final class GlassineUITests: XCTestCase {
 
 extension XCUIApplication {
     /// The app's own bar along the bottom. It isn't Apple's, so `tabBars` doesn't find it.
-    var tabs: XCUIElement { otherElements["tabs"] }
+    var bottomBar: XCUIElement { otherElements["tabs"] }
 }
