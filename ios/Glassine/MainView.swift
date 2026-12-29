@@ -138,8 +138,8 @@ extension EnvironmentValues {
     var tabTapped: Int { get { self[TabTapped.self] } set { self[TabTapped.self] = newValue } }
 }
 
-/// The view a tab's own navigation controller is in. The page is moved here, because SwiftUI doesn't draw
-/// the steps of an animation on a NavigationStack. With Reduce Motion on, there's no distance and it only fades.
+/// The view a tab's own navigation controller is in. The page is moved on its layer, because an animated SwiftUI
+/// offset jumped straight to the end here. With Reduce Motion on, there's no distance and it only fades.
 @MainActor final class TabPlace {
     static let duration = 0.3
     weak var view: UIView? { didSet { apply() } }
