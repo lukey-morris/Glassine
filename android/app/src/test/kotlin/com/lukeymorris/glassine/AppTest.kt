@@ -1108,8 +1108,8 @@ class AppTest {
         tapFrame(1)
         tapRow("Time taken")
         picture("5-time", ShadowDialog.getLatestDialog().window!!)
-        val hour = if (was.substring(11, 13) == "05") 7 else 5
-        press(ui.onAllNodes(hasContentDescription("$hour ", true) and hasClickAction() and hasAnyAncestor(isDialog())).onFirst())
+        val hour = if (was.substring(11, 13).toInt() % 12 == 5) 7 else 5
+        press(ui.onAllNodes(hasContentDescription("$hour o'clock") and hasClickAction() and hasAnyAncestor(isDialog())).onFirst())
         tap("OK")
         see("Save to keep the change.", true)
         picture("6-frame")
