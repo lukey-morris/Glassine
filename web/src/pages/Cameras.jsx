@@ -11,12 +11,19 @@ import { stockName, isoLabel, formatLabel, plural, day, nowLocal } from '../form
 import { RollDate } from '../EditDate.jsx';
 import { go } from '../router.js';
 
+/** What's in a camera: one roll, or one for each film back. */
+export const rollsIn = (c) => c.rolls ?? (c.roll ? [c.roll] : []);
+/** Why a camera can't take another roll, if it can't. */
+export const fullWith = (c) => !c.backs && c.roll && `has ${c.roll.code}`;
+/** The letter the next film back gets. The server works it out the same way. */
+const nextBack = (c) => [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].find((l) => !rollsIn(c).some((r) => r.back === l));
+
 export default function Cameras() {
   const state = useLoad(async () => {
     const cams = await get('/api/cameras/loaded');
     // Warm the offline cache for everything the logger needs.
     get('/api/lenses').catch(() => {});
-    for (const c of cams) if (c.roll) get(`/api/rolls/${c.roll.id}`).catch(() => {});
+    for (const r of cams.flatMap(rollsIn)) get(`/api/rolls/${r.id}`).catch(() => {});
     return cams.sort((a, b) => !a.roll - !b.roll); // the ones with film first
   });
   const parked = useLoad(async () => (await get('/api/rolls?status=loaded')).filter((r) => !r.camera_id));
@@ -25,8 +32,8 @@ export default function Cameras() {
   const [loading, setLoading] = useState(null);
   const [buying, setBuying] = useState(false);
   const [bought, setBought] = useState(0);
-  const loaded = (state.data || []).filter((c) => c.roll);
-  const frames = loaded.reduce((n, c) => n + c.roll.frame_count, 0);
+  const loaded = (state.data || []).flatMap(rollsIn);
+  const frames = loaded.reduce((n, r) => n + r.frame_count, 0);
 
   return (
     <div className="page">
@@ -40,7 +47,9 @@ export default function Cameras() {
               <div className="card"><Empty icon="camera" action={<a className="btn primary" href="#/gear?tab=cameras">Add a camera</a>}>Add your first camera to load film into it and log what you shoot.</Empty></div>
             ) : (
               <div className="cams">
-                {cams.map((c) => (c.roll
+                {cams.map((c) => (c.roll && c.backs
+                  ? <BacksCamera key={c.id} camera={c} onMove={setMoving} onLoad={() => setLoading(c)} />
+                  : c.roll
                   ? <LoadedCamera key={c.id} camera={c} onMove={() => setMoving(c.roll)} />
                   : <EmptyCamera key={c.id} camera={c} onLoad={() => setLoading(c)} />))}
               </div>
@@ -108,6 +117,41 @@ function LoadedCamera({ camera: c, onMove }) {
   );
 }
 
+/** A camera with film backs: a row for each roll in it. */
+const BacksCamera = ({ camera: c, onMove, onLoad }) => (
+  <article className="cam corners backs">
+    <header><div><h2>{c.name}</h2><div className="muted">{[c.serial, formatLabel(c.format), plural(rollsIn(c).length, 'back')].filter(Boolean).join(', ')}</div></div></header>
+    <ul>
+      {rollsIn(c).map((r) => {
+        const whole = r.log_mode === 'roll_only';
+        return (
+          <li key={r.id}>
+            <Canister film={r} format={r.format} size={64} />
+            <div className="grow">
+              <a href={`#/rolls/${r.id}`}>{stockName(r)}</a>
+              <div className="muted small num">Back {r.back}, {isoLabel(r)}</div>
+              <div className="muted small num">{r.code}, <RollDate roll={r} k="loaded_on">{r.days_loaded == null ? 'add date loaded' : r.days_loaded > 0 ? `${plural(r.days_loaded, 'day')} in` : 'loaded today'}</RollDate></div>
+              {r.id === c.roll.id && rollsIn(c).length > 1 && <div><span className="badge">Used last</span></div>}
+              {!whole && <button className="log-back" aria-label={`Log a frame on back ${r.back}`} onClick={() => go(`/log/${r.id}`)}>Log a frame</button>}
+            </div>
+            {!whole && <span className="count num" aria-label={`${r.frame_count} of ${r.exposures ?? 'an unknown number of'} frames logged`}>{r.frame_count}<small>/{r.exposures ?? '?'}</small></span>}
+            <Menu label={`More for back ${r.back}`}>
+              <button onClick={() => finishRoll(r)}>Finish roll</button>
+              <button onClick={() => onMove(r)}>Move or take out</button>
+              <a className="btn" href={`#/rolls/${r.id}`}>Open the roll</a>
+              <a className="btn" href={`#/labels?ids=${r.id}`}>Print a sleeve label</a>
+            </Menu>
+          </li>
+        );
+      })}
+    </ul>
+    <footer>
+      <button className="primary" disabled={!c.available_rolls} onClick={onLoad}>Load a back</button>
+      <span className="muted small">{c.available_rolls ? `${plural(c.available_rolls, 'roll')} in stock` : `No ${formatLabel(c.format)} in stock`}</span>
+    </footer>
+  </article>
+);
+
 const EmptyCamera = ({ camera: c, onLoad }) => (
   <article className="cam corners vacant">
     <header><div><h2>Empty</h2><div className="muted">{camLine(c)}</div></div></header>
@@ -142,7 +186,7 @@ export function MoveRollDialog({ roll, onClose, onDone }) {
         {cams.data && (
           <form className="stack" onSubmit={(e) => { e.preventDefault(); move({ camera_id: Number(cam), start_frame: Number(from) }); }}>
             <GearPicker label={`Camera (${formatLabel(roll.format)})`} kind="cameras" required list={fits} format={roll.format} fixedFormat
-              disabled={(c) => c.roll && `has ${c.roll.code}`} value={cam} onChange={setCam} />
+              disabled={fullWith} value={cam} onChange={setCam} />
             <label>First frame in this camera<input type="number" min="1" required value={from} onChange={(e) => setFrom(e.target.value)} /></label>
             <p className="muted small" style={{ margin: 0 }}>Frames before this keep the camera they were shot with. If you wind past a few blank frames, count them too.</p>
             <button className="primary big" type="submit">{roll.camera_id ? 'Move roll' : 'Load roll'}</button>
@@ -176,7 +220,7 @@ export function LoadRollDialog({ camera, onClose, onDone }) {
 
   if (moving) return <MoveRollDialog roll={moving} onClose={onClose} onDone={onDone} />;
   return (
-    <Modal title={`Load ${camera.name}`} onClose={onClose}>
+    <Modal title={camera.backs ? `Load back ${nextBack(camera)} of ${camera.name}` : `Load ${camera.name}`} onClose={onClose}>
       {!pick ? (
         <Loading state={rolls}>
           {(list) => list.length === 0 ? <Empty icon="box">No {formatLabel(camera.format)} rolls in stock.</Empty> : (

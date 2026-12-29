@@ -15,6 +15,7 @@ export function loadContext(db, rollId, scanIds) {
   const stock = db.prepare('SELECT * FROM film_stock WHERE id = ?').get(roll.stock_id);
   const cameraById = new Map(db.prepare('SELECT * FROM camera').all().map((c) => [c.id, c]));
   const segments = cameraSegments(db, roll.id);
+  const frameSize = db.prepare('SELECT width_mm, height_mm FROM film_format WHERE name = ?').get(roll.format);
   const lensById = new Map(db.prepare('SELECT * FROM lens').all().map((l) => [l.id, l]));
   const frames = new Map(attachExposures(db, roll.id, db.prepare('SELECT * FROM frame WHERE roll_id = ?').all(roll.id)).map((f) => [f.id, f]));
   let scans = db.prepare('SELECT * FROM scan_file WHERE roll_id = ? ORDER BY path').all(roll.id);
@@ -27,7 +28,7 @@ export function loadContext(db, rollId, scanIds) {
     const camera = cameraById.get(cameraIdFor(roll, segments, frame?.number)) || null;
     // Lens precedence: the frame's own lens, then the roll's lens, then the camera's default.
     const lens = lensById.get(frame?.lens_id) || lensById.get(roll.lens_id) || lensById.get(camera?.default_lens_id) || null;
-    return { scan, tags: buildTags({ roll, stock, camera, frame, lens, lensById }), frame };
+    return { scan, tags: buildTags({ roll, stock, camera, frame, lens, lensById, frameSize }), frame };
   });
 }
 

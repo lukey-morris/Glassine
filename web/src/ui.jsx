@@ -130,6 +130,11 @@ export function Fields({ fields, value, onChange }) {
         <GearPicker key={f.k} label={f.label} required={f.required} wide={f.wide} {...f.gear} value={value[f.k] ?? ''} onChange={(v) => set(f.k, v)} />
       ) : f.type === 'datetime-local' ? (
         <DateTime key={f.k} label={f.label} value={value[f.k]} onChange={(v) => set(f.k, v)} />
+      ) : f.type === 'checkbox' ? (
+        <div key={f.k} className={f.wide ? 'wide' : ''}>
+          <label className="check"><input type="checkbox" checked={!!value[f.k]} onChange={(e) => set(f.k, e.target.checked ? 1 : 0)} /> {f.label}</label>
+          {f.hint && <span className="muted small" style={{ display: 'block', marginTop: 4 }}>{f.hint}</span>}
+        </div>
       ) : (
         <label key={f.k} className={f.wide ? 'wide' : ''}>
           {f.label}

@@ -30,7 +30,8 @@ export default function Gear({ tab = 'cameras' }) {
           { k: 'model', label: 'Model', placeholder: 'e.g. M4', hint: 'Written to the scans as the camera model' },
           { k: 'default_lens_id', label: 'Default lens', gear: { kind: 'lenses', list: lenses.data || [], onAdded: lenses.reload } },
           { k: 'log_mode', label: 'Logging', required: true, options: Object.entries(LOG_MODE), hint: 'Used for each roll you load into it' },
-          { k: 'serial', label: 'Serial number' },
+          { k: 'serial', label: 'Serial number', hint: 'Written to the scans if you enter one' },
+          { k: 'backs', label: 'Takes film backs', type: 'checkbox', hint: 'Lets you load more than one roll at a time.' },
           { k: 'notes', label: 'Notes', type: 'textarea', wide: true },
         ]}
         archivable
@@ -44,14 +45,15 @@ export default function Gear({ tab = 'cameras' }) {
       {tab === 'lenses' && <Resource key="lenses" name="lenses" single="lens" numeric={['focal_mm', 'max_aperture']} onChange={lenses.reload}
         fields={[
           { k: 'name', label: 'Name (EXIF LensModel)', required: true, wide: true },
+          { k: 'make', label: 'Make', placeholder: 'e.g. Zeiss', hint: 'Written to the scans as the lens make' },
           { k: 'mount', label: 'Mount' },
           { k: 'focal_mm', label: 'Focal length (mm)', type: 'number', step: 'any' },
           { k: 'max_aperture', label: 'Max aperture (f/)', type: 'number', step: 'any' },
           { k: 'apertures', label: 'Its own aperture stops', placeholder: 'e.g. 2, 2.9, 4.5, 6.3, 9', hint: 'Only for a lens with unusual stops. These replace the standard ones when you log.', wide: true },
-          { k: 'serial', label: 'Serial number' },
+          { k: 'serial', label: 'Serial number', hint: 'Written to the scans if you enter one' },
         ]}
         archivable
-        columns={[['name', 'Name'], ['serial', 'Serial number', mono], ['mount', 'Mount'], ['focal_mm', 'mm'], ['max_aperture', 'Max f/']]} />}
+        columns={[['name', 'Name'], ['make', 'Make'], ['serial', 'Serial number', mono], ['mount', 'Mount'], ['focal_mm', 'mm'], ['max_aperture', 'Max f/']]} />}
       {tab === 'stocks' && <Resource key="stocks" name="stocks" single="film stock" numeric={['box_iso', 'low_at']}
         fields={[
           { k: 'manufacturer', label: 'Manufacturer', required: true },
