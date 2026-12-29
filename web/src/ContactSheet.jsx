@@ -39,7 +39,7 @@ export default function ContactSheet({ roll, reload }) {
   const [glass, setGlass] = useState(() => localStorage.getItem('loupe') === '1');
   const [picking, setPicking] = useState(false); // choosing photos, so a click selects
   const [sel, setSel] = useState([]); // selected scan ids
-  const anchor = useRef(null), stay = useRef(null), was = useRef(0);
+  const anchor = useRef(null), stay = useRef(null), was = useRef(0), wrap = useRef(null);
   const [filter, setFilter] = useState({ stars: 0, flag: '' });
   const [writing, setWriting] = useState(null); // null | 'busy' | result text
   const show = (on) => { setShown(on); if (on) localStorage.removeItem('hideMarks'); else localStorage.setItem('hideMarks', '1'); };
@@ -51,13 +51,21 @@ export default function ContactSheet({ roll, reload }) {
   const selecting = picking || sel.length > 0;
   const looking = open != null || !!editing;
 
-  // The film gets narrower beside the panel, so keep the photo that was clicked where it was.
+  // The film gets narrower beside the panel, and may be cut differently, so keep the photo that was clicked where it was.
   useLayoutEffect(() => {
+    if (!selecting) { wrap.current?.style.removeProperty('min-height'); return; }
     if (!stay.current) return;
-    const { id, top } = stay.current, now = document.querySelector(`[data-scan="${id}"]`)?.getBoundingClientRect().top;
-    stay.current = null;
-    if (now != null) window.scrollBy(0, now - top);
-  }, [selecting]);
+    const { id, top, height } = stay.current;
+    wrap.current.style.minHeight = `${height}px`; // or near the bottom of the page there'd be too little left to scroll
+    const now = document.querySelector(`[data-scan="${id}"]`)?.getBoundingClientRect();
+    if (!now) return;
+    const panel = wrap.current.querySelector('.sheet-panel'), over = getComputedStyle(panel).position === 'fixed'; // in a small window it lies over the page
+    const room = over ? panel.getBoundingClientRect().top - now.height - 12 : Infinity;
+    const by = now.top - Math.min(top, room), from = window.scrollY;
+    window.scrollBy(0, by);
+    const short = by - (window.scrollY - from); // the page ended first
+    if (short > 1) { wrap.current.style.minHeight = `${wrap.current.offsetHeight + short}px`; window.scrollBy(0, short); }
+  }, [selecting, width]);
   // A filter can hide what was selected or open.
   useEffect(() => {
     setSel((s) => (s.every((id) => leftIds.has(id)) ? s : s.filter((id) => leftIds.has(id))));
@@ -66,7 +74,8 @@ export default function ContactSheet({ roll, reload }) {
 
   const choose = (e, id) => {
     const el = document.querySelector(`[data-scan="${id}"]`);
-    if (!selecting) stay.current = { id, top: el.getBoundingClientRect().top };
+    if (!selecting) stay.current = { id, top: el.getBoundingClientRect().top, height: wrap.current.offsetHeight };
+    if (!selecting) setTimeout(() => { stay.current = null; }, 300);
     const from = left.findIndex((s) => s.id === anchor.current), to = left.findIndex((s) => s.id === id);
     if (e.shiftKey && from >= 0) {
       const run = left.slice(Math.min(from, to), Math.max(from, to) + 1).map((s) => s.id);
@@ -169,7 +178,7 @@ export default function ContactSheet({ roll, reload }) {
       </div>
       {!scan && <ErrorBox error={error} />}
       {!left.length && <p className="row">No photos match this filter. <button type="button" onClick={() => setFilter({ stars: 0, flag: '' })}>Show all</button></p>}
-      <div className={`sheet-wrap ${selecting ? 'open' : ''}`}>
+      <div className={`sheet-wrap ${selecting ? 'open' : ''}`} ref={wrap}>
       <Glass on={using && !looking} large={(id) => pic(id, 'large')}>
       <section className="sleeve" aria-label="Contact sheet" ref={ref}>
         {width > 0 && film && strips.map((strip) => {

@@ -405,7 +405,7 @@ pre.tags { background: var(--panel2); padding: 12px; font: 13px/1.5 var(--code);
 .folder { display: grid; grid-template-columns: minmax(0, 1fr) 100px minmax(0, 260px) 130px; gap: 4px 24px; align-items: center; min-height: 64px; border-bottom: 1px solid var(--line); padding-left: calc(var(--depth, 0) * 28px); }
 .folder > * { justify-self: start; } .folder > :last-child { justify-self: end; } .folder > .folder-name { justify-self: stretch; min-width: 0; gap: 12px; }
 .folder-name > img, .folder-name > .blank { width: 66px; height: 44px; object-fit: cover; flex: none; } .folder-name > .blank { background: var(--panel2); }
-.folder-name > span { overflow-wrap: anywhere; }
+.folder-name > span, .folder-name > a { overflow-wrap: anywhere; }
 .folder .twisty { width: 24px; margin-right: -8px; flex: none; background: none; color: var(--muted); }
 h1 .folder-name h2 { font: inherit; letter-spacing: inherit; } h1 .folder-name.editing { font-size: 16px; line-height: 1.45; letter-spacing: 0; }
 .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 16px; padding: 20px; }

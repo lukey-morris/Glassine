@@ -104,7 +104,7 @@ export default function Folders({ lib, onRename, onAdd, onBulk, onImport }) {
           <div className="folders">
             {loose.map((u) => (
               <div key={u.path} className="folder">
-                <FolderName path={u.path} name={lastOf(u.path, lib)} onRename={(name) => onRename(u.path, name)}><FirstPicture path={u.path} /><span title={u.path}>{lastOf(u.path, lib)}</span></FolderName>
+                <FolderName path={u.path} name={lastOf(u.path, lib)} onRename={(name) => onRename(u.path, name)}><FirstPicture path={u.path} /><a href={folderLink(u.path)} title={u.path}>{lastOf(u.path, lib)}</a></FolderName>
                 <span className="muted num">{plural(u.images, 'photo')}</span>
                 <a className="btn" href={folderLink(u.path)}>Look at the photos</a>
                 <button className={lib.unlinked.length > 1 ? '' : 'primary'} onClick={() => onAdd(u.path)}>Add to a roll</button>
