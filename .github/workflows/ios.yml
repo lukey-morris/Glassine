@@ -39,6 +39,12 @@ jobs:
           xcrun simctl boot "$id"
           xcrun simctl bootstatus "$id" -b
           xcrun simctl location "$id" set -37.8136,144.9631
+      # On its own, as it needs made-up rolls and the next test needs none.
+      - name: Swap film backs on a simulated iPhone
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building -project ios/Glassine.xcodeproj -scheme Glassine -destination "id=$SIM" -only-testing:GlassineUITests/GlassineUITests/testSeveralFilmBacks -resultBundlePath "$RUNNER_TEMP/backs.xcresult" -derivedDataPath "$RUNNER_TEMP/dd" | grep -E "error:|Test Case|\*\*|t = |label: '"
+          xcrun simctl uninstall "$SIM" com.lukeymorris.glassine
       # The app is tested against the real desktop server, over the real encrypted connection.
       # Started last, because its pairing code expires and the simulator can take ten minutes to start.
       - name: Start a desktop server
@@ -59,6 +65,7 @@ jobs:
         if: always()
         run: |
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/result.xcresult" --output-path "$RUNNER_TEMP/screens" || true
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/backs.xcresult" --output-path "$RUNNER_TEMP/screens/backs" || true
           cp "$RUNNER_TEMP/desk/log.txt" "$RUNNER_TEMP/screens/" || true
       - uses: actions/upload-artifact@v4
         if: always()
