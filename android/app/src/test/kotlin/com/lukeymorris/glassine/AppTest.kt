@@ -912,14 +912,20 @@ class AppTest {
     }
 
     @Test fun `slides to the next tab`() {
-        useAlone()
+        launch()
+        useAlone() // ends on Stats
+        tap("Lab")
+        fun title(name: String) = ui.onAllNodes(hasText(name) and isHeading()).fetchSemanticsNodes().map { it.boundsInRoot.left }
+        val rest = title("Lab").first()
         ui.mainClock.autoAdvance = false
         ui.onNode(hasText("Stats") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
-        ui.mainClock.advanceTimeBy(100)
+        val seen = List(7) { ui.mainClock.advanceTimeByFrame(); title("Stats") to title("Lab") }
+        assertTrue(seen.last().let { (stats, lab) -> stats.first() > rest && lab.all { it < rest } }, "both move left: $seen")
         picture("tab-moving")
         ui.mainClock.advanceTimeBy(500)
         ui.onNode(hasText("Stats") and hasClickAction()).assertIsSelected()
-        assertEquals(0, ui.onAllNodes(hasText("Cameras") and !hasClickAction()).fetchSemanticsNodes().size, "the last tab has gone")
+        assertEquals(rest, title("Stats").first())
+        assertEquals(emptyList(), title("Lab"), "the last tab has gone")
         ui.mainClock.autoAdvance = true
     }
 
