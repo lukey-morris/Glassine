@@ -25,7 +25,8 @@ struct SettingDial: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Menu { ForEach(values, id: \.self) { v in Button(v) { pick(v) } }; Divider(); Button("Other\u{2026}", action: other) } label: {
+            // Other comes first, where it shows without scrolling a list that's taller than the screen.
+            Menu { Button("Other\u{2026}", action: other); Divider(); ForEach(values, id: \.self) { v in Button(v) { pick(v) } } } label: {
                 Text(name).font(.app(.subheadline)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7).frame(width: label, alignment: .leading).frame(minHeight: 44).contentShape(.rect)
             }
             .menuOrder(.fixed).accessibilityLabel(name).accessibilityValue(value ?? "Not set")

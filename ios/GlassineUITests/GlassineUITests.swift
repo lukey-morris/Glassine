@@ -254,11 +254,7 @@ final class GlassineUITests: XCTestCase {
         // A speed the dial doesn't have.
         let field = app.textFields["otherValue"], dial = app.descendants(matching: .any)["dial-Shutter"].firstMatch
         let other = app.buttons["Other\u{2026}"].firstMatch
-        app.buttons["Shutter"].tap()
-        XCTAssertTrue(app.buttons["1/500"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
-        // At the end of a long menu, which is upside down when it opens upwards.
-        let frame = app.buttons["1/500"].firstMatch.frame, middle = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY))
-        for i in 0..<8 where !(other.exists && other.isHittable) { middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: i < 4 ? -200 : 200))) }
+        tap(app.buttons["Shutter"], toOpen: other, in: app)
         tap(other, toOpen: field, in: app)
         field.typeText("fast")
         app.buttons["Use"].tap()
