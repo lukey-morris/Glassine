@@ -10,7 +10,7 @@ enum Demo {
         n.start()
         let nikkor = n.addLens("Nikkor 50mm f/1.8", maxAperture: 1.8, serial: nil), wide = n.addLens("Nikkor 28mm f/2.8", maxAperture: 2.8, serial: nil)
         let mamiya80 = n.addLens("Mamiya 80mm f/2.8", maxAperture: 2.8, serial: nil)
-        let fm2 = n.addCamera("Nikon FM2", format: "35mm", lensId: nikkor, serial: nil), m645 = n.addCamera("Mamiya 645", format: "120", lensId: mamiya80, serial: nil)
+        let fm2 = n.addCamera("Nikon FM2", format: "35mm", lensId: nikkor, serial: nil), m645 = n.addCamera("Mamiya 645", format: "120", lensId: mamiya80, serial: nil, backs: true)
         n.addCamera("Olympus XA", format: "35mm", lensId: nil, serial: nil)
 
         let day = { (ago: Double) in now.addingTimeInterval(-ago * 86400) }
@@ -57,6 +57,7 @@ enum Demo {
         _ = finish(shoot("Kodak Ektar 100", in: m645, frames: 15, ago: 10), ago: 3)
         _ = shoot("Kodak Gold 200", in: fm2, frames: 14, ago: 0.12)
         _ = shoot("Ilford HP5 Plus", in: m645, frames: 6, ago: 2)
+        _ = shoot("Kodak Ektar 100", in: m645, frames: 9, ago: 1)
         if let roll = n.library.loaded.first(where: { $0.cameraId == fm2 }), let last = roll.shots.last { n.edit(last, in: roll, ["notes": .string("Golden light")]) }
         return n
     }

@@ -17,8 +17,10 @@ final class StoreScreenshots: XCTestCase {
         app.launchEnvironment["DEMO"] = "1"
         app.launchArguments += ["-AppleLanguages", "(en-AU)", "-AppleLocale", "en_AU"]
         app.launch()
-        let camera = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nikon FM2'")).firstMatch
-        XCTAssertTrue(camera.waitForExistence(timeout: 20), app.debugDescription)
+        let cameras = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nikon FM2'"))
+        XCTAssertTrue(cameras.firstMatch.waitForExistence(timeout: 20), app.debugDescription)
+        // Not one in a tab that isn't open: the iPad lists those too.
+        let camera = try XCTUnwrap(cameras.allElementsBoundByIndex.first { $0.isHittable }, app.debugDescription)
         shot("2-cameras")
 
         camera.tap()
