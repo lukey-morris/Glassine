@@ -1,0 +1,86 @@
+<!doctype html>
+<!-- The loading screen: the name, and a needle that goes through a roll's 36 frames, like the phone apps' (LoadingView.swift).
+     main.js lays it over the window while the library opens, calls play(), then ready() once the app is drawn beneath.
+     The fonts are Barlow with only the letters used here, as the app's own aren't being served yet. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:" />
+    <title>Glassine is opening</title>
+    <style>
+      @font-face { font-family: Barlow; font-weight: 500; src: url(data:font/woff2;base64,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); }
+      @font-face { font-family: Barlow; font-weight: 400; src: url(data:font/woff2;base64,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); }
+      /* The same colours as web/src/styles.css. */
+      :root { color-scheme: light dark; --bg: light-dark(#fcfcfa, #161719); --ink: light-dark(#17181a, #f0f0ec); --muted: light-dark(#5c5e65, #a9abb1); --tick: light-dark(#8b8d93, #75787f); --accent: light-dark(#e9a400, #fab617); }
+      :root[data-accent='green'] { --accent: #00a651; }
+      :root[data-accent='red'] { --accent: light-dark(#e20612, #ff4a50); }
+      :root[data-accent='purple'] { --accent: light-dark(#3d2f7c, #a596f0); }
+      html, body { height: 100%; margin: 0; overflow: hidden; }
+      body { display: grid; place-content: center; justify-items: center; gap: 32px; background: var(--bg); color: var(--ink); font: 400 14px/1 Barlow, system-ui, sans-serif; user-select: none; cursor: default; }
+      #name, #scale { opacity: 0; }
+      #name { font-weight: 500; font-size: 30px; line-height: 1.2; letter-spacing: .24em; margin-right: -.24em; }
+      #scale { position: relative; width: 440px; height: 32px; margin-bottom: 26px; }
+      #scale i { position: absolute; bottom: 0; width: 1px; height: 11px; background: var(--tick); }
+      #scale i.whole { height: 20px; background: var(--ink); }
+      #scale i.passed { background: var(--accent); }
+      #scale span { position: absolute; top: calc(100% + 6px); color: var(--muted); transform: translateX(-50%); }
+      #scale b { position: absolute; bottom: 0; width: 3px; height: 100%; margin-left: -1px; border-radius: 2px; background: var(--accent); }
+      #slow { position: fixed; left: 0; right: 0; bottom: 9%; text-align: center; font-size: 16px; color: var(--muted); opacity: 0; transition: opacity .25s; }
+    </style>
+  </head>
+  <body>
+    <div id="name">GLASSINE</div>
+    <div id="scale" aria-hidden="true"></div>
+    <div id="slow" role="status"></div>
+    <script>
+      const FRAMES = 36, HOLD = 1.25; // seconds in, when everything has been drawn and the app should be ready
+      const $ = (id) => document.getElementById(id), scale = $('scale');
+      const part = (t, from, to) => Math.min(Math.max((t - from) / (to - from), 0), 1);
+      const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      document.documentElement.dataset.accent = new URLSearchParams(location.search).get('accent') || 'yellow';
+      // Light or dark for the whole of it, even if the app turns out to have another theme chosen.
+      document.documentElement.style.colorScheme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      for (let i = 0; i <= FRAMES; i++) {
+        const left = `${(i / FRAMES) * 100}%`, tick = scale.appendChild(document.createElement('i'));
+        tick.style.left = left;
+        if (i % 6) continue;
+        tick.className = 'whole';
+        const n = scale.appendChild(document.createElement('span'));
+        n.style.left = left; n.textContent = i;
+      }
+      const ticks = [...scale.querySelectorAll('i')], needle = scale.appendChild(document.createElement('b'));
+
+      let isReady = false, skipped = false, drawn;
+      const shown = new Promise((done) => { drawn = done; }); // the name and scale are in full view
+      const ready = () => { isReady = true; };
+      const skip = () => { skipped = true; };
+      addEventListener('pointerdown', skip);
+      addEventListener('keydown', (e) => { if (!e.metaKey && !e.ctrlKey && !e.altKey && !['Meta', 'Control', 'Alt', 'Shift'].includes(e.key)) skip(); });
+
+      /** Runs it once: 1.4 seconds, or longer if the app isn't ready by then. Resolves when only the background is left, and main.js fades the app in. */
+      const play = () => new Promise((done) => {
+        let start = performance.now(), leaving = 0;
+        const draw = (now) => {
+          if (skipped && isReady && !leaving) leaving = now;
+          if (leaving) {
+            const gone = part(now - leaving, 0, 80);
+            for (const x of [$('name'), scale, $('slow')]) x.style.opacity = Math.min(x.style.opacity, 1 - gone);
+            return gone < 1 ? requestAnimationFrame(draw) : done();
+          }
+          let t = (now - start) / 1000;
+          if (t > HOLD && !isReady) { // the needle waits at the last frame
+            if (t > HOLD + .4) $('slow').textContent = 'Opening your library', $('slow').style.opacity = 1;
+            t = HOLD;
+          } else if (t > HOLD && !play.held) { play.held = true; start = now - HOLD * 1000; t = HOLD; $('slow').style.opacity = 0; }
+          const shot = still ? FRAMES : Math.floor(part(t, .15, 1.2) * FRAMES);
+          needle.style.left = `${(shot / FRAMES) * 100}%`;
+          ticks.forEach((x, i) => x.classList.toggle('passed', i <= shot));
+          $('name').style.opacity = scale.style.opacity = part(t, 0, .2) * (1 - part(t, 1.25, 1.4));
+          if (t > .2 || skipped) drawn();
+          if (t < 1.4) requestAnimationFrame(draw); else done();
+        };
+        document.fonts.ready.then(() => { start = performance.now(); requestAnimationFrame(draw); });
+      });
+    </script>
+  </body>
+</html>

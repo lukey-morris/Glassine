@@ -6,12 +6,14 @@ const listeners = new Set();
 export const themePref = () => localStorage.getItem(KEY) || 'system';
 export const resolvedTheme = (pref = themePref()) => (pref === 'system' ? (media?.matches ? 'light' : 'dark') : pref);
 
+/** Desktop app: the native title bar, menus, window background and loading screen follow too. */
+const tellDesktop = () => window.glassine?.setTheme?.(themePref(), accentPref());
+
 export function applyTheme() {
   const pref = themePref();
   document.documentElement.dataset.theme = resolvedTheme(pref);
   document.documentElement.dataset.accent = accentPref();
-  // Desktop app: native title bar, menus and window background follow too.
-  window.glassine?.setTheme?.(pref);
+  tellDesktop();
   listeners.forEach((fn) => fn(pref));
 }
 
@@ -30,6 +32,7 @@ export const accentPref = () => localStorage.getItem('accent') || 'yellow';
 export function setAccent(a) {
   localStorage.setItem('accent', a);
   document.documentElement.dataset.accent = a;
+  tellDesktop();
 }
 
 export const onThemeChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };

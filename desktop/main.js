@@ -1,6 +1,6 @@
 // Glassine desktop shell (macOS, Windows, Linux): runs the API in-process on
 // 127.0.0.1 and shows the UI. Everything platform-specific lives in this file.
-import { app, BrowserWindow, dialog, ipcMain, shell, session, systemPreferences, Menu, Notification, nativeTheme } from 'electron';
+import { app, BrowserWindow, WebContentsView, dialog, ipcMain, shell, session, systemPreferences, Menu, Notification, nativeTheme } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,8 +30,8 @@ function routeFrom(args) {
 }
 function openRoute(route) {
   if (!route) return;
-  if (win && !win.webContents.isLoading()) win.webContents.send('glassine:open', route);
-  else { pendingRoute = route; if (!win && baseUrl) createWindow(); }
+  if (baseUrl && win?.webContents.getURL().startsWith(baseUrl) && !win.webContents.isLoading()) win.webContents.send('glassine:open', route);
+  else { pendingRoute = route; if (!win && baseUrl) openWindow(); }
 }
 app.on('open-url', (e, url) => { e.preventDefault(); openRoute(routeFrom([url])); });
 
@@ -55,6 +55,8 @@ function findExifTool() {
   return { bin: 'exiftool', args: [] };
 }
 
+const dataDir = () => process.env.DATA_DIR || app.getPath('userData');
+
 let server;
 let baseUrl;
 let win;
@@ -62,7 +64,7 @@ let win;
 async function startServer() {
   const { config } = await import('../server/src/config.js');
   const { buildApp } = await import('../server/src/app.js');
-  config.dataDir = process.env.DATA_DIR || app.getPath('userData');
+  config.dataDir = dataDir();
   config.webDir = path.join(root, 'web', 'dist');
   config.exiftoolConfig = unpacked(path.join(root, 'server', 'exiftool.config'));
   const et = findExifTool();
@@ -86,12 +88,9 @@ function createWindow() {
     minHeight: 500,
     title: 'Glassine',
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#161719' : '#fcfcfa',
-    show: false, // until the page is drawn: its theme can differ from the system's
+    show: false, // until there's something drawn in it
     webPreferences: { preload: path.join(here, 'preload.cjs'), contextIsolation: true, sandbox: true },
   });
-  win.once('ready-to-show', () => win?.show());
-  win.loadURL(baseUrl + (pendingRoute ? `#${pendingRoute}` : ''));
-  pendingRoute = null;
   // Links to other sites open in the default browser, not inside the app.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url) && !url.startsWith(baseUrl)) shell.openExternal(url);
@@ -101,6 +100,80 @@ function createWindow() {
     if (!url.startsWith(baseUrl)) { e.preventDefault(); shell.openExternal(url); }
   });
   win.on('closed', () => { win = null; });
+}
+
+/** Opens the app's page in the window. Resolves once it's drawn. */
+async function loadApp() {
+  const wc = win.webContents;
+  const loaded = wc.loadURL(baseUrl + (pendingRoute ? `#${pendingRoute}` : ''));
+  pendingRoute = null;
+  await loaded;
+  if (pendingRoute) { wc.send('glassine:open', pendingRoute); pendingRoute = null; } // a label link opened meanwhile
+  // Then its first content, unless that takes a while.
+  await wc.executeJavaScript(`new Promise((done) => {
+    const end = Date.now() + 1500;
+    const look = () => ((document.querySelector('main > *') && !document.querySelector('main .skeleton')) || Date.now() > end ? done() : setTimeout(look, 30));
+    look();
+  })`);
+}
+
+/** Opens a window that shows itself once the app is drawn, without the loading screen. */
+function openWindow() {
+  if (!win) createWindow();
+  win.once('ready-to-show', () => win?.show());
+  loadApp().catch(() => {});
+}
+
+/** Opens the window at once with the loading screen over it. Returns what to call when the app beneath is ready. */
+async function openLoading() {
+  createWindow();
+  const own = win, view = new WebContentsView({ webPreferences: { contextIsolation: true, sandbox: true } });
+  const wc = view.webContents;
+  let uncovered = 0;
+  const fit = () => { const [width, height] = own.getContentSize(); view.setBounds({ x: 0, y: 0, width, height: height - uncovered }); };
+  const remove = () => {
+    if (own.isDestroyed() || !own.contentView.children.includes(view)) return;
+    own.off('resize', fit);
+    own.contentView.removeChildView(view);
+    wc.close();
+    own.webContents.focus();
+  };
+  view.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#161719' : '#fcfcfa');
+  fit();
+  own.on('resize', fit);
+  own.on('closed', () => { if (!wc.isDestroyed()) wc.close(); }); // a view isn't closed with its window
+  // The app fades itself in as the view comes off, because on a Mac a view isn't see-through.
+  const inApp = (js) => (own.isDestroyed() ? null : own.webContents.executeJavaScript(js).catch(() => {}));
+  const finish = () => { remove(); inApp("document.getElementById('root')?.getAnimations().find((a) => a.id === 'opening')?.play()"); };
+  wc.on('render-process-gone', finish);
+  own.contentView.addChildView(view);
+  await wc.loadFile(path.join(here, 'loading.html'), { query: { accent: look().accent } });
+  if (own.isDestroyed()) return () => {};
+  own.show();
+  wc.focus();
+  wc.executeJavaScript('play()').catch(() => {}).then(finish);
+  // Opening the library can hold up this process, and with it what's drawn, so the screen gets there first.
+  await Promise.race([wc.executeJavaScript('shown').catch(() => {}), new Promise((r) => setTimeout(r, 1000))]);
+  return async () => {
+    if (wc.isDestroyed()) return;
+    // A page that's completely covered isn't drawn, and would be a black flash when uncovered. One line of it showing is enough.
+    uncovered = 1;
+    fit();
+    await Promise.race([inApp(`new Promise((done) => {
+      document.getElementById('root')?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out', id: 'opening' }).pause();
+      requestAnimationFrame(() => requestAnimationFrame(done));
+    })`), new Promise((r) => setTimeout(r, 500))]);
+    if (!wc.isDestroyed()) wc.executeJavaScript('ready()').catch(() => {});
+  };
+}
+
+/* The theme and accent colour live in the page. A copy is kept for the loading screen, which comes before it. */
+const THEMES = ['system', 'light', 'dark'], ACCENTS = ['yellow', 'green', 'red', 'purple'];
+const lookFile = () => path.join(dataDir(), 'look.json');
+function look() {
+  let saved = {};
+  try { saved = JSON.parse(fs.readFileSync(lookFile(), 'utf8')) || {}; } catch { /* none yet */ }
+  return { theme: THEMES.includes(saved.theme) ? saved.theme : 'system', accent: ACCENTS.includes(saved.accent) ? saved.accent : 'yellow' };
 }
 
 ipcMain.handle('glassine:pick-folder', async (_e, current, title) => {
@@ -126,10 +199,13 @@ ipcMain.handle('glassine:pick-import', async (_e, kind) => {
 });
 
 // Theme chosen in the UI ('system', 'light' or 'dark'): native title bar and menus follow it.
-ipcMain.on('glassine:theme', (_e, pref) => {
-  if (!['system', 'light', 'dark'].includes(pref)) return;
+ipcMain.on('glassine:theme', (_e, pref, accent) => {
+  if (!THEMES.includes(pref)) return;
   nativeTheme.themeSource = pref;
   win?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#161719' : '#fcfcfa');
+  const was = look();
+  if (was.theme === pref && was.accent === accent) return;
+  try { fs.writeFileSync(lookFile(), JSON.stringify({ theme: pref, accent })); } catch { /* only the loading screen's colours */ }
 });
 
 ipcMain.handle('glassine:reveal', async (_e, absPath) => {
@@ -176,6 +252,12 @@ async function notifyReminders() {
 }
 
 app.whenReady().then(async () => {
+  nativeTheme.themeSource = look().theme;
+  if (process.platform === 'darwin') Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { role: 'appMenu' }, { role: 'fileMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' },
+  ]));
+  // Not when a sleeve label is opening a roll, or for a screen reader, which has nothing to say about it.
+  const ready = pendingRoute || app.accessibilitySupportEnabled ? null : await openLoading().catch(() => null);
   try {
     await startServer();
   } catch (e) {
@@ -183,11 +265,9 @@ app.whenReady().then(async () => {
     app.quit();
     return;
   }
-  if (process.platform === 'darwin') Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { role: 'appMenu' }, { role: 'fileMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' },
-  ]));
   setupSession();
-  createWindow();
+  if (!ready) openWindow();
+  else if (win) loadApp().catch(() => {}).then(ready);
   const { getPref } = await import('../server/src/routes/settings.js');
   setupUpdates({
     isAuto: () => !!getPref(server.db, 'auto_update'),
@@ -196,7 +276,7 @@ app.whenReady().then(async () => {
   });
   setTimeout(notifyReminders, 5000);
   setInterval(notifyReminders, 6 * 60 * 60 * 1000);
-  app.on('activate', () => { if (!win) createWindow(); });
+  app.on('activate', () => { if (!win) openWindow(); });
 });
 
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
