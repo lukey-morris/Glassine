@@ -35,7 +35,9 @@ struct CamerasView: View {
             LazyVStack(spacing: 18) {
                 if let e = store.saveError { Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading) }
                 ForEach(lib.camerasInUse) { cam in
-                    if let roll = lib.roll(in: cam) {
+                    if cam.takesBacks, !lib.rolls(in: cam).isEmpty {
+                        BacksCard(camera: cam, open: wide ? store.path.last.flatMap { store.roll($0)?.id } : nil) { store.path = [$0] } load: { loading = cam }
+                    } else if let roll = lib.roll(in: cam) {
                         let open = wide && store.path.last.flatMap { store.roll($0)?.id } == roll.id
                         Button { store.path = [roll.id] } label: { CameraCard(name: lib.title(cam), roll: roll, open: open).contentShape(.rect) }.buttonStyle(.plain)
                             .accessibilityAddTraits(open ? .isSelected : [])
@@ -102,6 +104,54 @@ private struct CameraCard: View {
     }
 }
 
+/// A camera with film backs: a row for each, and room for another.
+private struct BacksCard: View {
+    @Environment(Store.self) private var store
+    let camera: Camera
+    /// The roll shown beside the cameras on an iPad.
+    let open: Int?
+    let show: (Int) -> Void, load: () -> Void
+
+    var body: some View {
+        let lib = store.library, rolls = lib.rolls(in: camera), last = lib.roll(in: camera)?.id
+        VStack(alignment: .leading, spacing: 0) {
+            Text(lib.title(camera)).font(.app(.title3, .medium)).padding(.bottom, 10)
+            ForEach(rolls) { r in
+                Button { show(r.id) } label: { row(r, last: rolls.count > 1 && r.id == last) }.buttonStyle(.plain)
+                    .accessibilityAddTraits(open == r.id ? .isSelected : []).accessibilityIdentifier("open-back-\(r.back ?? "")")
+            }
+            Rectangle().fill(Color.hairline).frame(height: 1)
+            Button("Load a back", action: load).buttonStyle(WordButton()).padding(.top, 6)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 10)
+        .overlay { Corners().stroke(.primary, lineWidth: 1.5).allowsHitTesting(false) }
+    }
+
+    private func row(_ r: Roll, last: Bool) -> some View {
+        HStack(spacing: 14) {
+            CanisterView(r.film, format: r.format, height: 56)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(r.film).font(.app(.body, .medium))
+                Text("Back \(r.back ?? ""), ISO \(String(r.shotIso ?? r.boxIso))").font(.app(.subheadline)).foregroundStyle(.secondary)
+                if last { Text("Used last").font(.app(.footnote, .medium)) }
+            }
+            .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+            if r.logMode != "roll_only" { Text("\(r.nextNumber - 1)").font(.number(48)).lineLimit(1).fixedSize().accessibilityLabel(r.exposures.map { "\(r.nextNumber - 1) of \($0) frames shot" } ?? "\(r.nextNumber - 1) frames shot") }
+        }
+        .padding(.vertical, 10).frame(minHeight: 72)
+        .background(open == r.id ? Color.softAmber : .clear)
+        .overlay(alignment: .top) { Rectangle().fill(Color.hairline).frame(height: 1) }
+        .contentShape(.rect)
+    }
+}
+
+/// When the roll went in, for one that's loaded in Glassine later than in the camera.
+struct LoadedOn: View {
+    @Binding var date: Date
+    var body: some View { DatePicker("Loaded", selection: $date, in: ...Date.now, displayedComponents: [.date, .hourAndMinute]).accessibilityIdentifier("loadedOn") }
+}
+
 /// Shows at a glance whether anything is still waiting to be sent.
 struct SyncButton: View {
     @Environment(Store.self) private var store
@@ -129,6 +179,7 @@ struct LoadView: View {
     let loaded: (Int) -> Void
     @State private var chosen: Roll?
     @State private var iso = ""
+    @State private var loadedOn = Date.now
     @State private var adding: NewFilm?
 
     var body: some View {
@@ -164,7 +215,10 @@ struct LoadView: View {
                         .accessibilityAddTraits(chosen?.id == r.id ? .isSelected : [])
                     }
                 }
-                if chosen != nil { Section("Shoot at ISO") { TextField("ISO", text: $iso).keyboardType(.numberPad) } }
+                if chosen != nil {
+                    Section("Shoot at ISO") { TextField("ISO", text: $iso).keyboardType(.numberPad) }
+                    Section { LoadedOn(date: $loadedOn) }
+                }
             }
             .paperForm()
             .overlay {
@@ -177,13 +231,13 @@ struct LoadView: View {
                 }
             }
             .sheet(item: $adding) { AddFilmView(start: $0) }
-            .navigationTitle("Load \(camera.name)").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(store.library.freeBack(in: camera).map { "Load back \($0)" } ?? "Load \(camera.name)").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Load") {
                         guard let r = chosen, let n = Int(iso), n > 0 else { return }
-                        store.load(r, into: camera, iso: n)
+                        store.load(r, into: camera, iso: n, at: loadedOn)
                         dismiss()
                         loaded(r.id)
                     }

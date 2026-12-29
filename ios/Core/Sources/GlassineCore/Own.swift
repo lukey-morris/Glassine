@@ -48,8 +48,10 @@ public extension Notebook {
         addOwn(["kind": .string("lenses"), "name": .string(name), "max_aperture": Value(maxAperture), "serial": Value(serial)])
     }
     @discardableResult
-    mutating func addCamera(_ name: String, format: String, lensId: Int?, serial: String?) -> Int {
-        addOwn(["kind": .string("cameras"), "name": .string(name), "format": .string(format), "default_lens_id": Value(lensId), "log_mode": .string("frames"), "serial": Value(serial)])
+    mutating func addCamera(_ name: String, format: String, lensId: Int?, serial: String?, backs: Bool = false) -> Int {
+        var f: [String: Value] = ["kind": .string("cameras"), "name": .string(name), "format": .string(format), "default_lens_id": Value(lensId), "log_mode": .string("frames"), "serial": Value(serial)]
+        if backs { f["backs"] = .int(1) }
+        return addOwn(f)
     }
     /// The film's id, adding it if it isn't in the library yet.
     mutating func film(_ f: Film) -> Int {
@@ -76,7 +78,7 @@ public extension Notebook {
         home = fingerprint
     }
     /// What's added from now on waits here for the next computer.
-    mutating func unpaired(from fingerprint: String) { home = fingerprint; synced.adds = nil }
+    mutating func unpaired(from fingerprint: String) { home = fingerprint; (synced.adds, synced.backs) = (nil, nil) }
 }
 
 /// The parts of a library that were added on the phone.
@@ -129,7 +131,7 @@ extension Notebook {
         let sorted = { (a: String, b: String) in a.lowercased() < b.lowercased() }
         switch f["kind"]?.string {
         case "cameras":
-            lib.cameras.append(Camera(id: id, name: name, format: f["format"]?.string ?? "35mm", defaultLensId: f["default_lens_id"]?.int, logMode: f["log_mode"]?.string ?? "frames", serial: f["serial"]?.string, archived: f["archived"]?.int))
+            lib.cameras.append(Camera(id: id, name: name, format: f["format"]?.string ?? "35mm", defaultLensId: f["default_lens_id"]?.int, logMode: f["log_mode"]?.string ?? "frames", serial: f["serial"]?.string, archived: f["archived"]?.int, backs: f["backs"]?.int))
             lib.cameras.sort { sorted($0.name, $1.name) }
         case "lenses":
             lib.lenses.append(Lens(id: id, name: name, maxAperture: f["max_aperture"]?.double, serial: f["serial"]?.string, archived: f["archived"]?.int))
@@ -160,6 +162,7 @@ extension Notebook {
         r.devCostCents = f["dev_cost_cents"]?.int
         r.scannedOn = f["scanned_on"]?.string
         r.segments = Segment.parse(f["cameras"]?.string)
+        r.back = f["back"]?.string
         if status != "in_stock" { r.frames = [] }
         place(r, in: &lib)
     }
@@ -196,7 +199,7 @@ extension Notebook {
         }
         first += own.cameras.map { c in
             Change(.add, ["own_id": .int(c.id), "kind": .string("cameras"), "name": .string(c.name), "format": .string(c.format), "default_lens_id": Value(c.defaultLensId), "log_mode": .string(c.logMode),
-                          "serial": Value(c.serial), "archived": Value(c.archived), "only": only(own.cameras.filter { $0.name.lowercased() == c.name.lowercased() && $0.format == c.format }.count)])
+                          "serial": Value(c.serial), "archived": Value(c.archived), "backs": Value(c.backs), "only": only(own.cameras.filter { $0.name.lowercased() == c.name.lowercased() && $0.format == c.format }.count)])
         }
         first += own.stocks.map { s in
             let maker = s.manufacturer ?? "", name = s.name.hasPrefix(maker + " ") ? String(s.name.dropFirst(maker.count + 1)) : s.name
@@ -211,7 +214,7 @@ extension Notebook {
             rolls.append(Change(.roll, ["own_id": .int(r.id), "stock_id": .int(r.stockId), "format": .string(r.format), "exposures": Value(r.exposures), "status": .string(r.status), "camera_id": Value(r.cameraId),
                                         "shot_iso": Value(r.shotIso), "loaded_on": Value(r.loadedOn), "expires_on": Value(r.expiresOn), "log_mode": .string(r.logMode), "storage": Value(r.storage), "lab": Value(r.lab),
                                         "finished_on": Value(r.finishedOn), "sent_on": Value(r.sentOn), "returned_on": Value(r.returnedOn), "purchased_on": Value(r.purchasedOn), "price_cents": Value(r.priceCents),
-                                        "dev_cost_cents": Value(r.devCostCents), "scanned_on": Value(r.scannedOn), "cameras": Value(r.segments.map(Segment.text))]))
+                                        "dev_cost_cents": Value(r.devCostCents), "scanned_on": Value(r.scannedOn), "cameras": Value(r.segments.map(Segment.text)), "back": Value(r.back)]))
             for f in r.shots {
                 rolls.append(Change(.frame, ref(r).merging(f.fields) { $1 }))
                 for e in f.exposures ?? [] { rolls.append(Change(.exposure, ref(r).merging(e.fields) { $1 }.merging(["number": .int(f.number)]) { $1 })) }
@@ -318,7 +321,7 @@ extension Notebook {
             if let n = cameras[id] { return n }
             let n = nextId()
             cameras[id] = n
-            synced.cameras.append(Camera(id: n, name: c.name, format: c.format, defaultLensId: c.defaultLensId.map(lens), logMode: c.logMode, serial: c.serial, archived: c.archived))
+            synced.cameras.append(Camera(id: n, name: c.name, format: c.format, defaultLensId: c.defaultLensId.map(lens), logMode: c.logMode, serial: c.serial, archived: c.archived, backs: c.backs))
             return n
         }
         func stock(_ id: Int) -> Int {

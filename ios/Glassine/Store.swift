@@ -115,7 +115,7 @@ final class Store {
     var canAdd: Bool { computer == nil }
 
     @discardableResult
-    func addCamera(_ name: String, format: String, lensId: Int?, serial: String) -> Int { defer { syncSoon() }; return notebook.addCamera(name, format: format, lensId: lensId, serial: serial) }
+    func addCamera(_ name: String, format: String, lensId: Int?, serial: String, backs: Bool) -> Int { defer { syncSoon() }; return notebook.addCamera(name, format: format, lensId: lensId, serial: serial, backs: backs) }
     @discardableResult
     func addLens(_ name: String, maxAperture: Double?, serial: String) -> Int { defer { syncSoon() }; return notebook.addLens(name, maxAperture: maxAperture, serial: serial) }
     func film(_ f: Film) -> Int { defer { syncSoon() }; return notebook.film(f) }
@@ -284,7 +284,7 @@ final class Store {
     }
     func save(_ e: ExtraExposure, of f: Frame, in roll: Roll, at date: Date? = nil) { notebook.save(e, of: f, in: roll, at: date); syncSoon() }
     func delete(_ e: ExtraExposure, of f: Frame, in roll: Roll) { notebook.delete(e, of: f, in: roll); syncSoon() }
-    func load(_ roll: Roll, into camera: Camera, iso: Int) { notebook.load(roll, into: camera, iso: iso, at: .now); syncSoon() }
+    func load(_ roll: Roll, into camera: Camera, iso: Int, at date: Date) { notebook.load(roll, into: camera, iso: iso, at: date); syncSoon() }
     func finish(_ roll: Roll) { notebook.finish(roll, at: .now); syncSoon() }
 
     func purchase(_ box: Barcode?, stockId: Int, format: String, exposures: Int?, boxes: Int, pack: Int, expires: Date?, storage: String?, cents: Int?) {

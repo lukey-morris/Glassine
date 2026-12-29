@@ -14,10 +14,14 @@ public struct GlanceRoll: Codable, Identifiable, Equatable, Sendable {
     public var lens: String?
     /// Missing from a summary written before 1.3.
     public var format: String?
+    /// The film back it's in, when the camera takes them.
+    public var back: String?
+    /// "Hasselblad 500C/M, back B"
+    public var place: String { back.map { "\(camera), back \($0)" } ?? camera }
 
-    public init(id: Int, cameraId: Int, camera: String, film: String, shots: Int, exposures: Int? = nil, aperture: Double? = nil, shutter: String? = nil, lens: String? = nil, format: String? = nil) {
+    public init(id: Int, cameraId: Int, camera: String, film: String, shots: Int, exposures: Int? = nil, aperture: Double? = nil, shutter: String? = nil, lens: String? = nil, format: String? = nil, back: String? = nil) {
         self.id = id; self.cameraId = cameraId; self.camera = camera; self.film = film; self.shots = shots; self.exposures = exposures
-        self.aperture = aperture; self.shutter = shutter; self.lens = lens; self.format = format
+        self.aperture = aperture; self.shutter = shutter; self.lens = lens; self.format = format; self.back = back
     }
 }
 
@@ -34,11 +38,10 @@ extension Library {
     /// The rolls that can be logged from a widget, the one used last first.
     public var glance: [GlanceRoll] {
         let rolls = loaded.compactMap { r in camera(r.cameraId).map { (r, $0) } }.filter { $0.0.logMode != "roll_only" }
-        let used = { (r: Roll) in max(r.shots.compactMap(\.takenAt).max() ?? "", r.loadedOn ?? "").replacingOccurrences(of: " ", with: "T") }
-        return rolls.sorted { used($0.0) > used($1.0) }.map { r, c in
+        return rolls.sorted { $0.0.used > $1.0.used }.map { r, c in
             let next = Notebook.carried(r, in: self)
             return GlanceRoll(id: r.id, cameraId: c.id, camera: title(c), film: r.film, shots: r.nextNumber - 1, exposures: r.exposures,
-                              aperture: next.aperture, shutter: next.shutter, lens: lens(next.lensId)?.name, format: r.format)
+                              aperture: next.aperture, shutter: next.shutter, lens: lens(next.lensId)?.name, format: r.format, back: r.back)
         }
     }
 }

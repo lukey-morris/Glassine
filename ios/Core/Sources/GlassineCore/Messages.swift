@@ -85,6 +85,34 @@ public enum Scales {
     static let full = [1, 1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22, 32]
     static let half = [1.2, 1.7, 2.4, 3.3, 4.8, 6.7, 9.5, 13, 19, 27]
     public static let shutters = ["B", "30", "15", "8", "4", "2", "1", "1/2", "1/4", "1/8", "1/15", "1/30", "1/60", "1/125", "1/250", "1/500", "1/1000", "1/2000", "1/4000"]
+    /// Settings on a roll that aren't usual stops, so they can stay on its dials.
+    public static func odd(on roll: Roll) -> (apertures: [Double], shutters: [String]) {
+        (Set(roll.shots.compactMap(\.aperture)).subtracting(full + half).sorted(), Set(roll.shots.compactMap(\.shutter)).subtracting(shutters).sorted())
+    }
+    /// A typed speed as a frame keeps it: "1/060" is "1/60", "3 s" is "3" and "0,5" is "0.5". Nil when it isn't one. The desktop app reads them the same way (web/src/scales.jsx).
+    public static func readShutter(_ text: String) -> String? {
+        var t = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".").lowercased()
+        if t == "b" || t == "bulb" { return "B" }
+        for end in ["\u{2033}", "\"", "seconds", "second", "sec", "s"] where t.hasSuffix(end) { t = String(t.dropLast(end.count)).trimmingCharacters(in: .whitespaces); break }
+        let p = t.split(separator: "/", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+        guard p.count == 1 || (p.count == 2 && p[0] == "1"), let n = plain(p.last!), n <= 99999 else { return nil }
+        return p.count == 2 && n != 1 ? "1/\(short(n))" : short(n)
+    }
+    /// "f/3.5" or "3,5" as a number. Nil when it isn't an aperture.
+    public static func readAperture(_ text: String) -> Double? {
+        var t = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".").lowercased()
+        if t.hasPrefix("f") { t = String(t.dropFirst()).trimmingCharacters(in: .whitespaces) }
+        if t.hasPrefix("/") { t = String(t.dropFirst()).trimmingCharacters(in: .whitespaces) }
+        guard let n = plain(t).map({ ($0 * 100).rounded() / 100 }), n > 0, n <= 999 else { return nil }
+        return n
+    }
+    /// Digits and a point only, above zero.
+    private static func plain(_ s: String) -> Double? {
+        guard !s.isEmpty, s.allSatisfy({ "0123456789.".contains($0) }), let n = Double(s.hasPrefix(".") ? "0" + s : s), n > 0 else { return nil }
+        return n
+    }
+    private static func short(_ n: Double) -> String { Int(exactly: n).map(String.init) ?? String(n) }
+
     /// "8 s" for whole seconds, which a frame keeps as "8". The rest as they are.
     public static func shown(_ shutter: String) -> String { Double(shutter) == nil ? shutter : shutter + " s" }
     /// The lens's own stops if it has them, or the usual ones it can do.

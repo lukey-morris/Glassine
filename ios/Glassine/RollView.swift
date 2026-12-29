@@ -7,10 +7,14 @@ struct RollView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isWide) private var wide
     @Environment(\.tabIsOpen) private var shown
-    let rollId: Int
+    /// The roll it was opened on.
+    let opened: Int
     /// Closes the roll where it's shown beside the cameras.
     var close: (() -> Void)?
     @State private var width: CGFloat = 0
+    @State private var swapped: Int? // to another film back of the same camera
+    @State private var asking: OtherSetting?
+    @State private var typed: (apertures: [Double], shutters: [String]) = ([], []) // from Other…, so they stay on the dials
     @State private var next: [String: Value] = [:] // chosen for the next shot, not carried over
     @State private var undo: Frame?
     @State private var editing: Frame?
@@ -24,6 +28,9 @@ struct RollView: View {
     @AppStorage(Setting.saveLocation) private var saveLocation = true
     @AppStorage(Setting.vibrate) private var vibrate = true
     @AppStorage(Setting.keepAwake) private var keepAwake = false
+
+    init(rollId: Int, close: (() -> Void)? = nil) { opened = rollId; self.close = close }
+    private var rollId: Int { swapped ?? opened }
 
     var body: some View {
         if let roll = store.roll(rollId), roll.status == "loaded", roll.cameraId != nil { content(roll) } else {
@@ -39,6 +46,7 @@ struct RollView: View {
         HStack(spacing: 0) {
             List {
                 VStack(spacing: 10) {
+                    if let cam = store.library.camera(roll.cameraId), cam.takesBacks { backs(cam, on: roll) }
                     HStack(spacing: 16) {
                         CanisterView(roll.film, format: roll.format, height: 92)
                         VStack(alignment: .leading, spacing: 2) {
@@ -70,6 +78,7 @@ struct RollView: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .onChange(of: store.opened) { swapped = nil } // a widget asked for its own roll
         .onChange(of: beside) { editing = nil } // the editor saves itself
         .navigationTitle(store.library.camera(roll.cameraId)?.name ?? "Roll").navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -80,6 +89,13 @@ struct RollView: View {
                     ShotLogLink(title: "Export shot log (CSV)", roll: roll)
                     if store.library.canManageStock { Button("Take out of the camera", systemImage: "eject") { takingOut = true } }
                 }
+            }
+        }
+        .sheet(item: $asking) { s in
+            OtherValue(setting: s) { v in
+                if let a = v.double, s == .aperture { typed.apertures.append(a) }
+                if let t = v.string, s == .shutter { typed.shutters.append(t) }
+                next[s.rawValue] = v
             }
         }
         .sheet(isPresented: $takingOut) { TakeOutView(roll: roll) { leave() } }
@@ -102,6 +118,39 @@ struct RollView: View {
         }
         .onAppear { if shown { watch() } }
         .onDisappear(perform: rest)
+    }
+
+    /// The camera's film backs, to swap between.
+    @ViewBuilder
+    private func backs(_ camera: Camera, on roll: Roll) -> some View {
+        let all = store.library.rolls(in: camera)
+        if all.count > 1 {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12)], spacing: 8) {
+                ForEach(all) { r in
+                    let on = r.id == roll.id
+                    Button { swap(to: r) } label: {
+                        HStack(spacing: 8) {
+                            CanisterView(r.film, format: r.format, height: 36)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text("Back \(r.back ?? "")").font(.app(.subheadline, on ? .semibold : .medium))
+                                Text("\(r.nextNumber - 1)\(r.exposures.map { "/\($0)" } ?? "")").font(.app(.footnote).monospacedDigit()).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .lineLimit(1).frame(minHeight: 48).contentShape(.rect)
+                        .overlay(alignment: .bottom) { Rectangle().fill(on ? Color.amberLine : .hairline).frame(height: on ? 2 : 1) }
+                    }
+                    .buttonStyle(PressButton()).accessibilityElement(children: .ignore).accessibilityLabel("Back \(r.back ?? ""), \(r.film), \(r.nextNumber - 1) shot")
+                    .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton).accessibilityIdentifier("back-\(r.back ?? "")")
+                }
+            }
+            Text("Back \(roll.back ?? "") is on the camera.").font(.app(.footnote)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+    private func swap(to r: Roll) {
+        guard r.id != store.roll(rollId)?.id else { return }
+        (next, undo, editing, typed) = ([:], nil, nil, ([], []))
+        if close != nil { store.path = [r.id] } else { swapped = r.id } // beside the cameras, the list shows which one is open
     }
 
     private func watch() {
@@ -135,22 +184,14 @@ struct RollView: View {
         }
     }
 
-    /// Slowest first, with any that aren't the usual ones in their places.
-    private func shutters(including own: [String?]) -> [String] {
-        own.compactMap { $0 }.reduce(into: Scales.shutters) { all, s in
-            guard !all.contains(s) else { return }
-            let t = Reciprocity.seconds(s) ?? 0
-            all.insert(s, at: all.firstIndex { (Reciprocity.seconds($0) ?? .infinity) < t } ?? all.endIndex)
-        }
-    }
-
     private func controls(_ roll: Roll) -> some View {
         let lib = store.library
         let c = Notebook.carried(roll, in: lib)
         let lens = lib.lens(next["lens_id"].map(\.int) ?? c.lensId)
         let aperture = next["aperture"].map(\.double) ?? c.aperture
         let shutter = next["shutter"].map(\.string) ?? c.shutter
-        let apertures = Set(Scales.apertures(for: lens, including: c.aperture) + [aperture].compactMap { $0 }).sorted(), shutters = shutters(including: [c.shutter, shutter])
+        let odd = Scales.odd(on: roll)
+        let apertures = Set(Scales.apertures(for: lens, including: c.aperture) + odd.apertures + typed.apertures + [aperture].compactMap { $0 }).sorted(), shutters = shutterStops(including: odd.shutters + typed.shutters + [c.shutter, shutter])
         return VStack(spacing: 4) {
             longExposure(roll)
             HStack(spacing: 20) {
@@ -162,11 +203,11 @@ struct RollView: View {
             }
             SettingDial(name: "Aperture", values: apertures.map { apertureText($0)! }, value: apertureText(aperture), chosen: next["aperture"] != nil, blank: c.aperture == nil) { t in
                 next["aperture"] = apertures.first { apertureText($0) == t }.map { .double($0) }
-            }
+            } other: { asking = .aperture }
             SettingDial(name: "Shutter", values: shutters.map(shutterText), value: shutter.map(shutterText), chosen: next["shutter"] != nil, blank: c.shutter == nil) { t in
                 next["shutter"] = shutters.first { shutterText($0) == t }.map { .string($0) }
-            }
-            Button { shoot() } label: { Text("Log shot \(roll.nextNumber)").font(.app(.title2, .semibold)) }
+            } other: { asking = .shutter }
+            Button { shoot() } label: { Text("Log shot \(roll.nextNumber)\(roll.back.map { " on back \($0)" } ?? "")").font(.app(.title2, .semibold)) }
                 .buttonStyle(BigButton(height: 66)).accessibilityIdentifier("logShot")
             HStack {
                 Button("Undo") {

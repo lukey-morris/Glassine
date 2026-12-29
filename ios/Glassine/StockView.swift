@@ -250,6 +250,7 @@ private struct ChooseCameraView: View {
     let roll: Roll
     @State private var cameraId: Int?
     @State private var iso: String
+    @State private var loadedOn = Date.now
     private let partShot: Bool
 
     init(roll: Roll) {
@@ -263,15 +264,26 @@ private struct ChooseCameraView: View {
         NavigationStack {
             List {
                 if !cameras.isEmpty {
-                    Section("Empty cameras") {
+                    Section(cameras.contains(where: \.takesBacks) ? "Cameras" : "Empty cameras") {
                         ForEach(cameras) { c in
                             Button { cameraId = c.id } label: {
-                                HStack { Text(store.library.title(c)); Spacer(); if cameraId == c.id { Image(systemName: "checkmark").foregroundStyle(.tint) } }.frame(minHeight: 44).contentShape(.rect)
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(store.library.title(c))
+                                        if let back = store.library.freeBack(in: c) { Text("Goes in back \(back)").font(.app(.subheadline)).foregroundStyle(.secondary) }
+                                    }
+                                    Spacer()
+                                    if cameraId == c.id { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                                }
+                                .frame(minHeight: 44).contentShape(.rect)
                             }
                             .buttonStyle(.plain).accessibilityAddTraits(cameraId == c.id ? .isSelected : [])
                         }
                     }
-                    if !partShot { Section("Shoot at ISO") { TextField("ISO", text: $iso).keyboardType(.numberPad) } }
+                    if !partShot {
+                        Section("Shoot at ISO") { TextField("ISO", text: $iso).keyboardType(.numberPad) }
+                        Section { LoadedOn(date: $loadedOn) }
+                    }
                 }
             }
             .paperForm()
@@ -282,7 +294,7 @@ private struct ChooseCameraView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Load") {
                         guard let c = store.library.camera(cameraId) else { return }
-                        if partShot { store.reload(roll, into: c) } else { store.load(roll, into: c, iso: Int(iso) ?? roll.boxIso) }
+                        if partShot { store.reload(roll, into: c) } else { store.load(roll, into: c, iso: Int(iso) ?? roll.boxIso, at: loadedOn) }
                         dismiss()
                     }
                     .disabled(cameraId == nil || (Int(iso) ?? 0) <= 0)

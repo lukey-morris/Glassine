@@ -87,7 +87,7 @@ private struct RollWidgetView: View {
     private func title(_ r: GlanceRoll) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(r.film).font(.app(.subheadline, .medium))
-            Text(r.camera).font(.app(.footnote)).foregroundStyle(.secondary)
+            Text(r.place).font(.app(.footnote)).foregroundStyle(.secondary)
         }
         .minimumScaleFactor(0.8)
     }
@@ -149,12 +149,12 @@ private struct RollWidgetView: View {
                 ZStack { AccessoryWidgetBackground(); number.font(.app(.title2, .semibold)) }
             }
         }
-        .widgetAccentable().accessibilityElement(children: .ignore).accessibilityLabel("\(r.camera), \(shot(r))")
+        .widgetAccentable().accessibilityElement(children: .ignore).accessibilityLabel("\(r.place), \(shot(r))")
     }
 
     private func rectangular(_ r: GlanceRoll) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(r.camera).font(.app(.body, .medium)).widgetAccentable()
+            Text(r.place).font(.app(.body, .medium)).widgetAccentable()
             Text(r.film)
             Text(shot(r)).foregroundStyle(.secondary).invalidatableContent()
         }

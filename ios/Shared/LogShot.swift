@@ -26,7 +26,10 @@ struct CameraEntity: AppEntity {
 
 struct LoadedCameras: EntityQuery {
     func entities(for ids: [Int]) async throws -> [CameraEntity] { try await suggestedEntities().filter { ids.contains($0.id) } }
-    func suggestedEntities() async throws -> [CameraEntity] { (Shelf.shared?.rolls ?? []).map(CameraEntity.init) }
+    func suggestedEntities() async throws -> [CameraEntity] { 
+        // A camera with film backs has a roll in each. The one used last comes first, and stands for it.
+        (Shelf.shared?.rolls ?? []).reduce(into: [GlanceRoll]()) { out, r in if !out.contains(where: { $0.cameraId == r.cameraId }) { out.append(r) } }.map(CameraEntity.init)
+    }
 }
 
 enum LogShotError: Error, CustomLocalizedStringResourceConvertible {
@@ -55,7 +58,7 @@ struct LogShotIntent: AppIntent {
         guard let now = try? Shelf.shared?.log(rollId: roll.id) else { throw LogShotError.notSaved }
         WidgetCenter.shared.reloadAllTimelines()
         NotificationCenter.default.post(name: .shotLogged, object: nil)
-        return .result(dialog: "Shot \(now.shots) logged on \(now.camera).")
+        return .result(dialog: now.back == nil ? "Shot \(now.shots) logged on \(now.camera)." : "Shot \(now.shots) logged on \(now.place), \(now.film).")
     }
 }
 

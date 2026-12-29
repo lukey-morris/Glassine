@@ -1,5 +1,6 @@
 import GlassineCore
 import MapKit
+import PhotosUI
 import SwiftUI
 
 struct FrameEditor: View {
@@ -15,6 +16,8 @@ struct FrameEditor: View {
     @State private var exposure: ExtraExposure?
     @State private var adding = false
     @State private var takingPhoto = false
+    @State private var chosenPhoto: PhotosPickerItem?
+    @State private var photoError = false
     @State private var moving = false
 
     init(frame: Frame, roll: Roll, close: (() -> Void)? = nil) { self.frame = frame; self.roll = roll; self.close = close; _draft = State(initialValue: frame); _focus = State(initialValue: Focus.shown(frame.focus)) }
@@ -34,14 +37,7 @@ struct FrameEditor: View {
                         Text("None").tag(Int?.none)
                         ForEach(lib.lensesInUse(including: frame.lensId)) { Text(lib.title($0)).tag(Int?.some($0.id)) }
                     }
-                    Picker(label("Aperture", "aperture"), selection: $draft.aperture) {
-                        Text("Not recorded").tag(Double?.none)
-                        ForEach(Scales.apertures(for: lib.lens(draft.lensId), including: frame.aperture, halfStops: true), id: \.self) { Text(apertureText($0)!).tag(Double?.some($0)) }
-                    }
-                    Picker(label("Shutter", "shutter"), selection: $draft.shutter) {
-                        Text("Not recorded").tag(String?.none)
-                        ForEach(shutters, id: \.self) { Text(Scales.shown($0)).tag(String?.some($0)) }
-                    }
+                    ApertureAndShutter(apertureName: label("Aperture", "aperture"), shutterName: label("Shutter", "shutter"), lens: lib.lens(draft.lensId), aperture: $draft.aperture, shutter: $draft.shutter, before: (frame.aperture, frame.shutter))
                     Picker("Exposure compensation", selection: $draft.exposureComp) {
                         Text("None").tag(Double?.none)
                         ForEach(compensations, id: \.self) { Text($0.formatted(.number.sign(strategy: .always()).precision(.fractionLength(0...2)))).tag(Double?.some($0)) }
@@ -49,6 +45,7 @@ struct FrameEditor: View {
                     if lib.canLogDetails { FocusAndMode(focus: $focus, mode: $draft.exposureMode) }
                     TextField("Filter", text: $draft.filter.orEmpty)
                 }
+                taken
                 FrameLocation(frame: draft, saved: frame.spot) { moving = true }
                 Section("Notes") { TextField("Notes", text: $draft.notes.orEmpty, axis: .vertical).lineLimit(3...).accessibilityIdentifier("notes") }
                 if lib.canLogDetails {
@@ -62,8 +59,10 @@ struct FrameEditor: View {
                 Section("Reference photo") {
                     if let p = store.photo(frame) { Image(uiImage: p).resizable().scaledToFit().frame(maxHeight: 260).frame(maxWidth: .infinity) }
                     else if frame.hasPhoto { Text("It's on your computer.").foregroundStyle(.secondary) }
-                    if CameraPicker.available { Button(store.photo(frame) == nil && !frame.hasPhoto ? "Take a photo" : "Replace the photo", systemImage: "camera") { takingPhoto = true } }
-                    else if store.photo(frame) == nil && !frame.hasPhoto { Text("This device has no camera.").foregroundStyle(.secondary) }
+                    if CameraPicker.available { Button("Take a photo", systemImage: "camera") { takingPhoto = true } }
+                    // Apple's own picker, so Glassine only ever sees the photo that's chosen and needs no permission.
+                    PhotosPicker(selection: $chosenPhoto, matching: .images) { Label("Choose from your photos", systemImage: "photo.on.rectangle") }.accessibilityIdentifier("choosePhoto")
+                    if photoError { Text("That photo couldn\u{2019}t be opened. Choose another one.").font(.app(.footnote)).foregroundStyle(.red) }
                 }
             }
             .paperForm()
@@ -73,11 +72,36 @@ struct FrameEditor: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { store.edit(frame, in: roll, changes); done() }.disabled(!Focus.isValid(focus)) }
             }
             .sheet(item: $exposure) { ExposureEditor($0, frame: frame, roll: roll, isNew: adding) }
+            .onChange(of: chosenPhoto) { _, item in
+                guard let item else { return }
+                photoError = false
+                Task {
+                    if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) { store.setPhoto(image, for: frame) } else { photoError = true }
+                    chosenPhoto = nil // so the same one can be chosen again
+                }
+            }
             .fullScreenCover(isPresented: $moving) { SpotPicker(frame: frame, roll: store.roll(roll.id) ?? roll, start: draft.spot) { if $0 != draft.spot { draft.spot = $0 } } }
             .fullScreenCover(isPresented: $takingPhoto) { CameraPicker { store.setPhoto($0, for: frame) }.ignoresSafeArea() }
         }
         .onDisappear(perform: keep)
     }
+
+    /// When it was taken, to the minute.
+    private var taken: some View {
+        Section {
+            if let at = LocalTime.date(draft.takenAt) {
+                DatePicker("Taken", selection: Binding(get: { at }, set: { draft.takenAt = LocalTime.string($0) }), displayedComponents: [.date, .hourAndMinute]).accessibilityIdentifier("taken")
+            } else {
+                Button("Add a date and time", systemImage: "calendar.badge.plus") { draft.takenAt = LocalTime.string(roll.likelyTime(of: frame, now: .now)) }.accessibilityIdentifier("addTaken")
+            }
+        } footer: {
+            if timeChanged {
+                if let was = LocalTime.date(frame.takenAt) { Text("Was \(was.formatted(.dateTime.day().month().year().hour().minute())). Save to keep the change.") }
+                else { Text("Save to keep it.") }
+            }
+        }
+    }
+    private var timeChanged: Bool { draft.takenAt != frame.takenAt && (LocalTime.date(frame.takenAt) == nil || draft.takenAt?.prefix(16) != frame.takenAt?.replacingOccurrences(of: " ", with: "T").prefix(16)) }
 
     private func done() { settled = true; if let close { close() } else { dismiss() } }
     /// On an iPad, choosing another frame or turning the iPad closes this one. That saves it, so nothing typed is lost.
@@ -90,7 +114,6 @@ struct FrameEditor: View {
     /// Read afresh, as they're saved on their own.
     private var extras: [ExtraExposure] { store.roll(roll.id)?.shots.first { $0.id == frame.id }?.exposures ?? [] }
     private func label(_ name: String, _ field: String) -> String { frame.isAssumed(field) ? "\(name)?" : name }
-    private var shutters: [String] { Scales.shutters + [frame.shutter].compactMap { $0 }.filter { !Scales.shutters.contains($0) } }
     private var compensations: [Double] {
         let steps: [Double] = [-3, -2, -1.5, -1, -0.5, 0.5, 1, 1.5, 2, 3]
         return (steps + [frame.exposureComp].compactMap { $0 }.filter { !steps.contains($0) }).sorted()
@@ -105,6 +128,7 @@ struct FrameEditor: View {
         if draft.exposureComp != frame.exposureComp { c["exposure_comp"] = Value(draft.exposureComp) }
         if draft.filter != frame.filter { c["filter"] = Value(draft.filter) }
         if draft.spot != frame.spot { c["lat"] = Value(draft.lat); c["lng"] = Value(draft.lng) }
+        if timeChanged { c["taken_at"] = Value(draft.takenAt) }
         if draft.notes != frame.notes { c["notes"] = Value(draft.notes) }
         if focus != Focus.shown(frame.focus) { c["focus"] = Value(Focus.stored(focus)) }
         if draft.exposureMode != frame.exposureMode { c["exposure_mode"] = Value(draft.exposureMode) }
