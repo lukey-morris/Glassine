@@ -1,3 +1,4 @@
+import GlassineCore
 import SwiftUI
 
 /// A setting on a scale that slides under a line, as in a viewfinder. Its name opens the whole list, for a value that's far away.
@@ -11,6 +12,8 @@ struct SettingDial: View {
     /// Nothing to carry over, so there's a dash to start from.
     let blank: Bool
     let pick: (String?) -> Void
+    /// Asks for a value that isn't on the scale.
+    let other: () -> Void
     @State private var at: String?
     @State private var width: CGFloat = 0
     @AppStorage(Setting.vibrate) private var vibrate = true
@@ -22,7 +25,8 @@ struct SettingDial: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Menu { ForEach(values, id: \.self) { v in Button(v) { pick(v) } } } label: {
+            // Other comes first, where it shows without scrolling a list that's taller than the screen.
+            Menu { Button("Other\u{2026}", action: other); Divider(); ForEach(values, id: \.self) { v in Button(v) { pick(v) } } } label: {
                 Text(name).font(.app(.subheadline)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7).frame(width: label, alignment: .leading).frame(minHeight: 44).contentShape(.rect)
             }
             .menuOrder(.fixed).accessibilityLabel(name).accessibilityValue(value ?? "Not set")
@@ -78,5 +82,97 @@ struct SettingDial: View {
             let to = d == .increment ? (i ?? -1) + 1 : (i ?? 1) - 1
             if values.indices.contains(to) { pick(values[to]) }
         }
+    }
+}
+
+/// A shutter speed or aperture that isn't on the scale, as on an older camera: 1/25, or f/3.5.
+enum OtherSetting: String, Identifiable {
+    case aperture, shutter
+    var id: String { rawValue }
+}
+
+/// Where it's typed.
+struct OtherValue: View {
+    @Environment(\.dismiss) private var dismiss
+    let setting: OtherSetting
+    let use: (Value) -> Void
+    @State private var text = ""
+    @State private var wrong = false
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField(setting == .shutter ? "Like 1/50" : "Like 3.5", text: $text)
+                        // The number pads have no slash.
+                        .keyboardType(setting == .shutter ? .numbersAndPunctuation : .decimalPad)
+                        .autocorrectionDisabled().textInputAutocapitalization(.never).focused($typing).submitLabel(.done).onSubmit(done)
+                        .accessibilityIdentifier("otherValue")
+                } footer: {
+                    if wrong { Text(setting == .shutter ? "Type a speed such as 1/50, or seconds such as 3." : "Type a number, such as 3.5.").foregroundStyle(.red) }
+                    else { Text("It stays on the dial for this roll.") }
+                }
+            }
+            .paperForm()
+            .navigationTitle(setting == .shutter ? "Other shutter speed" : "Other aperture").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Use", action: done).disabled(text.trimmingCharacters(in: .whitespaces).isEmpty) }
+            }
+            .onChange(of: text) { wrong = false }
+            .onAppear { typing = true }
+        }
+        .presentationDetents([.medium])
+    }
+
+    private func done() {
+        let value: Value? = setting == .shutter ? Scales.readShutter(text).map { .string($0) } : Scales.readAperture(text).map { .double($0) }
+        guard let value else { wrong = true; typing = true; return }
+        use(value)
+        dismiss()
+    }
+}
+
+/// The aperture and shutter rows of a form, each with "Other\u{2026}" at the end of its list.
+struct ApertureAndShutter: View {
+    var apertureName = "Aperture", shutterName = "Shutter"
+    let lens: Lens?
+    @Binding var aperture: Double?
+    @Binding var shutter: String?
+    /// What was there before, which stays in the lists.
+    let before: (aperture: Double?, shutter: String?)
+    @State private var asking: OtherSetting?
+    @State private var typed: (apertures: [Double], shutters: [String]) = ([], [])
+
+    var body: some View {
+        // Neither is a real value, so choosing it only opens the sheet.
+        let askAperture = -1.0, askShutter = "other"
+        let apertures = Set(Scales.apertures(for: lens, including: before.aperture, halfStops: true) + typed.apertures + [aperture].compactMap { $0 }).sorted()
+        Picker(apertureName, selection: Binding(get: { aperture }, set: { if $0 == askAperture { asking = .aperture } else { aperture = $0 } })) {
+            Text("Not recorded").tag(Double?.none)
+            ForEach(apertures, id: \.self) { Text(apertureText($0)!).tag(Double?.some($0)) }
+            Text("Other\u{2026}").tag(Double?.some(askAperture))
+        }
+        .sheet(item: $asking) { s in
+            OtherValue(setting: s) { v in
+                if let a = v.double, s == .aperture { typed.apertures.append(a); aperture = a }
+                if let t = v.string, s == .shutter { typed.shutters.append(t); shutter = t }
+            }
+        }
+        Picker(shutterName, selection: Binding(get: { shutter }, set: { if $0 == askShutter { asking = .shutter } else { shutter = $0 } })) {
+            Text("Not recorded").tag(String?.none)
+            ForEach(shutterStops(including: typed.shutters + [before.shutter, shutter]), id: \.self) { Text(Scales.shown($0)).tag(String?.some($0)) }
+            Text("Other\u{2026}").tag(String?.some(askShutter))
+        }
+    }
+}
+
+/// Slowest first, with any that aren't the usual ones in their places.
+func shutterStops(including own: [String?]) -> [String] {
+    own.compactMap { $0 }.reduce(into: Scales.shutters) { all, s in
+        guard !all.contains(s) else { return }
+        let t = Reciprocity.seconds(s) ?? 0
+        all.insert(s, at: all.firstIndex { (Reciprocity.seconds($0) ?? .infinity) < t } ?? all.endIndex)
     }
 }

@@ -1,21 +1,12 @@
 package com.lukeymorris.glassine.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -65,15 +56,15 @@ fun firstPane(tab: Tab, store: Store, last: List<Screen>, width: Dp): Screen? = 
     else -> null
 }
 
-/** The tabs across the top, and what's open in the chosen one. [open] is what [panes] or [firstPane] gave. */
+/** The tabs along the bottom, and what's open in the chosen one. [open] is what [panes] or [firstPane] gave. */
 @Composable
 fun WideTabs(tab: Tab, onTab: (Tab) -> Unit, open: List<Screen>, states: SaveableStateHolder, width: Dp) {
     val store = LocalStore.current
     val nav = LocalNav.current
     fun choose(t: Tab) { if (t != tab) { nav.home(); onTab(t) } }
     BackHandler(tab != store.startPage) { choose(store.startPage) }
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-        TopLine(tab, ::choose, width)
+    Docked(tab to open, { it.first }, ::choose) { (tab, open) -> Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+        TabBar(tab)
         BoxWithConstraints(Modifier.weight(1f)) {
             val across = maxWidth
             if (tab == Tab.SHEETS) Sheets(open.firstOrNull() as? Screen.Sheet, states, width, across)
@@ -95,26 +86,7 @@ fun WideTabs(tab: Tab, onTab: (Tab) -> Unit, open: List<Screen>, states: Saveabl
                 }
             }
         }
-    }
-}
-
-/** The tabs as words, with a yellow line under where you are. */
-@Composable
-private fun TopLine(tab: Tab, onTab: (Tab) -> Unit, width: Dp) = Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = GUTTER - 12.dp, end = GUTTER - 12.dp), verticalAlignment = Alignment.CenterVertically) {
-    if (width >= 900.dp) Text("Glassine", Modifier.padding(start = 12.dp, end = 20.dp), style = MaterialTheme.typography.titleMedium)
-    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup()) {
-        for (t in LocalStore.current.tabs) {
-            val on = t == tab
-            val yellow = MaterialTheme.colorScheme.tertiary
-            Box(
-                Modifier.heightIn(min = 48.dp).selectable(on, role = Role.Tab) { onTab(t) }.padding(horizontal = 12.dp)
-                    .drawBehind { if (on) drawRect(yellow, Offset(0f, size.height - 8.dp.toPx()), Size(size.width, 2.5.dp.toPx())) },
-                Alignment.Center,
-            ) { Text(t.label, style = MaterialTheme.typography.titleMedium, color = if (on) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-    }
-    TabActions(tab)
-    AppActions()
+    } }
 }
 
 @Composable

@@ -50,7 +50,10 @@ One card per camera: the roll inside it, the shot ISO (with push/pull noted), ho
 Log shots in the field with the Glassine iPhone app (iOS 17 or later), then sync them to your computer. You can also use it without a computer, and pair it later if you want to.
 
 - **Quick Shot** saves the frame number, time, location and the settings carried over from the frame before in one tap. It works with no signal and never waits for GPS.
-- Load and finish rolls, edit any frame, take a **reference photo** for each frame, and scan film boxes into stock. Reference photos show beside your scans when you match them to frames.
+- Load and finish rolls, edit any frame, keep a **reference photo** for each frame, taken with the phone or chosen from its photo library, and scan film boxes into stock. Reference photos show beside your scans when you match them to frames.
+- Put a shot's **date and time** right, and say when a roll was loaded if it was before today.
+- Log **any shutter speed or aperture**: **Other** on the dials takes what older cameras have, like 1/50 or f/3.5.
+- **Film backs**: a camera that takes them can hold a roll in each. Turn on **Takes film backs** for it under **Gear**.
 - **Stock**, **Lab**, **Gear** and **Stats** tabs, and a map of where each frame was taken.
 - **Widgets** for the Home and Lock Screen show how far through the roll you are. Log a shot from the medium one, with Siri or with the Action button.
 - **Light meter**: reads the light with the phone's camera, for the whole scene or a spot, and shows every aperture and shutter pair on one dial. Log the shot straight from it. **Match another meter** corrects every reading. No picture is saved.
@@ -65,7 +68,7 @@ On an **iPad**, there's room for lists and details side by side, and **Contact s
 The app isn't on the App Store yet. It's being tested now: see [Be a tester](#be-a-tester). Developers can also install it from Xcode on a Mac: see [`ios/`](ios/README.md).
 
 ### Android app
-The same shot logger for Android 9 or later, on phones and tablets, with the light meter, long exposure timer, CSV export, a widget and one-tap logging. Use it on its own, or pair it with your computer and sync over your own Wi-Fi or with cloud sync. Every change is saved on the phone first, and it uses none of Google's services, so it works on phones without them too.
+The same shot logger for Android 9 or later, on phones and tablets, with film backs, the light meter, long exposure timer, CSV export, a widget and one-tap logging. Use it on its own, or pair it with your computer and sync over your own Wi-Fi or with cloud sync. Every change is saved on the phone first, and it uses none of Google's services, so it works on phones without them too.
 
 On a **tablet**, lists and details sit side by side, and **Sheets** shows your scanned rolls to mark up with a pen, with the same marks as the iPad. A test version is out now: **[download it](https://lukeymorris.com/glassine-download.html#android)**, or see [Be a tester](#be-a-tester). You can also build it yourself from [`android/`](android/README.md).
 
@@ -80,6 +83,10 @@ Built for speed: big buttons for lens, aperture (full or half stops) and shutter
 **Quick Shot** logs a frame with one tap, using the last lens, aperture and shutter speed, and has an **Undo**. Those carried-over settings are marked *assumed*, and an assumed aperture or shutter speed isn't written to your scans until you confirm it.
 
 For each frame you can also keep the **focus distance** and **exposure mode**, and log a **double exposure** as a second shot on the same frame. If a lens has unusual aperture stops, list them under **Gear → Lenses** and the logger shows those. Film in another format, like Minox or 110, goes under **Gear → Film formats**.
+
+If your camera has a speed or stop that isn't in the lists, choose **Other…** and type it, like 1/50 or f/3.5. It stays there for the rest of the roll.
+
+Does your camera take **film backs**? Turn on **Takes film backs** under **Gear → Cameras**, and it can hold more than one roll. Each gets a letter, and the logger switches between them. The lens carries over from the last shot on the camera, and the aperture and shutter speed from the last shot on that back.
 
 Moved a part-shot roll to another camera? Use **Move…** and each frame keeps the camera it was shot with.
 
@@ -157,8 +164,8 @@ What gets written:
 
 | From | Tags |
 |---|---|
-| Camera | `Make`, `Model` |
-| Lens | `LensModel`, `XMP-aux:Lens`, `FocalLength` (the frame's lens, else the roll's, else the camera's default) |
+| Camera | `Make`, `Model`, `SerialNumber` if you've entered one |
+| Lens | `LensMake`, `LensModel`, `XMP-aux:Lens`, `LensSerialNumber`, `FocalLength` and `FocalLengthIn35mmFormat` (the frame's lens, else the roll's, else the camera's default) |
 | Frame | `FNumber`, `ApertureValue`, `ExposureTime`, `ExposureCompensation` |
 | Roll | `ISO` (the ISO you shot at) |
 | Time | `DateTimeOriginal`, `CreateDate`, `XMP:DateCreated` (only `XMP:DateCreated` if you know the day but not the time) |
@@ -168,7 +175,7 @@ What gets written:
 | Keywords | `film:Kodak Portra 400`, `roll:2026-002`, `camera:Olympus XA`, `process:C-41`, `type:colour`, `lab:…`, `scanned:…` |
 | Film fields | Custom `XMP-film` namespace: stock, box ISO, shot ISO, process, format, roll code, frame number, lab, dev notes, scan setup, scanned by, location, expired |
 
-The scanning camera's leftovers are **removed** so they can't mislead: maker notes, lens make, serial numbers, 35mm-equivalent focal length, flash, exposure program, metering mode and similar. If a value is unknown (a Bulb exposure, say), the old value is cleared rather than left behind.
+The scanning camera's leftovers are **removed** so they can't mislead: maker notes, its own lens make, serial numbers and 35mm-equivalent focal length, flash, exposure program, metering mode and similar. If a value is unknown (a Bulb exposure, say), the old value is cleared rather than left behind.
 
 **Raw files are never changed.** For a raw scan (`.raf`, `.cr3`, `.nef`, `.arw` and others) the same details go into an `.xmp` file beside it, which Lightroom and most raw editors read. Anything an editor already keeps in that file stays. When a raw file and a JPEG, TIFF or DNG have the same name, Glassine shows the finished one and keeps the raw with it when you rename.
 
@@ -178,7 +185,7 @@ The scanning camera's leftovers are **removed** so they can't mislead: maker not
 
 ### Browse and search
 - Filter rolls by status, film, camera, year and type, and click a heading to sort. From a roll, the trail at the top goes back to the list as you left it.
-- **Export CSV** saves the shot log as a spreadsheet, one line for each exposure: the rolls you've filtered, or a single roll from its **⋯** menu.
+- **Export CSV** saves the shot log as a spreadsheet, one line for each exposure, with the serial numbers of the camera and lens in the last columns: the rolls you've filtered, or a single roll from its **⋯** menu.
 - Full history of every status change.
 - Click a date to correct it: on a roll, in its history, in the lists, or on a frame. **Undo** puts the old date back.
 - Search across roll notes, frame notes, dev notes, labs and film names.

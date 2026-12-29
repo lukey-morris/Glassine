@@ -3,6 +3,7 @@ package com.lukeymorris.glassine
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
@@ -140,7 +141,7 @@ class Store(private val context: Context) {
     /** Whether this phone looks after the whole library. Paired, it's a companion: gear, new films and scanning are the computer's. */
     val canAdd get() = computer == null
 
-    fun addCamera(name: String, format: String, lensId: Int?, serial: String) = change { book.addCamera(name, format, lensId, serial) }
+    fun addCamera(name: String, format: String, lensId: Int?, serial: String, backs: Boolean = false) = change { book.addCamera(name, format, lensId, serial, backs) }
     fun addLens(name: String, maxAperture: Double?, serial: String) = change { book.addLens(name, maxAperture, serial) }
     fun film(f: Film) = change { book.film(f) }
     fun changeGear(kind: Gear, id: Int, fields: Fields) = change { book.change(kind, id, fields) }
@@ -335,7 +336,8 @@ class Store(private val context: Context) {
     }
     fun save(e: ExtraExposure, f: Frame, roll: Roll, at: LocalDateTime? = null) = change { save(e, f, roll, at) }
     fun delete(e: ExtraExposure, f: Frame, roll: Roll) = change { delete(e, f, roll) }
-    fun load(roll: Roll, into: Camera, iso: Int) = change { load(roll, into, iso, LocalDateTime.now()) }
+    /** [at] is when it went in the camera, if that wasn't just now. */
+    fun load(roll: Roll, into: Camera, iso: Int, at: LocalDateTime? = null) = change { load(roll, into, iso, at ?: LocalDateTime.now()) }
     fun finish(roll: Roll) = change { finish(roll, LocalDateTime.now()) }
     fun unload(roll: Roll, unused: Boolean, storage: String?) = change { unload(roll, unused, storage) }
     fun reload(roll: Roll, into: Camera) = change { reload(roll, into, LocalDateTime.now()) }
@@ -358,20 +360,33 @@ class Store(private val context: Context) {
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    val image = picture(taken, 1600)
-                    photoFile(name).outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+                    keepPhoto(picture(taken, 1600), name)
                     taken.delete()
                 }
                 removeFiles(listOfNotNull(change { setPhoto(name, clientId) }))
             } catch (e: IOException) { saveError = "The photo couldn't be saved. (${e.message})" }
         }
     }
+    /** The same with one from the photo library. */
+    fun setPhoto(chosen: Uri, clientId: String, failed: () -> Unit) {
+        val name = "${Ids.make()}.jpg"
+        scope.launch {
+            val image = try { withContext(Dispatchers.IO) { picture(ImageDecoder.createSource(context.contentResolver, chosen), 1600) } } catch (_: IOException) { null } catch (_: SecurityException) { null }
+            if (image == null) { failed(); return@launch }
+            try {
+                withContext(Dispatchers.IO) { keepPhoto(image, name) }
+                removeFiles(listOfNotNull(change { setPhoto(name, clientId) }))
+            } catch (e: IOException) { saveError = "The photo couldn't be saved. (${e.message})" }
+        }
+    }
+    private fun keepPhoto(image: Bitmap, name: String) { photoFile(name).outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, 80, it) } }
     /** null while it's only on the computer, or there is none. */
     fun photo(f: Frame): File? = notebook.photos[f.clientId]?.let { photoFile(it.file) }
 
     companion object {
         /** The right way up, and at most [edge] pixels on its longer side. */
-        fun picture(file: File, edge: Int): Bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { d, info, _ ->
+        fun picture(file: File, edge: Int): Bitmap = picture(ImageDecoder.createSource(file), edge)
+        private fun picture(from: ImageDecoder.Source, edge: Int): Bitmap = ImageDecoder.decodeBitmap(from) { d, info, _ ->
             val k = min(1.0, edge.toDouble() / max(info.size.width, info.size.height))
             d.setTargetSize(max(1, (info.size.width * k).roundToInt()), max(1, (info.size.height * k).roundToInt()))
             d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE

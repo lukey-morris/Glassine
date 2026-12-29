@@ -5,12 +5,16 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -53,6 +57,21 @@ fun rememberPhotoTaker(): ((clientId: String) -> Unit)? {
         frame = id
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) open(id) else ask.launch(Manifest.permission.CAMERA)
     }
+}
+
+/** Opens the phone's own photo picker for a frame's reference photo. Glassine only sees the one that's chosen, so it needs no permission. */
+@Composable
+fun rememberPhotoChooser(): (clientId: String) -> Unit {
+    val store = LocalStore.current
+    var frame by rememberSaveable { mutableStateOf<String?>(null) }
+    var failed by rememberSaveable { mutableStateOf(false) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { chosen ->
+        val id = frame
+        if (chosen != null && id != null) store.setPhoto(chosen, id) { failed = true }
+        frame = null
+    }
+    if (failed) AlertDialog({ failed = false }, { TextButton({ failed = false }) { Text("OK") } }, title = { Text("That photo couldn't be opened") }, text = { Text("Choose another one.") })
+    return { id -> frame = id; pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
 }
 
 /** A reference photo, read at the size it's shown. */

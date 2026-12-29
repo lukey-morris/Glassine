@@ -39,8 +39,8 @@ class CatchUpTest {
         n.save(ExtraExposure("second", aperture = 8.0, shutter = "2", focus = "inf"), roll.shots[0], roll)
         val text = ShotLog.csv(ShotLog.rolls(n.library), n.library)
         assertTrue(text.startsWith("\uFEFFRoll,Film,Film type,"))
-        assertTrue("Ilford HP5 Plus,Black and white,BW,400,800,35mm,Leica M4,\"50mm f/2, \"\"rigid\"\"\",1,1,2026-12-24 10:00,5.6,1/8 s,,,,,,-37.8,144.9,\"'-1 stop, \"\"dusk\"\"\nwindy\",lens,2026-12-24,,,,,\r\n" in text, text)
-        assertTrue(",1,2,2026-12-24 10:00,8,2 s,,,∞,,,-37.8,144.9,,,2026-12-24,,,,,\r\n" in text, text)
+        assertTrue("Ilford HP5 Plus,Black and white,BW,400,800,35mm,Leica M4,\"50mm f/2, \"\"rigid\"\"\",1,1,2026-12-24 10:00,5.6,1/8 s,,,,,,-37.8,144.9,\"'-1 stop, \"\"dusk\"\"\nwindy\",lens,2026-12-24,,,,,,,\r\n" in text, text)
+        assertTrue(",1,2,2026-12-24 10:00,8,2 s,,,∞,,,-37.8,144.9,,,2026-12-24,,,,,,,\r\n" in text, text)
         // Every line has every column, a roll without frames too.
         val plain = text.replace(Regex("\"[^,]*,[^,]*\""), "x")
         assertEquals(setOf(ShotLog.columns.size), plain.split("\r\n").dropLast(1).map { it.split(",").size }.toSet(), plain)

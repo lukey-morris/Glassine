@@ -74,7 +74,6 @@ struct MarkHistory {
 
 private struct SheetView: View {
     @Environment(Store.self) private var store
-    @Environment(\.isWide) private var wide
     let rollId: Int
     @State private var tool = MarkTool.pen(.red)
     @AppStorage("drawWithFinger") private var finger = false
@@ -107,7 +106,7 @@ private struct SheetView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { Button("Share", systemImage: "square.and.arrow.up") { sharing = true }.disabled(sheets.book.sheets[rollId] == nil) }
         }
-        .toolbar(wide ? .automatic : .hidden, for: .tabBar) // room for the tools
+        .onAppear { store.sheetOpen = true }.onDisappear { store.sheetOpen = false }
         .task(id: store.notebook.syncedAt) { await sheets.open(rollId) }
     }
 

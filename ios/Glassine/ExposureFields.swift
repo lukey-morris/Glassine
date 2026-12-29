@@ -47,14 +47,7 @@ struct ExposureEditor: View {
                         Text("None").tag(Int?.none)
                         ForEach(lib.lensesInUse(including: before.lensId)) { Text(lib.title($0)).tag(Int?.some($0.id)) }
                     }
-                    Picker("Aperture", selection: $draft.aperture) {
-                        Text("Not recorded").tag(Double?.none)
-                        ForEach(Scales.apertures(for: lib.lens(draft.lensId), including: draft.aperture, halfStops: true), id: \.self) { Text(apertureText($0)!).tag(Double?.some($0)) }
-                    }
-                    Picker("Shutter", selection: $draft.shutter) {
-                        Text("Not recorded").tag(String?.none)
-                        ForEach(Scales.shutters + [before.shutter].compactMap { $0 }.filter { !Scales.shutters.contains($0) }, id: \.self) { Text(Scales.shown($0)).tag(String?.some($0)) }
-                    }
+                    ApertureAndShutter(lens: lib.lens(draft.lensId), aperture: $draft.aperture, shutter: $draft.shutter, before: (before.aperture, before.shutter))
                     FocusAndMode(focus: $focus, mode: $draft.exposureMode)
                     TextField("Filter", text: $draft.filter.orEmpty)
                 }

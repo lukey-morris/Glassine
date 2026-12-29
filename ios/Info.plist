@@ -27,6 +27,12 @@
 	<string>Glassine syncs your shots with your computer over your Wi-Fi.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Glassine saves where each shot was taken.</string>
+	<!-- The app's own background, until LoadingView is drawn. -->
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>Paper</string>
+	</dict>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Barlow-Regular.ttf</string>

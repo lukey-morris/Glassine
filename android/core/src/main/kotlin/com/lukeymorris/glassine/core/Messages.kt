@@ -91,6 +91,28 @@ object Scales {
     private val full = listOf(1.0, 1.4, 2.0, 2.8, 4.0, 5.6, 8.0, 11.0, 16.0, 22.0, 32.0)
     private val half = listOf(1.2, 1.7, 2.4, 3.3, 4.8, 6.7, 9.5, 13.0, 19.0, 27.0)
     val shutters = listOf("B", "30", "15", "8", "4", "2", "1", "1/2", "1/4", "1/8", "1/15", "1/30", "1/60", "1/125", "1/250", "1/500", "1/1000", "1/2000", "1/4000")
+    /** Settings on a roll that aren't usual stops, so they can stay on its dials. */
+    fun oddApertures(roll: Roll) = roll.shots.mapNotNull { it.aperture }.filter { it !in full && it !in half }.distinct().sorted()
+    fun oddShutters(roll: Roll) = roll.shots.mapNotNull { it.shutter }.filter { it !in shutters }.distinct().sorted()
+
+    /** A typed speed as a frame keeps it: "1/060" is "1/60", "3 s" is "3" and "0,5" is "0.5". Null when it isn't one. The other apps read them the same way (web/src/scales.jsx). */
+    fun readShutter(text: String): String? {
+        var t = text.trim().replace(',', '.').lowercase()
+        if (t == "b" || t == "bulb") return "B"
+        listOf("\u2033", "\"", "seconds", "second", "sec", "s").firstOrNull(t::endsWith)?.let { t = t.removeSuffix(it).trim() }
+        val p = t.split("/").map { it.trim() }
+        if (p.size > 2 || (p.size == 2 && p[0] != "1")) return null
+        val n = typed(p.last())?.takeIf { it <= 99999 } ?: return null
+        return if (p.size == 2 && n != 1.0) "1/${plainNumber(n)}" else plainNumber(n)
+    }
+    /** "f/3.5" or "3,5" as a number. Null when it isn't an aperture. */
+    fun readAperture(text: String): Double? {
+        val t = text.trim().replace(',', '.').lowercase().removePrefix("f").trim().removePrefix("/").trim()
+        return typed(t)?.let { kotlin.math.round(it * 100) / 100 }?.takeIf { it > 0 && it <= 999 }
+    }
+    /** Digits and a point only, above zero. */
+    private fun typed(s: String) = if (s.isEmpty() || s.any { it !in "0123456789." }) null else s.toDoubleOrNull()?.takeIf { it > 0 }
+
     /** "8 s" for whole seconds, which a frame keeps as "8". The rest as they are. */
     fun shown(shutter: String) = if (shutter.toDoubleOrNull() == null) shutter else "$shutter s"
 

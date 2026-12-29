@@ -91,8 +91,8 @@ final class OnePointOhTests: XCTestCase {
         let text = ShotLog.csv(ShotLog.rolls(in: n.library), in: n.library)
         XCTAssertTrue(text.hasPrefix("\u{feff}Roll,Film,Film type,"))
         let day = String(LocalTime.string(now).prefix(10)), time = String(LocalTime.string(now).prefix(16)).replacingOccurrences(of: "T", with: " ")
-        XCTAssertTrue(text.contains("Ilford HP5 Plus,Black and white,BW,400,800,35mm,Leica M4,\"50mm f/2, \"\"rigid\"\"\",1,1,\(time),5.6,1/8 s,,,,,,-37.8,144.9,\"'-1 stop, \"\"dusk\"\"\nwindy\",lens,\(day),,,,,\r\n"), text)
-        XCTAssertTrue(text.contains(",1,2,\(time),8,2 s,,,∞,,,-37.8,144.9,,,\(day),,,,,\r\n"), text)
+        XCTAssertTrue(text.contains("Ilford HP5 Plus,Black and white,BW,400,800,35mm,Leica M4,\"50mm f/2, \"\"rigid\"\"\",1,1,\(time),5.6,1/8 s,,,,,,-37.8,144.9,\"'-1 stop, \"\"dusk\"\"\nwindy\",lens,\(day),,,,,,,\r\n"), text)
+        XCTAssertTrue(text.contains(",1,2,\(time),8,2 s,,,∞,,,-37.8,144.9,,,\(day),,,,,,,\r\n"), text)
         // Every line has every column, a roll without frames too.
         let plain = text.replacingOccurrences(of: "\"[^,]*,[^,]*\"", with: "x", options: .regularExpression)
         XCTAssertEqual(Set(plain.components(separatedBy: "\r\n").dropLast().map { $0.components(separatedBy: ",").count }), [ShotLog.columns.count], plain)

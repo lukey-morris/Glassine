@@ -15,7 +15,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.lukeymorris.glassine.Store
 import com.lukeymorris.glassine.SyncState
@@ -173,26 +172,7 @@ private fun Show(s: Screen, back: () -> Unit) = when (s) {
 }
 
 @Composable
-private fun Tabs(tab: Tab, onTab: (Tab) -> Unit) {
-    Scaffold(
-        topBar = { TabBar(tab) },
-        bottomBar = {
-            Column {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                NavigationBar(containerColor = MaterialTheme.colorScheme.background) {
-                    val ink = MaterialTheme.colorScheme.onSurface
-                    val colours = NavigationBarItemDefaults.colors(selectedIconColor = ink, selectedTextColor = ink, indicatorColor = Color.Transparent)
-                    for (t in LocalStore.current.tabs) NavigationBarItem(
-                        selected = t == tab, onClick = { onTab(t) }, label = { Text(t.label, fontWeight = if (t == tab) FontWeight.SemiBold else null) },
-                        icon = { Icon(t.icon, null) }, colors = colours,
-                    )
-                }
-            }
-        },
-    ) { TabBody(tab, null, it) }
-}
-
-val Tab.icon get() = when (this) { Tab.CAMERAS -> Icons.Camera; Tab.STOCK -> Icons.Film; Tab.LAB -> Icons.Flask; Tab.SHEETS -> Icons.Sheet; Tab.STATS -> Icons.Chart }
+private fun Tabs(tab: Tab, onTab: (Tab) -> Unit) = Docked(tab, { it }, onTab) { t -> Scaffold(topBar = { TabBar(t) }) { TabBody(t, null, it) } }
 
 /** On every tab: whether it's synced, and the settings. */
 @Composable
@@ -229,8 +209,7 @@ fun TabBar(tab: Tab) {
 /** What's in a tab. [chosen] is what's open beside it. */
 @Composable
 fun TabBody(tab: Tab, chosen: Screen?, inside: PaddingValues = PaddingValues()) {
-    val states = rememberSaveableStateHolder()
-    states.SaveableStateProvider(tab.name) {
+    LocalTabStates.current.SaveableStateProvider(tab.name) {
         Refreshable(inside) {
             when (tab) { Tab.CAMERAS -> CamerasTab(it, chosen as? Screen.RollLog); Tab.STOCK -> StockTab(it, chosen as? Screen.Film); Tab.LAB -> LabTab(it); Tab.SHEETS -> SheetsTab(it, chosen as? Screen.Sheet); Tab.STATS -> StatsTab(it) }
         }

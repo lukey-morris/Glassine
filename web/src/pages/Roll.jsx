@@ -12,7 +12,7 @@ import ScanIngest from './ScanIngest.jsx';
 import ExifWrite from './ExifWrite.jsx';
 import GearPicker from '../picker.jsx';
 import BulkEdit from '../BulkEdit.jsx';
-import { MoveRollDialog } from './Cameras.jsx';
+import { MoveRollDialog, fullWith } from './Cameras.jsx';
 import { ExportSheet } from './Print.jsx';
 import ContactSheet from '../ContactSheet.jsx';
 import ImportDialog from './Import.jsx';
@@ -81,7 +81,7 @@ function RollView({ roll, tab, reload }) {
   if (roll.status === 'developed') steps.unshift(['Import scans', () => setImporting(true)]);
   if (roll.status === 'scanned') steps.unshift(['Export contact sheet', () => setExporting(true)]);
   const facts = [
-    ['Camera', (roll.camera_names || roll.camera_name) && `${roll.camera_names || roll.camera_name}${roll.status === 'loaded' && !roll.camera_id ? ' (taken out)' : ''}`],
+    ['Camera', (roll.camera_names || roll.camera_name) && `${roll.camera_names || roll.camera_name}${roll.status === 'loaded' && !roll.camera_id ? ' (taken out)' : roll.back ? `, back ${roll.back}` : ''}`],
     ['Lens', roll.lens_name], [roll.shot_iso ? 'Shot at' : 'Speed', isoLabel(roll)],
     ['Type', `${TYPE_LABEL[roll.stock_type]}${roll.stock_process !== 'BW' ? `, ${roll.stock_process}` : ''}`],
     ['Expires', (roll.expires_on || ['in_stock', 'loaded'].includes(roll.status)) && <RollDate roll={roll} k="expires_on" />],
@@ -198,7 +198,7 @@ export function LoadDialog({ roll, onClose, onDone }) {
           return (
             <form className="stack" onSubmit={load}>
               <GearPicker label={`Camera (${formatLabel(roll.format)})`} kind="cameras" required list={fits} format={roll.format} fixedFormat
-                disabled={(c) => c.roll && `has ${c.roll.code}`} value={cam} onChange={setCam} />
+                disabled={fullWith} value={cam} onChange={setCam} />
               {check.data?.expired && (
                 <div className="notice">
                   Expired {check.data.expired.years_past} years ago. Rule of thumb: overexpose about 1 stop per decade

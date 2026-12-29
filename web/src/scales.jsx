@@ -1,5 +1,5 @@
 // Things you read or set, drawn like the inside of a viewfinder: thin lines, with a needle in the accent colour.
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Spring, clamp } from './motion.js';
 
 /** How far through a roll you are: a line for each frame and a needle at the last one logged. */
@@ -86,6 +86,42 @@ export function Dial({ label, options, value, onChange }) {
       <div className="belt" ref={belt}>{options.map(([v, text], i) => <span key={String(v)} className={i === index ? 'on' : ''} style={{ left: i * SLOT }}>{text}</span>)}</div>
       <u />
     </div>
+  );
+}
+
+/** "1/060", "3 s" or "0,5" as Glassine keeps it: "1/60", "3", "0.5". Null when it isn't a speed. */
+export function readShutter(text) {
+  const t = text.trim().replace(/,/g, '.').replace(/\s*(″|"|s|sec|seconds?)$/i, '');
+  if (/^b(ulb)?$/i.test(t)) return 'B';
+  const m = t.match(/^(?:1\s*\/\s*)?(\d+(?:\.\d+)?|\.\d+)$/), n = m && Number(m[1]);
+  if (!(n > 0 && n <= 99999)) return null;
+  return t.includes('/') && n !== 1 ? `1/${n}` : String(n);
+}
+/** "f/3.5" or "3,5" as a number. Null when it isn't an aperture. */
+export function readAperture(text) {
+  const m = text.trim().replace(',', '.').match(/^(?:f\s*\/?\s*)?(\d+(?:\.\d+)?|\.\d+)$/i), n = m && Math.round(Number(m[1]) * 100) / 100;
+  return n > 0 && n <= 999 ? n : null;
+}
+
+/** For a value that isn't on the dial: a button that turns into a box to type it in. */
+export function Other({ what, read, placeholder, wrong, onPick }) {
+  const [text, setText] = useState(null); // null = closed
+  const [bad, setBad] = useState(false);
+  const close = () => { setText(null); setBad(false); };
+  const use = (e) => {
+    e.preventDefault();
+    const v = read(text);
+    if (v == null) { setBad(true); return; }
+    close(); onPick(v);
+  };
+  if (text === null) return <button type="button" className="linkish" aria-label={`Other ${what}`} onClick={() => setText('')}>Other…</button>;
+  return (
+    <form className="other" onSubmit={use} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
+      <input autoFocus aria-label={`Other ${what}`} aria-invalid={bad} placeholder={placeholder} value={text} onChange={(e) => { setText(e.target.value); setBad(false); }} />
+      <button type="submit" className="primary">Use</button>
+      <button type="button" onClick={close}>Cancel</button>
+      {bad && <span className="small bad" role="alert">{wrong}</span>}
+    </form>
   );
 }
 

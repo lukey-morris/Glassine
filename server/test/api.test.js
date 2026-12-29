@@ -132,9 +132,10 @@ test('scan ingest matches files to frames with offset, then EXIF write-back over
   assert.equal(t['ExifIFD:ExposureTime'], '1/125');
   assert.equal(t['ExifIFD:ISO'], 100);
   assert.equal(t['ExifIFD:DateTimeOriginal'], '2026:12:02 11:00:00');
-  assert.equal(t['ExifIFD:LensMake'], undefined);
+  assert.equal(t['ExifIFD:LensMake'], undefined, "the scanning camera's, not the film camera's");
   assert.equal(t['ExifIFD:SerialNumber'], undefined);
-  assert.equal(t['ExifIFD:FocalLengthIn35mmFormat'], undefined);
+  assert.equal(t['ExifIFD:LensSerialNumber'], undefined);
+  assert.equal(t['ExifIFD:FocalLengthIn35mmFormat'], '50 mm');
   assert.equal(t['ExifIFD:Flash'], undefined);
   assert.ok(String(t['GPS:GPSLatitude']).startsWith('51 deg 30'));
   assert.equal(t['GPS:GPSLongitudeRef'], 'West');

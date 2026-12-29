@@ -20,16 +20,35 @@ import com.lukeymorris.glassine.core.Frame
 import com.lukeymorris.glassine.core.Ids
 import com.lukeymorris.glassine.core.Lens
 import com.lukeymorris.glassine.core.Library
+import com.lukeymorris.glassine.core.LocalTime
 import com.lukeymorris.glassine.core.Scales
 import com.lukeymorris.glassine.core.Spot
 import com.lukeymorris.glassine.core.at
 import com.lukeymorris.glassine.core.spot
 import com.lukeymorris.glassine.core.value
 import kotlinx.serialization.json.JsonNull
+import java.time.LocalDateTime
 
 private fun lensChoices(lib: Library, including: Int?) = listOf<Pair<Int?, String>>(null to "None") + lib.lensesInUse(including).map { it.id to lib.title(it) }
-private fun apertureChoices(lens: Lens?, including: Double?) = listOf<Pair<Double?, String>>(null to "Not recorded") + Scales.apertures(lens, including, true).map { it to apertureText(it)!! }
-private fun shutterChoices(including: String?) = listOf<Pair<String?, String>>(null to "Not recorded") + (Scales.shutters + listOfNotNull(including)).distinct().map { it to Scales.shown(it) }
+private const val OTHER = "Other\u2026"
+
+/** The aperture and shutter rows of a form, each with "Other\u2026" at the end of its list. What was there [before] stays in the lists. */
+@Composable
+private fun ApertureAndShutter(
+    lens: Lens?, aperture: Double?, shutter: String?, before: Pair<Double?, String?>, apertureName: String = "Aperture", shutterName: String = "Shutter", onAperture: (Double?) -> Unit, onShutter: (String?) -> Unit,
+) {
+    var asking by rememberSaveable { mutableStateOf<String?>(null) }
+    var typedApertures by rememberSaveable { mutableStateOf(emptyList<Double>()) }
+    var typedShutters by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    // Neither is a real value, so choosing it only asks.
+    val apertures = (Scales.apertures(lens, before.first, true) + typedApertures + listOfNotNull(aperture)).distinct().sorted()
+    Choice(apertureName, aperture, listOf<Pair<Double?, String>>(null to "Not recorded") + apertures.map { it to apertureText(it)!! } + (-1.0 to OTHER)) { if (it == -1.0) asking = "aperture" else onAperture(it) }
+    Choice(shutterName, shutter, listOf<Pair<String?, String>>(null to "Not recorded") + shutterStops(typedShutters + before.second + shutter).map { it to Scales.shown(it) } + ("other" to OTHER)) { if (it == "other") asking = "shutter" else onShutter(it) }
+    when (asking) {
+        "aperture" -> OtherAperture({ asking = null }) { typedApertures = typedApertures + it; onAperture(it) }
+        "shutter" -> OtherShutter({ asking = null }) { typedShutters = typedShutters + it; onShutter(it) }
+    }
+}
 private val modeChoices = listOf<Pair<String?, String>>(null to "Not recorded") + modeNames.toList()
 
 /** Focus distance and exposure mode, for a frame or one of its extra exposures. */
@@ -58,6 +77,7 @@ fun FrameScreen(rollId: Int, clientId: String, beside: Boolean = false, back: ()
     var deleting by rememberSaveable { mutableStateOf(false) }
     var moving by rememberSaveable { mutableStateOf(false) }
     val photo = rememberPhotoTaker()
+    val choosePhoto = rememberPhotoChooser()
 
     fun changes(): Fields = buildMap {
         // An id can change while this is open, when the computer takes a lens added here.
@@ -67,6 +87,7 @@ fun FrameScreen(rollId: Int, clientId: String, beside: Boolean = false, back: ()
         if (draft.shutter != before.shutter) put("shutter", value(draft.shutter))
         if (draft.exposureComp != before.exposureComp) put("exposure_comp", value(draft.exposureComp))
         if (draft.spot != before.spot) { put("lat", value(draft.lat)); put("lng", value(draft.lng)) }
+        if (retimed(before.takenAt, draft.takenAt)) put("taken_at", value(draft.takenAt))
         if (draft.filter != before.filter) put("filter", value(draft.filter))
         if (draft.notes != before.notes) put("notes", value(draft.notes))
         if (focus != Focus.shown(before.focus)) put("focus", value(Focus.stored(focus)))
@@ -104,14 +125,14 @@ fun FrameScreen(rollId: Int, clientId: String, beside: Boolean = false, back: ()
                 Group {
                     val lens = draft.lensId?.let(store.notebook::current)
                     Choice(label("Lens", "lens_id"), lens, lensChoices(lib, lens)) { draft = draft.copy(lensId = it) }
-                    Choice(label("Aperture", "aperture"), draft.aperture, apertureChoices(lib.lens(lens), before.aperture)) { draft = draft.copy(aperture = it) }
-                    Choice(label("Shutter", "shutter"), draft.shutter, shutterChoices(before.shutter)) { draft = draft.copy(shutter = it) }
+                    ApertureAndShutter(lib.lens(lens), draft.aperture, draft.shutter, before.aperture to before.shutter, label("Aperture", "aperture"), label("Shutter", "shutter"), { draft = draft.copy(aperture = it) }) { draft = draft.copy(shutter = it) }
                     Choice("Exposure compensation", draft.exposureComp, listOf<Pair<Double?, String>>(null to "None") + steps.map { it to compensationText(it) }) { draft = draft.copy(exposureComp = it) }
                     if (lib.canLogDetails) FocusAndMode(focus, { focus = it }, draft.exposureMode) { draft = draft.copy(exposureMode = it) }
                     Field("Filter", draft.filter ?: "") { draft = draft.copy(filter = it.ifEmpty { null }) }
                     Field("Notes", draft.notes ?: "", capitals = KeyboardCapitalization.Sentences, lines = 3) { draft = draft.copy(notes = it.ifEmpty { null }) }
                 }
             }
+            item { Taken(draft.takenAt, before.takenAt, { roll.likelyTime(now, LocalDateTime.now()) }) { draft = draft.copy(takenAt = LocalTime.text(it)) } }
             item { Location(draft, before.spot) { moving = true } }
             if (lib.canLogDetails) item {
                 Group("Double exposure") {
@@ -123,9 +144,10 @@ fun FrameScreen(rollId: Int, clientId: String, beside: Boolean = false, back: ()
             }
             item {
                 val file = store.photo(now)
-                Group("Reference photo", if (file == null && now.hasPhoto == 1) "It's on your computer." else if (photo == null && file == null) "This $device has no camera app." else null) {
+                Group("Reference photo", if (file == null && now.hasPhoto == 1) "It's on your computer." else null) {
                     if (file != null) Box(Modifier.fillMaxWidth().padding(12.dp), Alignment.Center) { Picture(file, 260.dp, crop = false) }
-                    if (photo != null) RowButton(if (file == null && now.hasPhoto != 1) "Take a photo" else "Replace the photo", Icons.Camera) { photo(clientId) }
+                    if (photo != null) RowButton("Take a photo", Icons.Camera) { photo(clientId) }
+                    RowButton("Choose from your photos", Icons.Photos) { choosePhoto(clientId) }
                 }
             }
             if (roll.status == "loaded") item { Group { RowButton("Delete frame ${now.number}", danger = true) { deleting = true } } }
@@ -137,8 +159,25 @@ fun FrameScreen(rollId: Int, clientId: String, beside: Boolean = false, back: ()
 
 private fun fields(f: Frame): Fields = mapOf(
     "lens_id" to value(f.lensId), "aperture" to value(f.aperture), "shutter" to value(f.shutter), "exposure_comp" to value(f.exposureComp),
-    "lat" to value(f.lat), "lng" to value(f.lng), "filter" to value(f.filter), "notes" to value(f.notes), "focus" to value(f.focus), "exposure_mode" to value(f.exposureMode),
+    "taken_at" to value(f.takenAt), "lat" to value(f.lat), "lng" to value(f.lng), "filter" to value(f.filter), "notes" to value(f.notes), "focus" to value(f.focus), "exposure_mode" to value(f.exposureMode),
 )
+
+/** Whether a time was changed. They're chosen to the minute, so the seconds don't count. */
+private fun retimed(from: String?, to: String?) = to != from && LocalTime.parse(from).let { it == null || it.withSecond(0) != LocalTime.parse(to)?.withSecond(0) }
+
+/** When a frame was taken. [likely] is where one without a time starts. */
+@Composable
+private fun Taken(at: String?, before: String?, likely: () -> LocalDateTime, onChange: (LocalDateTime) -> Unit) {
+    val t = LocalTime.parse(at)
+    val note = if (!retimed(before, at)) null else LocalTime.parse(before)?.let { "Was ${longMoment(it)}. Save to keep the change." } ?: "Save to keep it."
+    Group(note = note) {
+        if (t == null) RowButton("Add a date and time", Icons.Plus) { onChange(likely()) }
+        else {
+            DayPicker("Date taken", t.toLocalDate()) { onChange(t.with(it)) }
+            HourPicker("Time taken", t.toLocalTime()) { onChange(t.with(it)) }
+        }
+    }
+}
 
 /** [f] is as it's being edited, and [saved] where it was before that. */
 @Composable
@@ -192,8 +231,7 @@ fun ExposureScreen(rollId: Int, frameId: String, exposureId: String?, back: () -
             item {
                 Group("On frame ${frame.number}") {
                     Choice("Lens", lens, lensChoices(lib, lens)) { draft = draft.copy(lensId = it) }
-                    Choice("Aperture", draft.aperture, apertureChoices(lib.lens(lens), before.aperture)) { draft = draft.copy(aperture = it) }
-                    Choice("Shutter", draft.shutter, shutterChoices(before.shutter)) { draft = draft.copy(shutter = it) }
+                    ApertureAndShutter(lib.lens(lens), draft.aperture, draft.shutter, before.aperture to before.shutter, onAperture = { draft = draft.copy(aperture = it) }) { draft = draft.copy(shutter = it) }
                     FocusAndMode(focus, { focus = it }, draft.exposureMode) { draft = draft.copy(exposureMode = it) }
                     Field("Filter", draft.filter ?: "") { draft = draft.copy(filter = it.ifEmpty { null }) }
                     Field("Notes", draft.notes ?: "", capitals = KeyboardCapitalization.Sentences, lines = 3) { draft = draft.copy(notes = it.ifEmpty { null }) }

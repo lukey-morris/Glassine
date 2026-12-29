@@ -95,7 +95,7 @@ data class Notebook(
     }
 
     fun load(roll: Roll, into: Camera, iso: Int, at: LocalDateTime) =
-        add(Kind.LOAD, ref(roll) + mapOf("camera_id" to value(into.id), "shot_iso" to value(iso), "date" to value(LocalTime.text(at))))
+        add(Kind.LOAD, ref(roll) + mapOf("camera_id" to value(into.id), "shot_iso" to value(iso), "date" to value(LocalTime.text(at))) + back(into))
     fun finish(roll: Roll, at: LocalDateTime) = add(Kind.FINISH, ref(roll) + mapOf("date" to value(LocalTime.text(at))))
 
     /** Changes where rolls are kept or when they expire. Rolls that already match are left alone. */
@@ -113,7 +113,8 @@ data class Notebook(
     fun unload(roll: Roll, unused: Boolean, storage: String?) =
         add(Kind.UNLOAD, ref(roll) + mapOf("to" to value(if (unused && roll.shots.isEmpty()) "in_stock" else "parked"), "storage" to value(storage)))
     fun reload(roll: Roll, into: Camera, at: LocalDateTime) =
-        add(Kind.RELOAD, ref(roll) + mapOf("camera_id" to value(into.id), "date" to value(LocalTime.text(at))))
+        add(Kind.RELOAD, ref(roll) + mapOf("camera_id" to value(into.id), "date" to value(LocalTime.text(at))) + back(into))
+    private fun back(camera: Camera): Fields = library.let { lib -> lib.camera(current(camera.id))?.let(lib::freeBack) }?.let { mapOf("back" to value(it)) } ?: emptyMap()
 
     fun setSerial(serial: String, kind: Gear, id: Int) = add(Kind.GEAR, mapOf("kind" to value(kind.key), "gear_id" to value(id), "serial" to value(serial)))
     fun setArchived(on: Boolean, kind: Gear, id: Int) = add(Kind.GEAR, mapOf("kind" to value(kind.key), "gear_id" to value(id), "archived" to value(if (on) 1 else 0)))
@@ -256,11 +257,26 @@ data class Notebook(
     }
 
     companion object {
-        /** What the next frame starts from: the frame before it, or the camera's usual lens. */
+        /**
+         * What the next frame starts from: the frame before it, or the camera's usual lens.
+         * The lens is on the camera, so a shot since then on another film back decides it.
+         */
         fun carried(roll: Roll, lib: Library): Exposure {
-            roll.shots.lastOrNull()?.let { return Exposure(it.lensId, it.aperture, it.shutter) }
-            val usual = lib.lens(lib.camera(roll.cameraId)?.defaultLensId)
-            return Exposure(lensId = usual?.takeIf { !it.isArchived }?.id)
+            val camera = lib.camera(roll.cameraId)
+            val last = roll.shots.lastOrNull()
+            val out = if (last != null) Exposure(last.lensId, last.aperture, last.shutter) else Exposure(lensId = lib.lens(camera?.defaultLensId)?.takeIf { !it.isArchived }?.id)
+            val other = camera?.takeIf { it.takesBacks }?.let(lib::rollsIn)?.filter { it.id != roll.id && it.shots.isNotEmpty() }?.maxByOrNull { it.used }
+            val lens = other?.shots?.last()?.lensId
+            return if (lens != null && (last == null || other.used > roll.used)) out.copy(lensId = lens) else out
+        }
+
+        /** Letters for what's in a camera already, the one used longest ago first. */
+        private fun Library.lettered(cameraId: Int?): Library {
+            val camera = camera(cameraId) ?: return this
+            return loaded.filter { it.cameraId == cameraId }.sortedBy { it.used }.fold(this) { lib, r ->
+                val back = lib.freeBack(camera, r.id, r.back)
+                lib.copy(loaded = lib.loaded.map { if (it.id == r.id) it.copy(back = back) else it })
+            }
         }
 
         internal fun apply(c: Change, lib: Library): Library {
@@ -270,7 +286,8 @@ data class Notebook(
                 Kind.LOAD -> {
                     val r = lib.inStock.firstOrNull { it.id == id } ?: return lib
                     val camera = f.int("camera_id")
-                    val loaded = r.copy(status = "loaded", cameraId = camera, shotIso = f.int("shot_iso") ?: r.boxIso, loadedOn = f.text("date"), logMode = lib.camera(camera)?.logMode ?: r.logMode, frames = emptyList())
+                    val back = lib.camera(camera)?.let { lib.freeBack(it, want = f.text("back")) }
+                    val loaded = r.copy(back = back, status = "loaded", cameraId = camera, shotIso = f.int("shot_iso") ?: r.boxIso, loadedOn = f.text("date"), logMode = lib.camera(camera)?.logMode ?: r.logMode, frames = emptyList())
                     lib.copy(inStock = lib.inStock - r, loaded = listOf(loaded) + lib.loaded)
                 }
                 Kind.FINISH -> {
@@ -281,7 +298,7 @@ data class Notebook(
                     val r = lib.loaded.firstOrNull { it.id == id } ?: return lib
                     val left = lib.copy(loaded = lib.loaded - r)
                     val segments = if (r.id < 0 && r.segments == null && r.cameraId != null) listOf(Segment(r.cameraId, 1)) else r.segments
-                    val out = r.copy(cameraId = null, storage = f.text("storage"), segments = segments)
+                    val out = r.copy(cameraId = null, back = null, storage = f.text("storage"), segments = segments)
                     if (f.text("to") == "in_stock") left.copy(inStock = lib.inStock + out.copy(status = "in_stock", loadedOn = null, shotIso = null, frames = null, segments = null))
                     else left.copy(parked = lib.parked?.let { listOf(out) + it })
                 }
@@ -292,7 +309,7 @@ data class Notebook(
                         val s = r.segments.filter { it.start < r.nextNumber }
                         if (s.lastOrNull()?.cameraId != camera) s + Segment(camera, r.nextNumber) else s
                     }
-                    lib.copy(parked = lib.parked - r, loaded = listOf(r.copy(cameraId = camera, segments = segments)) + lib.loaded)
+                    lib.copy(parked = lib.parked - r, loaded = listOf(r.copy(cameraId = camera, segments = segments, back = lib.camera(camera)?.let { lib.freeBack(it, want = f.text("back")) })) + lib.loaded)
                 }
                 Kind.GEAR -> {
                     val gear = f.int("gear_id")
@@ -301,8 +318,9 @@ data class Notebook(
                             if (it.id != gear) it else it.copy(
                                 archived = if ("archived" in f) f.int("archived") else it.archived, serial = if ("serial" in f) f.text("serial") else it.serial,
                                 name = f.text("name") ?: it.name, format = f.text("format") ?: it.format, defaultLensId = if ("default_lens_id" in f) f.int("default_lens_id") else it.defaultLensId,
+                                backs = if ("backs" in f) f.int("backs") else it.backs,
                             )
-                        })
+                        }).let { l -> if ("backs" in f) l.lettered(gear) else l }
                         "lenses" -> lib.copy(lenses = lib.lenses.map {
                             if (it.id != gear) it else it.copy(
                                 archived = if ("archived" in f) f.int("archived") else it.archived, serial = if ("serial" in f) f.text("serial") else it.serial,

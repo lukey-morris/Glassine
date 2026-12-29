@@ -3,7 +3,7 @@ import { pick, updateRow, notFound, badRequest, HttpError } from '../util.js';
 import { STATUSES, STATUS_DATE_FIELD, nextStatuses, expiredSuggestion, expiryState, nextRollCode, nowLocal, today } from '../film.js';
 import { withEdit } from './edits.js';
 import { attachExposures } from './frames.js';
-import { cameraSegments } from '../cameras.js';
+import { cameraSegments, isFull, settleBack } from '../cameras.js';
 import { withRecipe } from './recipes.js';
 import { checkFormat } from './formats.js';
 import { shotLog } from '../csv.js';
@@ -171,6 +171,7 @@ export default async function rollRoutes(app, { db }) {
           db.prepare(`UPDATE roll_camera SET camera_id = ? WHERE id =
             (SELECT id FROM roll_camera WHERE roll_id = ? ORDER BY start_frame DESC LIMIT 1)`).run(fields.camera_id, before.id);
         }
+        if ('status' in fields || 'camera_id' in fields) settleBack(db, before.id);
         if (fields.status && fields.status !== before.status) {
           logEvent(db, before.id, before.status, fields.status, req.body.note || 'manual correction');
         }
@@ -214,14 +215,15 @@ export default async function rollRoutes(app, { db }) {
     const camera = db.prepare('SELECT * FROM camera WHERE id = ?').get(b.camera_id);
     if (!camera) throw badRequest('unknown camera');
     if (camera.archived) throw new HttpError(409, `${camera.name} is archived`);
-    const busy = db.prepare("SELECT code FROM film_roll WHERE camera_id = ? AND status = 'loaded'").get(camera.id);
-    if (busy && !b.force) throw new HttpError(409, `${camera.name} already has roll ${busy.code} loaded`);
+    const full = isFull(db, camera);
+    if (full && !b.force) throw new HttpError(409, full);
     const loadedOn = b.date || nowLocal();
     const year = String(loadedOn).slice(0, 4);
     db.transaction(() => {
       const code = roll.code || nextRollCode(db, year);
       db.prepare(`UPDATE film_roll SET status = 'loaded', camera_id = ?, loaded_on = ?, shot_iso = ?, code = ?, log_mode = ? WHERE id = ?`)
         .run(camera.id, loadedOn, b.shot_iso ?? roll.box_iso, code, camera.log_mode, roll.id);
+      settleBack(db, roll.id, b.back);
       logEvent(db, roll.id, roll.status, 'loaded', b.note || `loaded in ${camera.name}`);
     })();
     return getRoll(db, roll.id);
@@ -242,6 +244,7 @@ export default async function rollRoutes(app, { db }) {
       db.transaction(() => {
         if (!segs.length) db.prepare('INSERT INTO roll_camera (roll_id, camera_id, start_frame, loaded_on) VALUES (?, ?, 1, ?)').run(roll.id, roll.camera_id, roll.loaded_on);
         db.prepare('UPDATE film_roll SET camera_id = NULL WHERE id = ?').run(roll.id);
+        settleBack(db, roll.id);
         logEvent(db, roll.id, 'loaded', 'loaded', 'taken out part-shot');
       })();
       return getRoll(db, roll.id);
@@ -251,8 +254,8 @@ export default async function rollRoutes(app, { db }) {
     if (camera.id === roll.camera_id) throw badRequest(`The roll is already in ${camera.name}`);
     if (camera.archived) throw new HttpError(409, `${camera.name} is archived`);
     if (camera.format !== roll.format) throw badRequest(`${camera.name} doesn't take this format`);
-    const busy = db.prepare("SELECT code FROM film_roll WHERE camera_id = ? AND status = 'loaded'").get(camera.id);
-    if (busy) throw new HttpError(409, `${camera.name} already has roll ${busy.code} loaded`);
+    const full = isFull(db, camera);
+    if (full) throw new HttpError(409, full);
     const last = db.prepare('SELECT COALESCE(MAX(number), 0) FROM frame WHERE roll_id = ?').pluck().get(roll.id);
     const start = Number(b.start_frame ?? last + 1);
     if (!Number.isInteger(start) || start < 1) throw badRequest('Enter the first frame shot in the new camera');
@@ -263,6 +266,7 @@ export default async function rollRoutes(app, { db }) {
       const prev = cameraSegments(db, roll.id).at(-1);
       if (prev?.camera_id !== camera.id && (prev || start > 1)) ins.run(roll.id, camera.id, start, b.date || nowLocal());
       db.prepare('UPDATE film_roll SET camera_id = ? WHERE id = ?').run(camera.id, roll.id);
+      settleBack(db, roll.id, b.back);
       logEvent(db, roll.id, 'loaded', 'loaded', `moved to ${camera.name} from frame ${start}`);
     })();
     return getRoll(db, roll.id);
@@ -277,6 +281,7 @@ export default async function rollRoutes(app, { db }) {
     db.transaction(() => {
       db.prepare('DELETE FROM roll_camera WHERE roll_id = ?').run(roll.id);
       updateRow(db, 'film_roll', roll.id, { status: 'in_stock', camera_id: null, loaded_on: null, shot_iso: null, ...pick(req.body, ['storage']) });
+      settleBack(db, roll.id);
       logEvent(db, roll.id, 'loaded', 'in_stock', 'taken out unused');
     })();
     return getRoll(db, roll.id);
@@ -300,6 +305,7 @@ export default async function rollRoutes(app, { db }) {
         for (const c of list) ins.run(roll.id, c.camera_id, c.start_frame, old.get(`${c.camera_id}:${c.start_frame}`) ?? null);
       }
       db.prepare('UPDATE film_roll SET camera_id = ? WHERE id = ?').run(list.at(-1).camera_id, roll.id);
+      settleBack(db, roll.id);
     })();
     return getRoll(db, roll.id);
   });
@@ -318,6 +324,7 @@ export default async function rollRoutes(app, { db }) {
     if (roll.status === 'loaded' && !roll.camera_id) fields.camera_id = cameraSegments(db, roll.id).at(-1)?.camera_id ?? null;
     db.transaction(() => {
       updateRow(db, 'film_roll', roll.id, { ...fields, status: b.to });
+      settleBack(db, roll.id);
       logEvent(db, roll.id, roll.status, b.to, b.note || null);
     })();
     return getRoll(db, roll.id);
@@ -327,12 +334,16 @@ export default async function rollRoutes(app, { db }) {
     const cams = db.prepare(`SELECT c.*, l.name AS default_lens_name FROM camera c
       LEFT JOIN lens l ON l.id = c.default_lens_id
       WHERE c.archived = 0 OR EXISTS (SELECT 1 FROM film_roll r WHERE r.camera_id = c.id AND r.status = 'loaded') ORDER BY c.name COLLATE NOCASE`).all();
-    const loaded = db.prepare(`${ROLL_SELECT} WHERE r.status = 'loaded' AND r.camera_id = ?`);
+    const loaded = db.prepare(`${ROLL_SELECT} WHERE r.status = 'loaded' AND r.camera_id = ? ORDER BY r.back, r.id`);
+    const last = db.prepare('SELECT taken_at, lens_id FROM frame WHERE roll_id = ? ORDER BY number DESC LIMIT 1');
+    const used = (r) => String(r.last_frame?.taken_at || r.loaded_on || '').replace(' ', 'T');
     const available = db.prepare(`SELECT COUNT(*) FROM film_roll WHERE status = 'in_stock' AND format = ?`).pluck();
     return cams.map((c) => {
-      const roll = decorate(loaded.get(c.id));
-      const days = roll?.loaded_on ? Math.floor((Date.now() - new Date(roll.loaded_on).getTime()) / 86400000) : null;
-      return { ...c, roll: roll || null, days_loaded: days, available_rolls: available.get(c.format) };
+      // One roll, or one for each film back. `roll` is the one used last.
+      const rolls = loaded.all(c.id).map((r) => ({ ...decorate(r), last_frame: last.get(r.id) ?? null,
+        days_loaded: r.loaded_on ? Math.floor((Date.now() - new Date(r.loaded_on).getTime()) / 86400000) : null }));
+      const roll = rolls.reduce((a, b) => (a && used(a) >= used(b) ? a : b), null);
+      return { ...c, roll, rolls, days_loaded: roll?.days_loaded ?? null, available_rolls: available.get(c.format) };
     });
   });
 

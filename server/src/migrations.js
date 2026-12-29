@@ -278,4 +278,13 @@ CREATE TABLE look (
 );
 `,
   },
+  {
+    // Cameras with film backs hold a roll in each, told apart by a letter. See cameras.js.
+    version: 13,
+    sql: `
+ALTER TABLE camera ADD COLUMN backs INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE film_roll ADD COLUMN back TEXT; -- 'A', 'B'… while it's in a camera with backs. A finished roll keeps the one it had
+ALTER TABLE lens ADD COLUMN make TEXT;
+`,
+  },
 ];

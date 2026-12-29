@@ -1,5 +1,6 @@
 import { parseApertures } from '../exposure.js';
 import { checkFormat } from './formats.js';
+import { settleBack } from '../cameras.js';
 import { pick, insertRow, updateRow, notFound, badRequest, HttpError } from '../util.js';
 
 // Things that would silently lose their link if this row went away.
@@ -20,13 +21,13 @@ const RESOURCES = {
   },
   cameras: {
     table: 'camera',
-    fields: ['name', 'make', 'model', 'format', 'default_lens_id', 'log_mode', 'notes', 'serial', 'archived'],
+    fields: ['name', 'make', 'model', 'format', 'default_lens_id', 'log_mode', 'notes', 'serial', 'archived', 'backs'],
     required: ['name', 'format'],
     order: 'name COLLATE NOCASE',
   },
   lenses: {
     table: 'lens',
-    fields: ['name', 'mount', 'focal_mm', 'max_aperture', 'apertures', 'serial', 'archived'],
+    fields: ['name', 'mount', 'focal_mm', 'max_aperture', 'apertures', 'serial', 'archived', 'make'],
     required: ['name'],
     order: 'name COLLATE NOCASE',
   },
@@ -43,6 +44,7 @@ export default async function gearRoutes(app, { db }) {
   const check = (f) => {
     if ('apertures' in f) f.apertures = parseApertures(f.apertures);
     if (f.format) checkFormat(db, f.format);
+    if ('backs' in f) f.backs = f.backs ? 1 : 0;
     return f;
   };
   for (const [name, r] of Object.entries(RESOURCES)) {
@@ -70,9 +72,14 @@ export default async function gearRoutes(app, { db }) {
       if (name === 'cameras' && fields.archived && db.prepare("SELECT 1 FROM film_roll WHERE camera_id = ? AND status = 'loaded'").get(req.params.id)) {
         throw new HttpError(409, 'There\'s film in this camera. Finish the roll or take it out first.');
       }
+      const loaded = name === 'cameras' ? db.prepare("SELECT id FROM film_roll WHERE camera_id = ? AND status = 'loaded' ORDER BY loaded_on, id").pluck().all(req.params.id) : [];
+      if (fields.backs === 0 && loaded.length > 1) throw new HttpError(409, 'Finish or take out the other rolls first.');
       try {
         if (!db.prepare(`SELECT 1 FROM ${r.table} WHERE id = ?`).get(req.params.id)) throw notFound();
-        updateRow(db, r.table, req.params.id, fields);
+        db.transaction(() => {
+          updateRow(db, r.table, req.params.id, fields);
+          if (name === 'cameras' && 'backs' in fields) for (const id of loaded) settleBack(db, id);
+        })();
       } catch (e) { throw sqliteError(e); }
       return db.prepare(`SELECT * FROM ${r.table} WHERE id = ?`).get(req.params.id);
     });

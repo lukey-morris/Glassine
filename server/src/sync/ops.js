@@ -1,6 +1,7 @@
 import { pick, insertRow, updateRow } from '../util.js';
 import { STATUSES, nextRollCode, today } from '../film.js';
 import { normaliseBarcode, rememberBarcode } from '../routes/barcodes.js';
+import { isFull, settleBack } from '../cameras.js';
 import { checkFormat } from '../routes/formats.js';
 import { logEvent } from '../routes/rolls.js';
 import { attachExposures } from '../routes/frames.js';
@@ -9,7 +10,7 @@ import { reminders, statsByYear } from '../routes/insights.js';
 
 const FRAME = ['number', 'lens_id', 'aperture', 'shutter', 'exposure_comp', 'taken_at', 'lat', 'lng', 'filter', 'notes', 'assumed', 'focus', 'exposure_mode'];
 const EXPOSURE = ['number', 'lens_id', 'aperture', 'shutter', 'exposure_comp', 'focus', 'exposure_mode', 'filter', 'taken_at', 'lat', 'lng', 'notes'];
-const ROLL = `SELECT r.id, r.code, r.stock_id, r.format, r.exposures, r.status, r.camera_id, r.shot_iso, r.loaded_on, r.expires_on, r.log_mode,
+const ROLL = `SELECT r.id, r.code, r.stock_id, r.format, r.exposures, r.status, r.camera_id, r.shot_iso, r.loaded_on, r.expires_on, r.log_mode, r.back,
   r.storage, r.lab, r.finished_on, r.sent_on, r.returned_on,
   s.manufacturer || ' ' || s.name AS film, s.box_iso FROM film_roll r JOIN film_stock s ON s.id = r.stock_id`;
 
@@ -21,7 +22,8 @@ export function phoneState(db) {
   return {
     at,
     adds: 1, // this version takes cameras, lenses, film and rolls added on the phone
-    cameras: db.prepare('SELECT id, name, format, default_lens_id, log_mode, serial, archived FROM camera ORDER BY name COLLATE NOCASE').all(),
+    backs: 1, // and more than one roll in a camera with film backs
+    cameras: db.prepare('SELECT id, name, format, default_lens_id, log_mode, serial, archived, backs FROM camera ORDER BY name COLLATE NOCASE').all(),
     lenses: db.prepare('SELECT id, name, max_aperture, apertures, serial, archived FROM lens ORDER BY name COLLATE NOCASE').all(),
     stocks: db.prepare(`SELECT id, manufacturer || ' ' || name AS name, box_iso FROM film_stock ORDER BY manufacturer COLLATE NOCASE, name COLLATE NOCASE`).all(),
     formats: db.prepare('SELECT name, exposures FROM film_format ORDER BY name').all(),
@@ -92,11 +94,11 @@ async function add(call, db, op) {
     || (op.only && same.length === 1 && (!same[0].serial || !op.serial) ? same[0] : null);
   if (found) {
     const fill = { ...(!found.serial && op.serial && { serial: op.serial }), ...(found.archived && !op.archived && { archived: 0 }),
-      ...(op.default_lens_id && !found.default_lens_id && { default_lens_id: op.default_lens_id }), ...(op.max_aperture && !found.max_aperture && { max_aperture: op.max_aperture }) };
+      ...(op.default_lens_id && !found.default_lens_id && { default_lens_id: op.default_lens_id }), ...(op.max_aperture && !found.max_aperture && { max_aperture: op.max_aperture }), ...(op.backs && !found.backs && { backs: 1 }) };
     updateRow(db, TABLES[op.kind], found.id, fill);
     return { ok: true, made: found.id };
   }
-  const r = await call('POST', `/api/${op.kind}`, { ...pick(op, op.kind === 'cameras' ? ['name', 'format', 'default_lens_id', 'log_mode', 'serial'] : ['name', 'max_aperture', 'serial']), archived: op.archived ? 1 : 0 });
+  const r = await call('POST', `/api/${op.kind}`, { ...pick(op, op.kind === 'cameras' ? ['name', 'format', 'default_lens_id', 'log_mode', 'serial', 'backs'] : ['name', 'max_aperture', 'serial']), archived: op.archived ? 1 : 0 });
   return r.ok ? { ok: true, made: r.body.id } : r;
 }
 
@@ -109,7 +111,8 @@ function addRoll(db, op) {
   try { checkFormat(db, f.format); } catch (e) { return fail(e.message); }
   let segments = op.cameras || [];
   // Its camera has another roll here. Keep it as part-shot rather than have two in one camera.
-  if (f.status === 'loaded' && f.camera_id && db.prepare("SELECT 1 FROM film_roll WHERE camera_id = ? AND status = 'loaded'").get(f.camera_id)) {
+  const camera = f.status === 'loaded' && f.camera_id && db.prepare('SELECT * FROM camera WHERE id = ?').get(f.camera_id);
+  if (camera && isFull(db, camera)) {
     if (!segments.length) segments = [{ camera_id: f.camera_id, start_frame: 1 }];
     delete f.camera_id;
   }
@@ -119,6 +122,7 @@ function addRoll(db, op) {
     const made = insertRow(db, 'film_roll', { purchased_on: today(), ...f });
     const ins = db.prepare('INSERT INTO roll_camera (roll_id, camera_id, start_frame, loaded_on) VALUES (?, ?, ?, ?)');
     for (const [i, s] of segments.entries()) ins.run(made, s.camera_id, s.start_frame, i ? null : f.loaded_on ?? null);
+    settleBack(db, made, op.back);
     logEvent(db, made, null, f.status, 'added on the iPhone');
     return made;
   })();
@@ -165,7 +169,7 @@ async function apply(app, db, sent) {
   }
   if (op.type === 'gear') {
     if (!['cameras', 'lenses'].includes(op.kind) || !Number.isInteger(op.gear_id)) return fail('Update Glassine on your computer to sync this');
-    return done(await call('PATCH', `/api/${op.kind}/${op.gear_id}`, pick(op, ['serial', 'archived', 'name', ...(op.kind === 'cameras' ? ['format', 'default_lens_id'] : ['max_aperture'])])));
+    return done(await call('PATCH', `/api/${op.kind}/${op.gear_id}`, pick(op, ['serial', 'archived', 'name', ...(op.kind === 'cameras' ? ['format', 'default_lens_id', 'backs'] : ['max_aperture'])])));
   }
 
   if (!['load', 'finish', 'unload', 'reload', 'frame', 'delete_frame', 'exposure', 'delete_exposure', 'stock', 'remove', 'status', 'marks', 'rate'].includes(op.type)) return fail('Update Glassine on your computer to sync this');
@@ -177,7 +181,7 @@ async function apply(app, db, sent) {
 
   if (op.type === 'load') {
     if (roll.status !== 'in_stock' && roll.camera_id === op.camera_id) return { ok: true };
-    return done(await call('POST', `/api/rolls/${roll.id}/load`, pick(op, ['camera_id', 'shot_iso', 'date'])));
+    return done(await call('POST', `/api/rolls/${roll.id}/load`, pick(op, ['camera_id', 'shot_iso', 'date', 'back'])));
   }
   if (op.type === 'finish') {
     if (roll.status !== 'loaded') return { ok: true };
@@ -195,7 +199,7 @@ async function apply(app, db, sent) {
   }
   if (op.type === 'reload') {
     if (roll.status === 'loaded' && roll.camera_id === op.camera_id) return { ok: true };
-    return done(await call('POST', `/api/rolls/${roll.id}/move`, pick(op, ['camera_id', 'date'])));
+    return done(await call('POST', `/api/rolls/${roll.id}/move`, pick(op, ['camera_id', 'date', 'back'])));
   }
   if (op.type === 'stock') return done(await call('PATCH', `/api/rolls/${roll.id}`, pick(op, ['storage', 'expires_on'])));
   if (op.type === 'remove') {

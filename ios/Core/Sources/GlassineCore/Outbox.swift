@@ -77,7 +77,9 @@ public struct Notebook: Codable, Equatable, Sendable {
             r.cameraId = f["camera_id"]?.int
             r.shotIso = f["shot_iso"]?.int ?? r.boxIso
             r.loadedOn = f["date"]?.string
-            r.logMode = lib.camera(r.cameraId)?.logMode ?? r.logMode
+            let camera = lib.camera(r.cameraId)
+            r.logMode = camera?.logMode ?? r.logMode
+            r.back = camera.flatMap { lib.freeBack(in: $0, want: f["back"]?.string) }
             r.frames = []
             lib.loaded.insert(r, at: 0)
         case .finish:
@@ -90,7 +92,7 @@ public struct Notebook: Codable, Equatable, Sendable {
             guard let i = lib.loaded.firstIndex(where: { $0.id == f["roll_id"]?.int }) else { return }
             var r = lib.loaded.remove(at: i)
             if r.id < 0, r.segments == nil, let c = r.cameraId { r.segments = [Segment(cameraId: c, start: 1)] }
-            r.cameraId = nil
+            (r.cameraId, r.back) = (nil, nil)
             r.storage = f["storage"]?.string
             if f["to"]?.string == "in_stock" {
                 (r.status, r.loadedOn, r.shotIso, r.frames, r.segments) = ("in_stock", nil, nil, nil, nil)
@@ -99,6 +101,7 @@ public struct Notebook: Codable, Equatable, Sendable {
         case .reload:
             guard let i = lib.parked?.firstIndex(where: { $0.id == f["roll_id"]?.int }), var r = lib.parked?.remove(at: i) else { return }
             r.cameraId = f["camera_id"]?.int
+            r.back = lib.camera(r.cameraId).flatMap { lib.freeBack(in: $0, want: f["back"]?.string) }
             if var s = r.segments, let c = r.cameraId {
                 s.removeAll { $0.start >= r.nextNumber }
                 if s.last?.cameraId != c { s.append(Segment(cameraId: c, start: r.nextNumber)) }
@@ -113,6 +116,13 @@ public struct Notebook: Codable, Equatable, Sendable {
                 if let v = f["name"]?.string { lib.cameras[i].name = v }
                 if let v = f["format"]?.string { lib.cameras[i].format = v }
                 if let v = f["default_lens_id"] { lib.cameras[i].defaultLensId = v.int }
+                if let v = f["backs"] {
+                    lib.cameras[i].backs = v.int
+                    for r in lib.loaded.filter({ $0.cameraId == id }).sorted(by: { $0.used < $1.used }) { // what's in it already goes in the first back
+                        let back = lib.freeBack(in: lib.cameras[i], for: r.id, want: r.back)
+                        if let j = lib.loaded.firstIndex(where: { $0.id == r.id }) { lib.loaded[j].back = back }
+                    }
+                }
             } else if f["kind"]?.string == "lenses", let i = lib.lenses.firstIndex(where: { $0.id == id }) {
                 if let v = f["archived"] { lib.lenses[i].archived = v.int }
                 if let v = f["serial"] { lib.lenses[i].serial = v.string }
@@ -190,7 +200,7 @@ public struct Notebook: Codable, Equatable, Sendable {
     }
 
     public mutating func load(_ roll: Roll, into camera: Camera, iso: Int, at date: Date) {
-        add(.load, ref(roll).merging(["camera_id": .int(camera.id), "shot_iso": .int(iso), "date": .string(LocalTime.string(date))]) { $1 })
+        add(.load, ref(roll).merging(["camera_id": .int(camera.id), "shot_iso": .int(iso), "date": .string(LocalTime.string(date))].merging(back(in: camera)) { $1 }) { $1 })
     }
     public mutating func finish(_ roll: Roll, at date: Date) { add(.finish, ref(roll).merging(["date": .string(LocalTime.string(date))]) { $1 }) }
 
@@ -209,7 +219,11 @@ public struct Notebook: Codable, Equatable, Sendable {
         add(.unload, ref(roll).merging(["to": .string(unused && roll.shots.isEmpty ? "in_stock" : "parked"), "storage": Value(storage)]) { $1 })
     }
     public mutating func reload(_ roll: Roll, into camera: Camera, at date: Date) {
-        add(.reload, ref(roll).merging(["camera_id": .int(camera.id), "date": .string(LocalTime.string(date))]) { $1 })
+        add(.reload, ref(roll).merging(["camera_id": .int(camera.id), "date": .string(LocalTime.string(date))].merging(back(in: camera)) { $1 }) { $1 })
+    }
+    private func back(in camera: Camera) -> [String: Value] {
+        let lib = library
+        return (lib.camera(current(camera.id)).flatMap { lib.freeBack(in: $0) }).map { ["back": .string($0)] } ?? [:]
     }
 
     public enum Gear: String, Identifiable, Sendable { case cameras, lenses; public var id: String { rawValue } }
@@ -232,10 +246,14 @@ public struct Notebook: Codable, Equatable, Sendable {
     public mutating func scanned(_ roll: Roll, day: String) { add(.status, ref(roll).merging(["to": .string("scanned"), "date": .string(day)]) { $1 }) }
 
     /// What the next frame starts from: the frame before it, or the camera's usual lens.
+    /// The lens is on the camera, so a shot since then on another film back decides it.
     public static func carried(_ roll: Roll, in lib: Library) -> Exposure {
-        if let last = roll.shots.last { return Exposure(lensId: last.lensId, aperture: last.aperture, shutter: last.shutter) }
-        let usual = lib.lens(lib.camera(roll.cameraId)?.defaultLensId)
-        return Exposure(lensId: usual?.isArchived == true ? nil : usual?.id)
+        let camera = lib.camera(roll.cameraId), last = roll.shots.last
+        let other = camera?.takesBacks == true ? lib.rolls(in: camera!).filter { $0.id != roll.id && !$0.shots.isEmpty }.max { $0.used < $1.used } : nil
+        let usual = lib.lens(camera?.defaultLensId)
+        var out = last.map { Exposure(lensId: $0.lensId, aperture: $0.aperture, shutter: $0.shutter) } ?? Exposure(lensId: usual?.isArchived == true ? nil : usual?.id)
+        if let other, last == nil || other.used > roll.used, let lens = other.shots.last?.lensId { out.lensId = lens }
+        return out
     }
 
     /// One tap, one frame. `set` holds what the user chose for this shot; the rest is carried over and marked as assumed.

@@ -33,7 +33,7 @@ private const val ROLL = "roll"
 private const val LOG = "com.lukeymorris.glassine.LOG"
 private const val UNDO = "com.lukeymorris.glassine.UNDO"
 private const val NO_ROLL = "There's no roll to log. Load one in Glassine first."
-private fun logged(r: GlanceRoll) = "Shot ${r.shots} logged on ${r.camera}"
+private fun logged(r: GlanceRoll) = "Shot ${r.shots} logged on ${r.place}" + if (r.back == null) "" else ", ${r.film}"
 
 /** Brings widgets up to date. The tile looks for itself whenever it's shown. */
 fun showOutside(context: Context, store: Store) {
@@ -59,7 +59,7 @@ private fun rollWidget(context: Context, store: Store, id: Int, options: Bundle)
     val wide = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) >= 220
     val undo = store.canUndoOutside(roll.id)
     v.setOnClickPendingIntent(R.id.widget, open("glassine://roll/${roll.id}"))
-    v.setTextViewText(R.id.widget_camera, roll.camera)
+    v.setTextViewText(R.id.widget_camera, roll.place)
     v.setTextViewText(R.id.widget_film, roll.film)
     v.setTextViewText(R.id.widget_count, "${roll.shots}")
     v.setTextViewText(R.id.widget_all, roll.exposures?.let { "/ $it" } ?: "")
@@ -98,7 +98,7 @@ class ShotReceiver : BroadcastReceiver() {
 
 /** For Quick Settings, which also opens over the lock screen. */
 class LogShotTile : TileService() {
-    override fun onStartListening() = show(store.library.glance.firstOrNull()?.let { "${it.camera}, ${it.shots} shot" })
+    override fun onStartListening() = show(store.library.glance.firstOrNull()?.let { "${it.place}, ${it.shots} shot" })
     override fun onClick() {
         val r = store.logOutside()
         show(r?.let { "Shot ${it.shots} logged" })

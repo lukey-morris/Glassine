@@ -61,7 +61,7 @@ struct GearView: View {
 
 /// What can be typed about a camera or lens.
 private struct GearDraft: Equatable {
-    var name = "", serial = "", format = "35mm", lensId: Int?, widest = ""
+    var name = "", serial = "", format = "35mm", lensId: Int?, widest = "", backs = false
 
     var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
     var trimmedSerial: String { serial.trimmingCharacters(in: .whitespaces) }
@@ -77,7 +77,7 @@ private struct GearFields: View {
     @Environment(Store.self) private var store
     let kind: Notebook.Gear
     @Binding var draft: GearDraft
-    var inUse = false, taken = false
+    var inUse = false, taken = false, rolls = 0
 
     var body: some View {
         let lib = store.library
@@ -96,6 +96,28 @@ private struct GearFields: View {
         } footer: {
             if taken { Text("You already have a \(draft.trimmedName). Add a serial number to tell them apart.").foregroundStyle(.red) }
             else if kind == .cameras { Text("New rolls in this camera start with its usual lens.") }
+        }
+        if kind == .cameras { BacksField(on: $draft.backs, rolls: rolls) }
+    }
+}
+
+/// Lets a camera hold a roll in each of its film backs.
+private struct BacksField: View {
+    @Environment(Store.self) private var store
+    @Binding var on: Bool
+    /// How many are in it now.
+    let rolls: Int
+    @State private var refused = false
+    var body: some View {
+        if store.library.canUseBacks {
+            Section {
+                Toggle("Takes film backs", isOn: Binding(get: { on }, set: { v in
+                    refused = !v && rolls > 1
+                    if !refused { on = v }
+                })).tint(Color.amber).accessibilityIdentifier("backs")
+            } footer: {
+                if refused { Text("Finish or take out the other rolls first.").foregroundStyle(.red) } else { Text("Lets you load more than one roll at a time.") }
+            }
         }
     }
 }
@@ -123,7 +145,7 @@ struct NewGear: View {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Add") {
-                            if kind == .cameras { store.addCamera(draft.trimmedName, format: draft.format, lensId: draft.lensId, serial: draft.trimmedSerial) }
+                            if kind == .cameras { store.addCamera(draft.trimmedName, format: draft.format, lensId: draft.lensId, serial: draft.trimmedSerial, backs: draft.backs) }
                             else { store.addLens(draft.trimmedName, maxAperture: draft.maxAperture, serial: draft.trimmedSerial) }
                             dismiss()
                         }
@@ -145,10 +167,14 @@ private struct GearEditor: View {
     private var gearId: Int { store.notebook.current(item.gearId) }
 
     var body: some View {
-        // Paired, only the serial number can be changed here.
+        // Paired, only the serial number and film backs can be changed here.
+        let rolls = item.kind == .cameras ? store.library.camera(gearId).map { store.library.rolls(in: $0).count } ?? 0 : 0
         let full = store.canAdd, taken = full && draft != before && draft.isTaken(item.kind, store.library, except: gearId)
         Form {
-            if full { GearFields(kind: item.kind, draft: $draft, inUse: item.inUse, taken: taken) } else { Section { SerialField(serial: $draft.serial) } }
+            if full { GearFields(kind: item.kind, draft: $draft, inUse: item.inUse, taken: taken, rolls: rolls) } else {
+                Section { SerialField(serial: $draft.serial) }
+                if item.kind == .cameras { BacksField(on: $draft.backs, rolls: rolls) }
+            }
             Section {
                 Button(item.archived ? "Unarchive" : "Archive") { store.setArchived(!item.archived, item.kind, gearId); dismiss() }.frame(minHeight: 44).disabled(item.inUse)
             } footer: {
@@ -163,7 +189,7 @@ private struct GearEditor: View {
             guard before.name.isEmpty else { return }
             before.name = item.name
             before.serial = item.serial ?? ""
-            if let c = store.library.camera(gearId), item.kind == .cameras { before.format = c.format; before.lensId = c.defaultLensId }
+            if let c = store.library.camera(gearId), item.kind == .cameras { before.format = c.format; before.lensId = c.defaultLensId; before.backs = c.takesBacks }
             if let l = store.library.lens(gearId), item.kind == .lenses { before.widest = l.maxAperture.map { $0.formatted(.number.grouping(.never).locale(Locale(identifier: "en_US_POSIX"))) } ?? "" }
             draft = before
         }
@@ -176,6 +202,7 @@ private struct GearEditor: View {
         if draft.format != before.format { f["format"] = .string(draft.format) }
         if draft.lensId != before.lensId { f["default_lens_id"] = Value(draft.lensId) }
         if draft.widest != before.widest { f["max_aperture"] = Value(draft.maxAperture) }
+        if draft.backs != before.backs { f["backs"] = .int(draft.backs ? 1 : 0) }
         store.change(item.kind, gearId, f)
     }
 }

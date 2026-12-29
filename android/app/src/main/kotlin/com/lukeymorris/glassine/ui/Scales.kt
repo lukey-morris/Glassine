@@ -8,13 +8,18 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -28,12 +33,15 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import com.lukeymorris.glassine.core.Roll
+import com.lukeymorris.glassine.core.Scales
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -175,4 +183,30 @@ fun <T : Any> ScaleDial(name: String, options: List<T>, value: T?, chosen: Boole
         if (value == null) drawText(unset, topLeft = Offset(center.x - unset.size.width / 2f, 22.dp.toPx() + (size.height - 22.dp.toPx() - unset.size.height) / 2))
         drawLine(if (value == null) colours.outline else colours.tertiary, Offset(center.x, 2.dp.toPx()), Offset(center.x, 21.dp.toPx()), 3.5.dp.toPx(), StrokeCap.Round)
     }
+}
+
+/** Asks for a shutter speed or aperture that isn't on the dial, as on an older camera: 1/25, or f/3.5. */
+@Composable
+fun OtherShutter(onClose: () -> Unit, onUse: (String) -> Unit) = Other("Other shutter speed", "Like 1/50", "Type a speed such as 1/50, or seconds such as 3.", KeyboardType.Text, Scales::readShutter, onClose, onUse)
+@Composable
+fun OtherAperture(onClose: () -> Unit, onUse: (Double) -> Unit) = Other("Other aperture", "Like 3.5", "Type a number, such as 3.5.", KeyboardType.Decimal, Scales::readAperture, onClose, onUse)
+
+@Composable
+private fun <T : Any> Other(title: String, hint: String, wrong: String, keyboard: KeyboardType, read: (String) -> T?, onClose: () -> Unit, onUse: (T) -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
+    var refused by rememberSaveable { mutableStateOf(false) }
+    val typing = remember { FocusRequester() }
+    LaunchedEffect(Unit) { typing.requestFocus() }
+    AlertDialog(
+        onDismissRequest = onClose, title = { Text(title) },
+        text = {
+            Column(Modifier.focusRequester(typing)) {
+                Field(null, text, hint, keyboard, error = if (refused) wrong else null) { text = it; refused = false }
+                if (!refused) Faint("It stays on the dial for this roll.", Modifier.padding(top = 8.dp))
+            }
+        },
+        confirmButton = { TextButton({ val v = read(text); if (v == null) refused = true else { onClose(); onUse(v) } }, enabled = text.isNotBlank()) { Text("Use") } },
+        dismissButton = { TextButton(onClose) { Text("Cancel") } },
+        modifier = Modifier.widthIn(max = 400.dp).padding(horizontal = 24.dp), properties = DialogProperties(usePlatformDefaultWidth = false),
+    )
 }

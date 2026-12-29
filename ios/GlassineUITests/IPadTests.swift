@@ -25,6 +25,7 @@ final class IPadTests: XCTestCase {
     func testMarkAContactSheet() throws {
         let link = try XCTUnwrap(ProcessInfo.processInfo.environment["PAIR_URL"], "Start scripts/ios-test-server.js first")
         let app = XCUIApplication()
+        app.launchEnvironment["LOADING"] = "0"
         app.launchEnvironment["PAIR_URL"] = link
         app.launch()
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -99,6 +100,7 @@ final class IPadTests: XCTestCase {
     func testNarrowWindow() throws {
         let link = try XCTUnwrap(ProcessInfo.processInfo.environment["PAIR_URL"], "Start scripts/ios-test-server.js first")
         let app = XCUIApplication()
+        app.launchEnvironment["LOADING"] = "0"
         app.launchEnvironment["PAIR_URL"] = link
         app.launch()
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -137,13 +139,15 @@ final class IPadTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(row.waitForExistence(timeout: 8), app.debugDescription)
         shot("narrow-9-closed")
+        resize(app, to: 0.998, 0.998) // the window stays this size for the next test
     }
 
     func testNarrowWindowKeepsTheRoll() {
         let app = XCUIApplication()
+        app.launchEnvironment["LOADING"] = "0"
         app.launchEnvironment["DEMO"] = "1"
         app.launch()
-        let camera = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nikon FM2'")).firstMatch
+        let camera = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Kodak Gold 200, Nikon FM2, ISO'")).firstMatch
         XCTAssertTrue(camera.waitForExistence(timeout: 20), app.debugDescription)
         camera.tap()
         XCTAssertTrue(app.buttons["logShot"].waitForExistence(timeout: 10), app.debugDescription)

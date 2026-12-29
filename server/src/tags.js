@@ -37,14 +37,22 @@ export function ratingTags(frame) {
 /** What ratingTags() would leave in the file, for comparing with scan_file.rating_written. */
 export const ratingKey = (frame) => (frame?.rating == null && frame?.flag == null ? null : `${frame.rating ?? ''},${frame.flag ?? ''}`);
 
+// Frame sizes in millimetres. On 120 the number of frames says which it is.
+const ON_120 = { 16: [56, 41.5], 15: [56, 41.5], 12: [56, 56], 10: [56, 70], 9: [56, 76], 8: [56, 84] };
+/** The focal length that sees as much on 35mm film, by the frame's diagonal. Null when the frame's size isn't known. */
+function fullFrame(mm, roll, own) {
+  const size = { '35mm': [36, 24], half_frame: [18, 24], 120: ON_120[roll.exposures] }[roll.format] ?? (own?.width_mm && own.height_mm ? [own.width_mm, own.height_mm] : null);
+  return mm && size ? Math.round((mm * Math.hypot(36, 24)) / Math.hypot(...size)) : null;
+}
+
 const typeKeyword = { bw: 'bw', colour_neg: 'colour', slide: 'colour' };
 
 /**
  * Build the ordered tag assignments for one scan file. Returns
  * [{ tag, value }] where value === '' means "clear this tag".
- * `ctx` = { roll, stock, camera, frame, lens }.
+ * `ctx` = { roll, stock, camera, frame, lens, frameSize }. frameSize is a film format of your own: { width_mm, height_mm }.
  */
-export function buildTags({ roll, stock, camera, frame, lens, lensById }) {
+export function buildTags({ roll, stock, camera, frame, lens, lensById, frameSize }) {
   const t = [];
   const set = (tag, value) => t.push({ tag, value: value == null ? '' : String(value) });
 
@@ -63,6 +71,11 @@ export function buildTags({ roll, stock, camera, frame, lens, lensById }) {
   set('EXIF:LensModel', lens?.name);
   set('XMP-aux:Lens', lens?.name);
   set('EXIF:FocalLength', lens?.focal_mm);
+  set('EXIF:LensMake', lens?.make);
+  set('EXIF:LensSerialNumber', lens?.serial);
+  set('EXIF:SerialNumber', camera?.serial);
+  set('XMP-aux:SerialNumber', camera?.serial);
+  set('EXIF:FocalLengthIn35mmFormat', fullFrame(lens?.focal_mm, roll, frameSize));
 
   set('EXIF:FNumber', aperture);
   set('EXIF:ApertureValue', aperture);
@@ -149,6 +162,7 @@ export function buildTags({ roll, stock, camera, frame, lens, lensById }) {
 const XMP_TAG = {
   Make: 'XMP-tiff:Make', Model: 'XMP-tiff:Model', LensModel: 'XMP-exifEX:LensModel', FocalLength: 'XMP-exif:FocalLength', FNumber: 'XMP-exif:FNumber', ApertureValue: 'XMP-exif:ApertureValue',
   ExposureTime: 'XMP-exif:ExposureTime', ExposureCompensation: 'XMP-exif:ExposureCompensation', ExposureProgram: 'XMP-exif:ExposureProgram', SubjectDistance: 'XMP-exif:SubjectDistance',
+  LensMake: 'XMP-exifEX:LensMake', LensSerialNumber: 'XMP-exifEX:LensSerialNumber', FocalLengthIn35mmFormat: 'XMP-exif:FocalLengthIn35mmFormat',
   ISO: 'XMP-exif:ISO', DateTimeOriginal: 'XMP-exif:DateTimeOriginal', CreateDate: 'XMP-xmp:CreateDate',
 };
 /** The same tags for the .xmp file beside a raw scan. */

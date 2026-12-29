@@ -8,7 +8,10 @@ public struct Camera: Codable, Identifiable, Equatable, Sendable {
     public var logMode: String
     public var serial: String?
     public var archived: Int?
+    /// 1 when it takes film backs, so it can hold more than one roll.
+    public var backs: Int?
     public var isArchived: Bool { archived == 1 }
+    public var takesBacks: Bool { backs == 1 }
 }
 
 public struct Lens: Codable, Identifiable, Equatable, Sendable {
@@ -200,9 +203,18 @@ public struct Roll: Codable, Identifiable, Equatable, Sendable {
     public var scannedOn: String?
     /// Set once the roll has been taken out part-shot.
     public var segments: [Segment]?
+    /// The film back it's in, "A" or "B", in a camera that takes them.
+    public var back: String?
 
     public var shots: [Frame] { frames ?? [] }
+    /// Where the time of a frame without one starts: its own day if that's known, else the frame before it, else when the roll was loaded.
+    public func likelyTime(of frame: Frame, now: Date) -> Date {
+        let before = shots.last { $0.number < frame.number && LocalTime.date($0.takenAt) != nil }?.takenAt
+        return LocalTime.date(frame.takenAt.map { $0.prefix(10) + "T12:00:00" }) ?? LocalTime.date(before) ?? LocalTime.date(loadedOn) ?? now
+    }
     public var nextNumber: Int { (shots.map(\.number).max() ?? 0) + 1 }
+    /// When it was last shot, or loaded.
+    var used: String { max(shots.compactMap(\.takenAt).max() ?? "", loadedOn ?? "").replacingOccurrences(of: " ", with: "T") }
 }
 
 /// What the computer knew at the last sync.
@@ -233,6 +245,8 @@ public struct Library: Codable, Equatable, Sendable {
     public var adds: Int?
     /// Set when the computer sends contact sheets.
     public var sheets: Int?
+    /// Set when the computer takes more than one roll in a camera with film backs.
+    public var backs: Int?
 
     public init() {}
 
@@ -256,12 +270,30 @@ public struct Library: Codable, Equatable, Sendable {
 
     public func camera(_ id: Int?) -> Camera? { cameras.first { $0.id == id } }
     public func lens(_ id: Int?) -> Lens? { lenses.first { $0.id == id } }
-    public func roll(in camera: Camera) -> Roll? { loaded.first { $0.cameraId == camera.id } }
+    /// What's in a camera: one roll, or one for each film back.
+    public func rolls(in camera: Camera) -> [Roll] {
+        let all = loaded.filter { $0.cameraId == camera.id }
+        return camera.takesBacks ? all.sorted { ($0.back ?? "~", $0.id) < ($1.back ?? "~", $1.id) } : all
+    }
+    /// The roll in a camera. With film backs, the one used last.
+    public func roll(in camera: Camera) -> Roll? { camera.takesBacks ? rolls(in: camera).max { $0.used < $1.used } : loaded.first { $0.cameraId == camera.id } }
+
+    /// Whether film backs can be turned on. An older computer would refuse the second roll.
+    public var canUseBacks: Bool { adds == nil || backs != nil }
+
+    /// The letter for a roll going into a camera: the one asked for if it's free, else the first that is. Nil for a camera without film backs.
+    public func freeBack(in camera: Camera, for roll: Int? = nil, want: String? = nil) -> String? {
+        guard camera.takesBacks else { return nil }
+        let used = rolls(in: camera).filter { $0.id != roll }.compactMap(\.back)
+        if let want, !used.contains(want) { return want }
+        return "ABCDEFGHIJKLMNOPQRSTUVWXYZ".map(String.init).first { !used.contains($0) }
+    }
 
     /// Gear to choose from: not archived, or already in use here.
     public var camerasInUse: [Camera] { cameras.filter { !$0.isArchived || roll(in: $0) != nil } }
     public func lensesInUse(including id: Int? = nil) -> [Lens] { lenses.filter { !$0.isArchived || $0.id == id } }
-    public func emptyCameras(for roll: Roll) -> [Camera] { cameras.filter { !$0.isArchived && $0.format == roll.format && self.roll(in: $0) == nil } }
+    /// The cameras a roll can go in: empty, or with film backs.
+    public func emptyCameras(for roll: Roll) -> [Camera] { cameras.filter { !$0.isArchived && $0.format == roll.format && ($0.takesBacks || self.roll(in: $0) == nil) } }
 
     /// The name, with the serial number when there are two of the same.
     public func title(_ c: Camera) -> String { Self.title(c.name, c.serial, twins: cameras.filter { $0.name == c.name }.count) }
@@ -274,7 +306,11 @@ public enum LocalTime {
     public static func string(_ date: Date, zone: TimeZone = .current) -> String {
         formatter(zone).string(from: date)
     }
-    public static func date(_ s: String?, zone: TimeZone = .current) -> Date? { s.flatMap { formatter(zone).date(from: String($0.prefix(19)).replacingOccurrences(of: " ", with: "T")) } }
+    public static func date(_ s: String?, zone: TimeZone = .current) -> Date? {
+        guard let s else { return nil }
+        let t = String(s.prefix(19)).replacingOccurrences(of: " ", with: "T")
+        return formatter(zone).date(from: t.count == 16 ? t + ":00" : t) // one typed on the computer has no seconds
+    }
     private static func formatter(_ zone: TimeZone) -> DateFormatter {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")

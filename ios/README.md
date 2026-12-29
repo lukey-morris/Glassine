@@ -3,9 +3,10 @@
 Logs shots in the field. It works on its own, or syncs with the desktop app over your own Wi-Fi, or from anywhere with optional cloud sync. Needs iOS 17 or later.
 
 - **Quick Shot**: one tap saves the frame number, time, location and the settings carried over from the frame before. It works with no signal, and never waits for GPS.
-- Load film, finish a roll, edit any frame, take a reference photo per frame, and scan film boxes into stock.
+- Load film, finish a roll, edit any frame and when it was taken, take or choose a reference photo per frame, and scan film boxes into stock.
 - Focus distance, exposure mode and double exposures, for the frames where they matter.
 - **Stock**: what's left and what expires first. Add film, move rolls between fridge, freezer, shelf and camera, correct an expiry or remove rolls.
+- **Film backs**: a camera that takes them holds a roll in each, and the log screen switches between them. Turn it on for a camera in Gear.
 - **Gear**: give cameras and lenses serial numbers, and archive what you no longer use. Without a computer, add and correct them too.
 - **Lab**: send finished rolls to the lab and mark them developed. Open them to see and correct their frames. Without a computer, mark them scanned too.
 - **Stats**: yearly stats, from the desktop app as of the last sync, or worked out on the phone without one.
@@ -74,6 +75,8 @@ With your own Apple Developer account, change the bundle ids of both targets, an
 
 - Lettering is Barlow, with Barlow Condensed Light for large numbers. The files are in `Shared/Fonts`, with their licence (SIL Open Font License), and are listed in both `Info.plist` files. Use `Font.app` and `Font.number` from `Shared/Look.swift`, so text still follows the size chosen in iOS Settings.
 - A pressed button shrinks to 96%, without a bounce, and only fades with Reduce Motion on (`PressButton`, `BigButton` and `WordButton` in `Glassine/Style.swift`). List rows only fade. Nothing the app moves itself takes longer than 300 ms.
+- The app's own tab bar is in `Glassine/MainView.swift`, with its icons in `TabIcon.swift`. Every tab stays open behind the one on screen; `tabIsOpen` says which that is. With Reduce Motion on, pages fade instead of sliding.
+- `LoadingView.swift` is drawn over the app for 1.6 seconds when it's opened, and a tap skips it. A widget or a pairing code goes straight in. In debug builds, `LOADING=0` in the environment leaves it out and `LOADING=5` makes it five times slower.
 - Things you read or set are drawn as in a viewfinder: thin lines, scales and corners. Film lies on a light table.
 - `CanisterView` draws the film's canister in the real product's colours, without logos. The colours are in `Canister.swift` and `CanisterColours.swift` in `Core/Sources/GlassineCore`. A film that isn't there gets its brand's usual colours, or plain grey. Keep them the same as `web/src/canister.jsx`.
 - The version number is the same on every platform. The build number is this app's own and goes up with each fix or upload. Settings shows both.
