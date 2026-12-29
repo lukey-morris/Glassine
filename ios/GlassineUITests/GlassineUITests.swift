@@ -236,10 +236,12 @@ final class GlassineUITests: XCTestCase {
         tap(app.navigationBars["Gear"].buttons["Done"], toOpen: app.buttons["Load a back"], in: app)
 
         // A second roll, loaded with the first one still in.
-        let film = labelled("Kodak Ektar 100", in: app)
         tap(app.buttons["Load a back"], toOpen: app.navigationBars["Load back B"], in: app)
-        XCTAssertTrue(film.waitForExistence(timeout: 5), app.debugDescription)
-        film.tap()
+        // The tabs that aren't open list this film too, behind the sheet.
+        let films = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Kodak Ektar 100'"))
+        var film: XCUIElement?
+        for _ in 0..<5 where film == nil { sleep(1); film = films.allElementsBoundByIndex.last { $0.isHittable } }
+        try XCTUnwrap(film, app.debugDescription).tap()
         for _ in 0..<3 where !app.datePickers["loadedOn"].exists { app.swipeUp() }
         XCTAssertTrue(app.datePickers["loadedOn"].exists, app.debugDescription)
         shot("b2-load")
@@ -254,7 +256,9 @@ final class GlassineUITests: XCTestCase {
         let other = app.buttons["Other\u{2026}"].firstMatch
         app.buttons["Shutter"].tap()
         XCTAssertTrue(app.buttons["1/500"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
-        for _ in 0..<4 where !(other.exists && other.isHittable) { app.buttons["1/500"].firstMatch.swipeUp() } // the end of a long menu
+        // At the end of a long menu, which is upside down when it opens upwards.
+        let frame = app.buttons["1/500"].firstMatch.frame, middle = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY))
+        for i in 0..<8 where !(other.exists && other.isHittable) { middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: i < 4 ? -200 : 200))) }
         tap(other, toOpen: field, in: app)
         field.typeText("fast")
         app.buttons["Use"].tap()
@@ -284,8 +288,7 @@ final class GlassineUITests: XCTestCase {
         if app.navigationBars.buttons["Cancel"].exists { app.navigationBars.buttons["Cancel"].firstMatch.tap() }
 
         // Turning it off would leave a roll with nowhere to be.
-        app.bottomBar.buttons["Cameras"].tap()
-        if UIDevice.current.userInterfaceIdiom == .phone, !app.buttons["open-back-A"].waitForExistence(timeout: 3) { app.navigationBars.buttons.firstMatch.tap() }
+        if UIDevice.current.userInterfaceIdiom == .phone { app.navigationBars["Mamiya 645"].buttons.firstMatch.tap() }
         XCTAssertTrue(app.buttons["open-back-A"].waitForExistence(timeout: 5), app.debugDescription)
         shot("b7-cameras")
         openGear()
