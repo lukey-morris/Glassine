@@ -114,10 +114,11 @@ private struct BacksCard: View {
 
     var body: some View {
         let lib = store.library, rolls = lib.rolls(in: camera), last = lib.roll(in: camera)?.id
+        let beside = rolls.contains { $0.id == open } // the open one is on the camera, whichever was used last
         VStack(alignment: .leading, spacing: 0) {
             Text(lib.title(camera)).font(.app(.title3, .medium)).padding(.bottom, 10)
             ForEach(rolls) { r in
-                Button { show(r.id) } label: { row(r, last: rolls.count > 1 && r.id == last) }.buttonStyle(.plain)
+                Button { show(r.id) } label: { row(r, last: rolls.count > 1 && r.id == last && !beside) }.buttonStyle(.plain)
                     .accessibilityAddTraits(open == r.id ? .isSelected : []).accessibilityIdentifier("open-back-\(r.back ?? "")")
             }
             Rectangle().fill(Color.hairline).frame(height: 1)
@@ -140,7 +141,7 @@ private struct BacksCard: View {
             if r.logMode != "roll_only" { Text("\(r.nextNumber - 1)").font(.number(48)).lineLimit(1).fixedSize().accessibilityLabel(r.exposures.map { "\(r.nextNumber - 1) of \($0) frames shot" } ?? "\(r.nextNumber - 1) frames shot") }
         }
         .padding(.vertical, 10).frame(minHeight: 72)
-        .background(open == r.id ? Color.softAmber : .clear)
+        .background { if open == r.id { Color.softAmber.padding(.horizontal, -10) } }
         .overlay(alignment: .top) { Rectangle().fill(Color.hairline).frame(height: 1) }
         .contentShape(.rect)
     }

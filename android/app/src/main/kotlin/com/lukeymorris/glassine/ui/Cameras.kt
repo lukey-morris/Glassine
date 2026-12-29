@@ -83,7 +83,8 @@ private fun InBacks(cam: Camera, chosen: Screen.RollLog?) {
             Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                 Text(r.film, style = MaterialTheme.typography.titleMedium)
                 Faint("Back ${r.back}, ISO ${r.shotIso ?: r.boxIso}")
-                if (rolls.size > 1 && r == last) Text("Used last", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                if (rolls.size > 1 && r == last && rolls.none { it.id == open }) // the open one is on the camera, whichever was used last
+                    Text("Used last", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             }
             Shot(r, 48.sp)
         }

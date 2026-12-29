@@ -287,7 +287,10 @@ final class GlassineUITests: XCTestCase {
 
         let taken = app.datePickers["taken"]
         tap(app.buttons["frame-1"].firstMatch, toOpen: app.textFields["Filter"], in: app)
-        for _ in 0..<3 where !(taken.exists && taken.isHittable) { app.swipeUp() }
+        // Short drags inside the form. On an iPad it's in a window lower than the screen, and a swipe goes past.
+        let form = app.collectionViews.containing(.textField, identifier: "Filter").firstMatch.frame
+        let from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: form.minX + 8, dy: form.midY + 60))
+        for _ in 0..<10 where !(taken.exists && taken.isHittable) { from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -140)), withVelocity: .slow, thenHoldForDuration: 0.2) }
         XCTAssertTrue(taken.exists, app.debugDescription)
         shot("b6-taken")
         XCTAssertTrue(app.buttons["choosePhoto"].exists || { app.swipeUp(); return app.buttons["choosePhoto"].waitForExistence(timeout: 3) }(), app.debugDescription)
