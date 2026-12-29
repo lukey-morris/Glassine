@@ -7,6 +7,8 @@ import android.view.Display
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import com.lukeymorris.glassine.core.LocalTime
+import com.lukeymorris.glassine.core.Reciprocity
+import com.lukeymorris.glassine.core.Scales
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.NumberFormat
@@ -33,7 +35,13 @@ private fun shown(s: String?, pattern: String) = s?.let { day(it)?.format(DateTi
 fun shortDay(s: String?) = shown(s, "d MMM")
 fun longDay(s: String?) = shown(s, "d MMM yyyy")
 fun monthOf(s: String?) = shown(s, "MMM yyyy")
+fun longMoment(t: LocalDateTime): String = t.format(DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm"))
 fun momentOf(s: String?): String? = LocalTime.parse(s)?.format(DateTimeFormatter.ofPattern("d MMM, HH:mm"))
+
+/** Slowest first, with any that aren't the usual ones in their places. */
+fun shutterStops(own: List<String?>): List<String> = (Scales.shutters + own.filterNotNull()).distinct().let { all ->
+    all.filter { Reciprocity.seconds(it) == null } + all.filter { Reciprocity.seconds(it) != null }.sortedByDescending { Reciprocity.seconds(it) }
+}
 
 fun ago(millis: Long): String {
     val then = LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault())

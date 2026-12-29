@@ -70,7 +70,7 @@ class BacksTest {
         assertFalse(Library(adds = 1).canUseBacks, "an older computer")
         val lib = Library(adds = 1, backs = 1)
         assertTrue(lib.canUseBacks)
-        n.refresh(lib, now)
+        n.refresh(lib, java.time.Instant.EPOCH)
         assertEquals(1, n.changes.first { it.fields.text("kind") == "cameras" }.fields.int("backs"))
         assertEquals(listOf<String?>("A", "B"), n.changes.filter { it.kind == Kind.ROLL && it.fields.text("status") == "loaded" }.map { it.fields.text("back") })
         assertEquals(2, n.library.loaded.size, "and they stay on screen meanwhile")

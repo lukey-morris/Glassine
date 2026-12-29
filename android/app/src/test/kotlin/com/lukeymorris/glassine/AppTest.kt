@@ -38,11 +38,13 @@ import androidx.core.net.toUri
 import androidx.core.view.children
 import androidx.core.content.FileProvider
 import com.lukeymorris.glassine.core.Film
+import com.lukeymorris.glassine.core.Gear
 import com.lukeymorris.glassine.core.Mark
 import com.lukeymorris.glassine.core.Wire
 import com.lukeymorris.glassine.core.asDouble
 import com.lukeymorris.glassine.core.asInt
 import com.lukeymorris.glassine.core.asText
+import com.lukeymorris.glassine.core.value
 import com.lukeymorris.glassine.ui.Canister
 import com.lukeymorris.glassine.ui.GlassineTheme
 import com.lukeymorris.glassine.ui.MarkCanvas
@@ -738,9 +740,9 @@ class AppTest {
 
     // The light meter, long exposures and logging from outside
 
-    private fun loaded() {
+    private fun loaded(device: String = "phone") {
         launch()
-        tap("Use on this phone")
+        tap("Use on this $device")
         ui.runOnUiThread {
             val store = context.store
             val lens = store.addLens("Summicron 50mm f/2", 2.0, "")
@@ -1042,6 +1044,127 @@ class AppTest {
         assertEquals(2, shots().size)
         ui.runOnUiThread { store.finish(store.library.loaded.single()); assertNull(store.logOutside()) }
         assertEquals(View.VISIBLE, view().findViewById<View>(R.id.widget_empty).visibility)
+    }
+
+    @Test fun `keeps a roll in each film back`() {
+        on = "backs-"
+        startDesktop()
+        launch()
+        open(pairingLink())
+        see("Leica M4")
+        synced()
+        fun gear() { tapLabel("Gear"); tapRow("Leica M4") }
+        gear()
+        tap("Takes film backs")
+        see("Lets you load more than one roll at a time.")
+        picture("1-gear")
+        tap("Save")
+        back()
+
+        // The first one went in the camera an hour ago.
+        tapLabel("Load film in Leica M4")
+        see("Load back A")
+        tapRow("HP5 Plus")
+        see("Loaded")
+        picture("2-load")
+        tap("Load")
+        see("Log shot 1 on back A")
+
+        // Settings that aren't on the dials stay on them for this roll.
+        val typing = hasSetTextAction() and hasAnyAncestor(isDialog())
+        tapLabel("Other shutter speed")
+        ui.onNode(typing).performTextReplacement("fast")
+        tap("Use")
+        see("Type a speed such as 1/50, or seconds such as 3.")
+        picture("3-other", ShadowDialog.getLatestDialog().window!!)
+        ui.onNode(typing).performTextReplacement("1/050")
+        tap("Use")
+        assertEquals("1/50", set("Shutter"))
+        tapLabel("Other aperture")
+        ui.onNode(typing).performTextReplacement("f/3.5")
+        tap("Use")
+        assertEquals("f/3.5", set("Aperture"))
+        tap("Log shot 1 on back A")
+
+        tapLabel("More")
+        tap("Load a back")
+        see("Load back B")
+        tapRow("HP5 Plus")
+        tap("Load")
+        see("Back B is on the camera.")
+        picture("4-back-b")
+        slide("Aperture", "f/8")
+        slide("Shutter", "1/125")
+        tap("Log shot 1 on back B")
+        tapLabel("Back A, ")
+        see("Log shot 2 on back A")
+        assertEquals(listOf("f/3.5", "1/50").map { "$it, same as the last shot" }, listOf(set("Aperture"), set("Shutter")), "each back keeps its own settings")
+        slide("Shutter", "1/60")
+        slide("Shutter", "1/50") // still there, from the shot before
+        assertEquals("Shot 2 logged on Leica M4, back B", context.store.run { var r: String? = null; ui.runOnUiThread { r = logOutside()!!.let { "Shot ${it.shots} logged on ${it.place}" } }; r })
+
+        // Put a shot's time right.
+        val was = context.store.roll(context.store.library.rollsIn(context.store.library.cameras.first { it.name == "Leica M4" })[0].id)!!.shots[0].takenAt!!
+        tapFrame(1)
+        tapRow("Time taken")
+        picture("5-time", ShadowDialog.getLatestDialog().window!!)
+        val hour = if (was.substring(11, 13) == "05") 7 else 5
+        press(ui.onAllNodes(hasContentDescription("$hour ", true) and hasClickAction() and hasAnyAncestor(isDialog())).onFirst())
+        tap("OK")
+        see("Save to keep the change.", true)
+        picture("6-frame")
+
+        // A reference photo from the photo library.
+        fun choosePhoto(from: File) {
+            ui.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Choose from your photos"))
+            tap("Choose from your photos")
+            val asked = shadowOf(activity.get()).nextStartedActivityForResult
+            ui.runOnUiThread { shadowOf(activity.get()).receiveResult(asked.intent, android.app.Activity.RESULT_OK, Intent().setData(android.net.Uri.fromFile(from))) }
+            ui.waitForIdle()
+        }
+        choosePhoto(File(context.cacheDir, "not-a-photo.txt").apply { writeText("no") })
+        see("That photo couldn't be opened")
+        tap("OK")
+        choosePhoto(File(context.cacheDir, "dot.png"))
+        wait("the photo") { notebook.photos.isNotEmpty() }
+        tap("Save")
+        back()
+
+        see("Used last")
+        picture("7-cameras")
+        gear()
+        tap("Takes film backs")
+        see("Finish or take out the other rolls first.")
+        back(); back()
+        synced()
+        val rolls = list("/api/rolls?status=loaded").sortedBy { it.of("back")?.content }
+        assertEquals(listOf<String?>("A", "B"), rolls.map { it.of("back")?.content })
+        assertEquals(listOf(1, 2), rolls.map { frames(it).size })
+        val frame = frames(rolls[0])[0]
+        assertEquals(listOf<String?>("3.5", "1/50"), listOf("aperture", "shutter").map { frame.of(it)?.content })
+        val now = frame.of("taken_at")!!.content
+        assertEquals(was.take(10) + was.substring(13, 16), now.take(10) + now.substring(13, 16))
+        assertEquals(hour, now.substring(11, 13).toInt() % 12)
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-xhdpi") fun `swaps film backs on a tablet`() {
+        on = "backs-tablet-"
+        loaded("tablet")
+        val store = context.store
+        val lib = store.library
+        ui.runOnUiThread {
+            store.purchase(null, lib.stocks[0].id, "35mm", 36, 1, 1, null, null, null)
+            store.changeGear(Gear.CAMERAS, lib.cameras.first { it.name == "Leica M4" }.id, mapOf("backs" to value(1)))
+            store.load(store.library.inStock.first { it.format == "35mm" }, store.library.cameras.first { it.name == "Leica M4" }, 400)
+        }
+        see("Load a back")
+        tapLabel("Back B, ")
+        tap("Log shot 1 on back B")
+        see("Used last")
+        picture("1")
+        resize("w700dp-h1000dp-xhdpi")
+        see("Log shot 2 on back B")
+        picture("2-narrow")
     }
 
     @Test fun `exports the shot log`() {

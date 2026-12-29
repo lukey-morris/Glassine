@@ -1,11 +1,14 @@
 package com.lukeymorris.glassine.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import com.lukeymorris.glassine.core.Gear
 import com.lukeymorris.glassine.core.Library
 import com.lukeymorris.glassine.core.value
@@ -42,16 +45,17 @@ fun GearScreen(back: () -> Unit) {
 
 /** What can be typed about a camera or lens. */
 @Serializable
-private data class Draft(val name: String = "", val serial: String = "", val format: String = "35mm", val lensId: Int? = null, val widest: String = "") {
+private data class Draft(val name: String = "", val serial: String = "", val format: String = "35mm", val lensId: Int? = null, val widest: String = "", val backs: Boolean = false) {
     val maxAperture get() = widest.replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.5..64.0 }
     val isValid get() = name.isNotBlank() && (widest.isEmpty() || maxAperture != null)
     fun isTaken(kind: Gear, lib: Library, except: Int? = null) = lib.isTaken(kind, name.trim(), format, serial.trim(), except)
 }
 
 @Composable
-private fun GearFields(kind: Gear, d: Draft, inUse: Boolean, taken: Boolean, onChange: (Draft) -> Unit) {
+private fun GearFields(kind: Gear, d: Draft, inUse: Boolean, taken: Boolean, rolls: Int = 0, onChange: (Draft) -> Unit) {
     val store = LocalStore.current
     val lib = store.library
+    Column(verticalArrangement = Arrangement.spacedBy(28.dp)) {
     Group(
         note = if (taken) "You already have a ${d.name.trim()}. Add a serial number to tell them apart." else if (kind == Gear.CAMERAS) "New rolls in this camera start with its usual lens." else null, noteIsError = taken,
     ) {
@@ -62,6 +66,18 @@ private fun GearFields(kind: Gear, d: Draft, inUse: Boolean, taken: Boolean, onC
             Choice("Usual lens", lens, listOf<Pair<Int?, String>>(null to "None") + lib.lensesInUse(lens).map { it.id to lib.title(it) }) { onChange(d.copy(lensId = it)) }
         } else Field("Widest aperture", d.widest, "Like 1.8", KeyboardType.Decimal, error = if (d.widest.isEmpty() || d.maxAperture != null) null else "Enter a number, like 1.8") { onChange(d.copy(widest = it)) }
         SerialField(d.serial) { onChange(d.copy(serial = it)) }
+    }
+    if (kind == Gear.CAMERAS) BacksField(d.backs, rolls) { onChange(d.copy(backs = it)) }
+    }
+}
+
+/** Lets a camera hold a roll in each of its film backs. [rolls] is how many are in it now. */
+@Composable
+private fun BacksField(on: Boolean, rolls: Int, onChange: (Boolean) -> Unit) {
+    if (!LocalStore.current.library.canUseBacks) return
+    var refused by rememberSaveable { mutableStateOf(false) }
+    Group(note = if (refused) "Finish or take out the other rolls first." else "Lets you load more than one roll at a time.", noteIsError = refused) {
+        Toggle("Takes film backs", on) { refused = !it && rolls > 1; if (!refused) onChange(it) }
     }
 }
 
@@ -75,7 +91,7 @@ fun NewGearScreen(kind: Gear, back: () -> Unit) {
     val taken = d.isTaken(kind, store.library)
     Page(if (kind == Gear.CAMERAS) "Add a camera" else "Add a lens", back, close = true, actions = {
         BarAction("Add", d.isValid && !taken) {
-            if (kind == Gear.CAMERAS) store.addCamera(d.name.trim(), d.format, d.lensId, d.serial.trim()) else store.addLens(d.name.trim(), d.maxAperture, d.serial.trim())
+            if (kind == Gear.CAMERAS) store.addCamera(d.name.trim(), d.format, d.lensId, d.serial.trim(), d.backs) else store.addLens(d.name.trim(), d.maxAperture, d.serial.trim())
             back()
         }
     }) { inside -> Body(inside) { item { GearFields(kind, d, false, taken) { d = it } } } }
@@ -91,12 +107,13 @@ fun EditGearScreen(kind: Gear, gearId: Int, back: () -> Unit) {
     if (camera == null && lens == null) { LaunchedEffect(Unit) { back() }; return }
     val name = camera?.name ?: lens!!.name
     val archived = camera?.isArchived ?: lens!!.isArchived
-    val inUse = camera?.let(lib::rollIn) != null
+    val rolls = camera?.let(lib::rollsIn)?.size ?: 0
+    val inUse = rolls > 0
     val before by rememberSaveable(stateSaver = kept<Draft>()) {
-        mutableStateOf(Draft(name, camera?.serial ?: lens?.serial ?: "", camera?.format ?: "35mm", camera?.defaultLensId, lens?.maxAperture?.let(::plain) ?: ""))
+        mutableStateOf(Draft(name, camera?.serial ?: lens?.serial ?: "", camera?.format ?: "35mm", camera?.defaultLensId, lens?.maxAperture?.let(::plain) ?: "", camera?.takesBacks == true))
     }
     var d by rememberSaveable(stateSaver = kept<Draft>()) { mutableStateOf(before) }
-    val full = store.canAdd // paired, only the serial number can be changed here
+    val full = store.canAdd // paired, only the serial number and film backs can be changed here
     val taken = full && d != before && d.isTaken(kind, lib, id)
     Page(name, back, close = true, actions = {
         BarAction("Save", d != before && d.isValid && !taken) {
@@ -106,12 +123,14 @@ fun EditGearScreen(kind: Gear, gearId: Int, back: () -> Unit) {
                 if (d.format != before.format) put("format", value(d.format))
                 if (d.lensId != before.lensId) put("default_lens_id", value(d.lensId?.let(store.notebook::current)))
                 if (d.widest != before.widest) put("max_aperture", value(d.maxAperture))
+                if (d.backs != before.backs) put("backs", value(if (d.backs) 1 else 0))
             })
             back()
         }
     }) { inside ->
         Body(inside) {
-            item { if (full) GearFields(kind, d, inUse, taken) { d = it } else Group { SerialField(d.serial) { d = d.copy(serial = it) } } }
+            item { if (full) GearFields(kind, d, inUse, taken, rolls) { d = it } else Group { SerialField(d.serial) { d = d.copy(serial = it) } } }
+            if (!full && kind == Gear.CAMERAS && lib.canUseBacks) item { BacksField(d.backs, rolls) { d = d.copy(backs = it) } }
             item {
                 Group(
                     note = if (inUse) "There's film in this camera. Finish the roll or take it out before you archive it."

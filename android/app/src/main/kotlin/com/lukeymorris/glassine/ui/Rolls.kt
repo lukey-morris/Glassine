@@ -12,9 +12,12 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -78,6 +81,7 @@ fun RollScreen(rollId: Int, chosen: String? = null, back: () -> Unit) {
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem({ Text("Long exposure") }, { menu = false; nav.open(Screen.LongExposure(rollId)) })
                     DropdownMenuItem({ Text("Export shot log (CSV)") }, { menu = false; export(roll) })
+                    lib.camera(roll.cameraId)?.takeIf { it.takesBacks }?.let { cam -> DropdownMenuItem({ Text("Load a back") }, { menu = false; nav.open(Screen.LoadCamera(cam.id)) }) }
                     if (lib.canManageStock) DropdownMenuItem({ Text("Take out of the camera") }, { menu = false; nav.open(Screen.TakeOut(rollId)) })
                 }
             }
@@ -87,6 +91,7 @@ fun RollScreen(rollId: Int, chosen: String? = null, back: () -> Unit) {
         Body(inside) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    lib.camera(roll.cameraId)?.takeIf { it.takesBacks }?.let { Backs(lib.rollsIn(it), roll) }
                     FilmHead(roll, listOfNotNull(lib.camera(roll.cameraId)?.name, "ISO ${roll.shotIso ?: roll.boxIso}", roll.code).joinToString(", "))
                     if (store.settings.saveLocation && !allowed) Faint("Precise location is off, so shots won't be on your map. You can allow it in Settings.")
                 }
@@ -97,6 +102,38 @@ fun RollScreen(rollId: Int, chosen: String? = null, back: () -> Unit) {
         }
     }
     if (finishing) FinishDialog(roll, { finishing = false }) { back(); store.finish(roll) }
+}
+
+/** The camera's film backs, to swap between. */
+@Composable
+private fun Backs(rolls: List<Roll>, on: Roll) {
+    if (rolls.size < 2) return
+    val nav = LocalNav.current
+    val colours = MaterialTheme.colorScheme
+    Column(Modifier.padding(bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 3) {
+            for (r in rolls) {
+                val here = r.id == on.id
+                Row(
+                    Modifier.weight(1f).drawBehind {
+                        val w = (if (here) 2.5.dp else 1.dp).toPx()
+                        drawLine(if (here) colours.tertiary else colours.outlineVariant, Offset(0f, size.height - w / 2), Offset(size.width, size.height - w / 2), w)
+                    }.clickable(role = Role.Tab) { if (!here) nav.choose(Screen.RollLog(r.id)) }
+                        .clearAndSetSemantics { contentDescription = "Back ${r.back}, ${r.film}, ${r.nextNumber - 1} shot"; selected = here; role = Role.Tab; onClick { if (!here) nav.choose(Screen.RollLog(r.id)); true } }
+                        .heightIn(min = 52.dp),
+                    Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+                ) {
+                    Canister(r, 36.dp)
+                    Column {
+                        Text("Back ${r.back}", style = MaterialTheme.typography.bodyMedium, fontWeight = if (here) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, softWrap = false)
+                        Text("${r.nextNumber - 1}${r.exposures?.let { "/$it" } ?: ""}", style = MaterialTheme.typography.bodySmall, color = colours.onSurfaceVariant, maxLines = 1)
+                    }
+                }
+            }
+            repeat((3 - rolls.size % 3) % 3) { if (rolls.size > 3) Spacer(Modifier.weight(1f)) }
+        }
+        Faint("Back ${on.back} is on the camera.")
+    }
 }
 
 @Composable
@@ -111,6 +148,10 @@ private fun Controls(rollId: Int, roll: Roll, lib: Library) {
     // Chosen for the next shot, not carried over.
     var next by rememberSaveable(stateSaver = kept<Map<String, JsonPrimitive>>()) { mutableStateOf(emptyMap()) }
     var undo by rememberSaveable { mutableStateOf<String?>(null) }
+    // Typed ones that haven't been used on a shot yet. The rest come from the roll.
+    var typedApertures by rememberSaveable { mutableStateOf(emptyList<Double>()) }
+    var typedShutters by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var asking by rememberSaveable { mutableStateOf<String?>(null) }
     val photo = rememberPhotoTaker()
     LaunchedEffect(nav.handed) { nav.handed?.let { next = it.next; if (it.logged != null) undo = it.logged; nav.handed = null } }
     val c = Notebook.carried(roll, lib)
@@ -138,10 +179,20 @@ private fun Controls(rollId: Int, roll: Roll, lib: Library) {
             if (!LocalContext.current.isTablet) Act("Light meter") { nav.open(Screen.Meter(rollId, next)) }
         }
         val tick = store.settings.vibrate
-        val apertures = remember(lens, aperture) { Scales.apertures(lens, aperture) }
-        ScaleDial("Aperture", apertures, aperture, "aperture" in next, apertures.minByOrNull { abs(it - 8) } ?: 8.0, tick, text = { apertureText(it)!! }) { next = next + ("aperture" to value(it)) }
-        val shutters = remember(shutter) { (Scales.shutters + listOfNotNull(shutter)).distinct().sortedBy { Reciprocity.seconds(it) ?: Double.MAX_VALUE } } // bulb last
-        ScaleDial("Shutter", shutters, shutter, "shutter" in next, "1/125", tick, text = ::shutterText) { next = next + ("shutter" to value(it)) }
+        val apertures = remember(lens, aperture, typedApertures, roll.shots) { (Scales.apertures(lens, aperture) + Scales.oddApertures(roll) + typedApertures).distinct().sorted() }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ScaleDial("Aperture", apertures, aperture, "aperture" in next, apertures.minByOrNull { abs(it - 8) } ?: 8.0, tick, Modifier.weight(1f), text = { apertureText(it)!! }) { next = next + ("aperture" to value(it)) }
+            Act("Other", label = "Other aperture", style = MaterialTheme.typography.bodyMedium) { asking = "aperture" }
+        }
+        val shutters = remember(shutter, typedShutters, roll.shots) { (Scales.shutters + listOfNotNull(shutter) + Scales.oddShutters(roll) + typedShutters).distinct().sortedBy { Reciprocity.seconds(it) ?: Double.MAX_VALUE } } // bulb last
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ScaleDial("Shutter", shutters, shutter, "shutter" in next, "1/125", tick, Modifier.weight(1f), text = ::shutterText) { next = next + ("shutter" to value(it)) }
+            Act("Other", label = "Other shutter speed", style = MaterialTheme.typography.bodyMedium) { asking = "shutter" }
+        }
+    }
+    when (asking) {
+        "aperture" -> OtherAperture({ asking = null }) { typedApertures = typedApertures + it; next = next + ("aperture" to value(it)) }
+        "shutter" -> OtherShutter({ asking = null }) { typedShutters = typedShutters + it; next = next + ("shutter" to value(it)) }
     }
     val high = LocalWindowInfo.current.containerDpSize.height
     val logging = @Composable {
@@ -153,7 +204,7 @@ private fun Controls(rollId: Int, roll: Roll, lib: Library) {
                 if (store.settings.vibrate) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             },
             Modifier.fillMaxWidth().heightIn(min = if (high < 640.dp) 56.dp else 68.dp), shape = RoundedCornerShape(18.dp),
-        ) { Text("Log shot ${roll.nextNumber}", style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp, fontWeight = FontWeight.SemiBold)) }
+        ) { Text("Log shot ${roll.nextNumber}${roll.back?.let { " on back $it" } ?: ""}", style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp, fontWeight = FontWeight.SemiBold)) }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             val mine = roll.shots.firstOrNull { it.clientId == undo }
             Act("Undo", enabled = mine != null) { store.delete(mine!!, roll); undo = null }

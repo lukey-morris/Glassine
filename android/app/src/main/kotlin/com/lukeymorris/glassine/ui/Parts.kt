@@ -1,5 +1,6 @@
 package com.lukeymorris.glassine.ui
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -24,6 +25,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
@@ -47,7 +49,9 @@ import kotlinx.serialization.encodeToString
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 
 /** Keeps a draft while Android puts the app away, for example to take a photo. */
 inline fun <reified T> kept() = Saver<T, String>({ Wire.json.encodeToString(it) }, { Wire.json.decodeFromString(it) })
@@ -252,14 +256,20 @@ fun Stepper(label: String, value: Int, range: IntRange, onChange: (Int) -> Unit)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DayPicker(label: String, value: LocalDate, onChange: (LocalDate) -> Unit) {
+fun DayPicker(label: String, value: LocalDate, latest: LocalDate? = null, onChange: (LocalDate) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().ruled().clickable(role = Role.Button) { open = true }.heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
         Text(longDay(value.toString())!!, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (open) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = value.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = value.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) = latest == null || !Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate().isAfter(latest)
+                override fun isSelectableYear(year: Int) = latest == null || year <= latest.year
+            },
+        )
         DatePickerDialog(
             onDismissRequest = { open = false },
             confirmButton = {
@@ -270,6 +280,29 @@ fun DayPicker(label: String, value: LocalDate, onChange: (LocalDate) -> Unit) {
             },
             dismissButton = { TextButton({ open = false }) { Text("Cancel") } },
         ) { DatePicker(state) }
+    }
+}
+
+/** To the minute. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HourPicker(label: String, value: LocalTime, onChange: (LocalTime) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().ruled().clickable(role = Role.Button) { open = true }.heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Text(value.format(DateTimeFormatter.ofPattern("HH:mm")), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (open) {
+        val state = rememberTimePickerState(value.hour, value.minute, DateFormat.is24HourFormat(LocalContext.current))
+        // The clock face is taller than a phone on its side, so that one gets the boxes to type in.
+        val tall = LocalWindowInfo.current.containerDpSize.height >= 560.dp
+        AlertDialog(
+            onDismissRequest = { open = false },
+            confirmButton = { TextButton({ onChange(LocalTime.of(state.hour, state.minute)); open = false }) { Text("OK") } },
+            dismissButton = { TextButton({ open = false }) { Text("Cancel") } },
+            title = { Text(label) },
+            text = { Box(Modifier.fillMaxWidth(), Alignment.Center) { if (tall) TimePicker(state) else TimeInput(state) } },
+        )
     }
 }
 

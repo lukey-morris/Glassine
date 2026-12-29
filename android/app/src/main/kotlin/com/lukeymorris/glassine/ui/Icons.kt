@@ -17,6 +17,7 @@ object Icons {
     }
 
     val Camera by icon("M4 8h4l1.5-2.5h5L16 8h4v11H4z" + circle(12.0, 13.0, 3.5))
+    val Photos by icon("M4 5h16v14H4zM4 16l4.5-4.5 3.5 3.5 3-3 5 5" + circle(15.5, 8.8, 1.3))
     val Film by icon("M7.5 6h9a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5h-9a1.5 1.5 0 0 1-1.5-1.5v-10a1.5 1.5 0 0 1 1.5-1.5zM10 6V3.5h4V6M6 15h12")
     val Box by icon("M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9")
     val Flask by icon("M9 4h6M10 4v6l-4.5 8.5h13L14 10V4")

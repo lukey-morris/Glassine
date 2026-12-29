@@ -29,6 +29,7 @@ import com.lukeymorris.glassine.core.Film
 import com.lukeymorris.glassine.core.StockGroup
 import com.lukeymorris.glassine.core.arriving
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 private fun matches(name: String, find: String) = find.split(" ").all { name.contains(it, ignoreCase = true) }
 
@@ -172,20 +173,21 @@ fun LoadRollScreen(rollId: Int, back: () -> Unit) {
     val cameras = store.library.emptyCameras(roll)
     var chosen by rememberSaveable { mutableStateOf(cameras.singleOrNull()?.id) }
     var iso by rememberSaveable { mutableStateOf("${roll.shotIso ?: roll.boxIso}") }
+    var loadedOn by rememberSaveable { mutableStateOf<LocalDateTime?>(null) }
     val camera = cameras.firstOrNull { it.id == chosen?.let(store.notebook::current) }
     val n = iso.toIntOrNull() ?: 0
     Page("Load ${roll.film}", back, close = true, actions = {
-        BarAction("Load", camera != null && n > 0) { if (partShot) store.reload(roll, camera!!) else store.load(roll, camera!!, n); back() }
+        BarAction("Load", camera != null && n > 0) { if (partShot) store.reload(roll, camera!!) else store.load(roll, camera!!, n, loadedOn); back() }
     }) { inside ->
         Body(inside) {
             if (cameras.isEmpty()) { item { Empty(Icons.Camera, "No empty ${formatName(roll.format)} camera", "Finish the roll in a camera or take it out first.") }; return@Body }
             item { FilmHead(roll, formatName(roll.format)) }
             item {
-                Group("Empty cameras") {
-                    cameras.forEachIndexed { i, c -> Item(store.library.title(c), modifier = Modifier.semantics { selected = c == camera }, onClick = { chosen = c.id }) { RadioButton(c == camera, null) } }
+                Group(if (cameras.any { it.takesBacks }) "Cameras" else "Empty cameras") {
+                    cameras.forEachIndexed { i, c -> Item(store.library.title(c), store.library.freeBack(c)?.let { "Goes in back $it" }, modifier = Modifier.semantics { selected = c == camera }, onClick = { chosen = c.id }) { RadioButton(c == camera, null) } }
                 }
             }
-            if (!partShot) item { Group { Field("Shoot at ISO", iso, keyboard = KeyboardType.Number) { iso = it } } }
+            if (!partShot) item { Group { Field("Shoot at ISO", iso, keyboard = KeyboardType.Number) { iso = it }; LoadedOn(loadedOn) { loadedOn = it } } }
         }
     }
 }
