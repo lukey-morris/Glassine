@@ -106,21 +106,25 @@ Point a roll at its folder. Glassine lists the images in natural order (`DSCF2.j
 
 ![Matching scans to frames](docs/screenshots/scan-ingest.png)
 
-### Library
-A Lightroom-style view of your photos folder: the folder tree on the left (with each roll's code), thumbnails in the middle and an info panel on the right. Double-click (or press Space) to fill the window with a frame, then swipe or use the arrow keys to move through the roll.
+### Your rolls and their photos
+**Rolls** is the one place for your film and your scans. See it as a **List**, as **Covers** with each roll's best photo, on the **Light table** by stage, or as **Folders** on your disk. The Library that was a page of its own before 1.6 is now part of it.
 
-- **Edit metadata** from the panel: camera, lens, location, film stock, developed by and scanned by for the whole roll, plus a lens and location for just the selected frames (shift- or ⌘-click to select several). **Save & write** puts it straight into the files.
-- **Ratings and picks**: press 1 to 5 for stars, P to pick and X to reject, then filter by them. **Write ratings** puts them into the files for Lightroom.
-- **Edit several frames together**: date, lens, location, filters and notes, here or in a roll's Frames tab (which also covers frames without scans). In the Frames tab, **Delete details** clears what was logged for the frames you picked, with Undo. The frames, their scans and ratings stay.
+Open a roll and its contact sheet shows every scan as cut film. Click a photo to fill the window with it, then swipe or use the arrow keys to move through the roll. To work on photos, tick them, choose **Select**, or shift- or ⌘-click. A panel opens beside the film:
+
+- **Ratings and picks**: press 1 to 5 for stars, P to pick and X to reject, then filter by them. The other frames fade, so the strips stay whole. **Write ratings** puts them into the files for Lightroom.
+- **Edit metadata**: lens, location, date, filters and notes for the photos you selected. **Save and write** puts it straight into the files. Camera, film and lab belong to the whole roll and are in its **Details** tab.
+- **Edit several frames together** in a roll's Frames tab too, which also covers frames without scans. There, **Delete details** clears what was logged for the frames you picked, with Undo. The frames, their scans and ratings stay.
 - **Sync** rescans the photos folder. New images in a roll's folder are added to that roll and matched to frames the same way as the existing ones. Files that have gone missing are listed, and folders of images that don't belong to a roll yet are offered for **Add to a roll**.
 
-![Library](docs/screenshots/library.png)
+![Rolls as covers](docs/screenshots/covers.png)
+
+![Selecting photos on a contact sheet](docs/screenshots/select.png)
 
 ### Stats, comparisons and the map
 - **Stats**: rolls per year, cost per frame, and your most-used film, cameras and lenses.
 - **Compare film**: the same film side by side across cameras, ISOs or labs.
 - **Map**: every frame that has a location. A frame also shows its own small map when you open it, on the computer and in the iPhone app. On the computer, map images come from OpenStreetMap, so it can see which area you look at. Your photos and notes aren't sent.
-- **Change location** on a frame, in the viewer's Details or in the Library opens a map to correct where it was taken. Drag it, click a spot, search for a place or copy another frame on the roll.
+- **Change location** on a frame, in the viewer's Details or the contact sheet's panel, opens a map to correct where it was taken. Drag it, click a spot, search for a place or copy another frame on the roll.
 - **Place search**: start typing in any Location field to find a town, city or suburb. These come with the app and work offline. For a street or landmark, press Enter to search the whole map, which sends what you typed to OpenStreetMap. Choosing a place also puts the frames on the map and its coordinates in your scans, but never replaces a GPS point. You can still type anything you like.
 
 ![Stats](docs/screenshots/stats.png)
@@ -147,11 +151,11 @@ It's for finishing scans. It doesn't turn negatives into positives or remove dus
 Follows your computer's setting by default. Choose Light or Dark in **Settings → Appearance**, or switch with the button at the right of the top line. The accent colour marks what's selected or needs you, and can be Yellow, Green, Red or Purple. The same settings choose the **start page**: where Glassine opens, and where clicking its logo takes you.
 
 ### Import from a lab
-Got your scans back by email? Download them, then **Import…** (or drag the folder or `.zip` onto the Library). Glassine copies the images into a year folder inside your photos folder, keeping the name the lab or you gave the download, files them under the roll you logged (or a new one, for rolls you never logged) and marks it scanned. If the download has `JPEG/` and `TIFF/` subfolders, you choose which to import. The download itself is left as it is, and existing files are never overwritten.
+Got your scans back by email? Download them, then **Rolls → Import scans** (or drag the folder or `.zip` onto the Rolls page). Glassine copies the images into a year folder inside your photos folder, keeping the name the lab or you gave the download, files them under the roll you logged (or a new one, for rolls you never logged) and marks it scanned. If the download has `JPEG/` and `TIFF/` subfolders, you choose which to import. The download itself is left as it is, and existing files are never overwritten.
 
-**Many rolls at once:** when several folders in your photos folder aren't in a roll yet, **Library → Add all to rolls** files them together, one roll each. For folders elsewhere, use **Import → Choose a folder of rolls**. Glassine reads each folder's name, so `25 - Sunny16 Lab PH - Leica M4 - Agfa 200` fills in the lab, camera and film for you to check. It runs in the background, and the bar at the bottom of the window shows how far it is.
+**Many rolls at once:** when several folders in your photos folder aren't in a roll yet, **Rolls → Folders → Add all to rolls** files them together, one roll each. For folders elsewhere, use **Import scans → Choose a folder of rolls**. Glassine reads each folder's name, so `25 - Sunny16 Lab PH - Leica M4 - Agfa 200` fills in the lab, camera and film for you to check. It runs in the background, and the bar at the bottom of the window shows how far it is.
 
-Folders always show their own names in the Library. Use the pencil next to a folder's name to rename it on disk; its rolls and scans stay linked.
+Folders always show their own names under **Rolls → Folders**. Use the pencil next to a folder's name to rename it on disk; its rolls and scans stay linked.
 
 <p align="center"><img src="docs/screenshots/import.png" alt="Import dialog" width="520"></p>
 
@@ -244,7 +248,7 @@ The iPhone and iPad link will go here as soon as it's available. If you'd like t
 4. **Load a roll** from **Cameras**. It gets a roll code (`2026-001`, `2026-002`, …) and your shot ISO.
 5. **Log frames** as you shoot, then **Finish roll**.
 6. Move the roll along as it goes to the lab and comes back, using the buttons on the roll page.
-7. **Library → Import** the lab's scans (or, for scans already in your photos folder, the roll's **Scans tab**: pick the folder, check the matching and save).
+7. **Rolls → Import scans** brings in the lab's scans (or, for scans already in your photos folder, the roll's **Scans tab**: pick the folder, check the matching and save).
 8. **Metadata tab**: preview, then write. Import into Lightroom or digiKam and the film camera, lens and keywords are there.
 
 ### What Glassine touches

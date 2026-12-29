@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { get, post, put, patch, del, enqueue, clientId } from '../api.js';
 import { useLoad, DateTime, Loading, Skeleton, Modal, Fields, ErrorBox, ExpiryBadge, PageHead, Menu, Empty, clean } from '../ui.jsx';
 import { STATUSES, STATUS_LABEL, formatLabel, TYPE_LABEL, stockName, isoLabel, money, toCents, fromCents, todayLocal, nowLocal, filedAt, isAssumed, day, when, plural, focusLabel, MODE_LABEL } from '../format.js';
-import { go, trailTo, toQuery } from '../router.js';
+import { folderLink, go, trailTo, toQuery } from '../router.js';
 import { useFormats } from '../formats.js';
 import ScanSetup from '../ScanSetup.jsx';
 import ExposureList, { FOCUS_FIELD, MODE_FIELD, focusText } from '../Exposures.jsx';
@@ -57,7 +57,7 @@ function Crumbs({ roll }) {
   const to = (q) => { const s = toQuery(q); return `#/rolls${s ? `?${s}` : ''}`; };
   return (
     <nav className="crumbs" aria-label="Breadcrumb">
-      <a href={to(t ? { sort: t.query.sort, dir: t.query.dir } : {})}>Rolls</a>
+      <a href={to(t ? { sort: t.query.sort, dir: t.query.dir, view: t.query.view } : {})}>Rolls</a>
       {t?.label && <><i aria-hidden="true">/</i><a href={to(t.query)}>{t.label}</a></>}
       <i aria-hidden="true">/</i><span aria-current="page">{roll.code || 'No code yet'}</span>
     </nav>
@@ -104,7 +104,7 @@ function RollView({ roll, tab, reload }) {
             {roll.status !== 'scanned' && <button onClick={() => setExporting(true)}>Export contact sheet</button>}
             <a className="btn" href={`/api/export/shots.csv?id=${roll.id}`} download>Export shot log (CSV)</a>
             {roll.code && <a className="btn" href={`#/labels?ids=${roll.id}`}>Print a sleeve label</a>}
-            {roll.folder && <a className="btn" href={`#/library?path=${encodeURIComponent(roll.folder)}`}>Open in Library</a>}
+            {roll.folder && <a className="btn" href={folderLink(roll.folder)}>Show its folder</a>}
           </Menu>
         )}
       </PageHead>
@@ -118,7 +118,6 @@ function RollView({ roll, tab, reload }) {
         <div className="tabs" role="group" aria-label="Roll sections">
           {Object.entries(TABS).map(([k, l]) => <button key={k} className={tab === k ? 'active' : ''} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
         </div>
-        {tab === 'sheet' && roll.folder && roll.scans.length > 0 && <a className="btn" href={`#/library?path=${encodeURIComponent(roll.folder)}`}>Edit in Library</a>}
       </div>
 
       <div className="tab-body">

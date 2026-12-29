@@ -7,7 +7,7 @@ import Rolls from './pages/Rolls.jsx';
 import Roll from './pages/Roll.jsx';
 import Logger from './pages/Logger.jsx';
 import Gear from './pages/Gear.jsx';
-import Library from './pages/Library.jsx';
+import OldLibraryLink from './pages/OldLibraryLink.jsx';
 import Search from './pages/Search.jsx';
 import Settings from './pages/Settings.jsx';
 import Stats from './pages/Stats.jsx';
@@ -30,7 +30,6 @@ const NAV = [
   ['/', 'Cameras'],
   ['/inventory', 'Inventory'],
   ['/rolls', 'Rolls'],
-  ['/library', 'Library'],
   ['/map', 'Map'],
   ['/stats', 'Stats'],
   ['/gear', 'Gear'],
@@ -110,7 +109,7 @@ function Shell({ path, query }) {
   else if ((p = match('/rolls/:id', path))) page = <Roll key={p.id} id={p.id} tab={query.tab} />;
   else if ((p = match('/log/:id', path))) page = <Logger key={p.id} id={p.id} />;
   else if (path === '/gear') page = <Gear tab={query.tab} />;
-  else if (path === '/library') page = <Library query={query} />;
+  else if (path === '/library') page = <OldLibraryLink path={query.path} />;
   else if (path === '/map') page = <Suspense fallback={<Skeleton />}><MapPage /></Suspense>;
   else if (path === '/stats') page = <Stats query={query} />;
   else if (path === '/labels') page = <Labels query={query} />;
@@ -130,7 +129,7 @@ function Shell({ path, query }) {
         </div>
       )}
       <UpdateBanner />
-      <main className={['/map', '/library'].includes(path) && !setup ? 'wide' : ''}>{page}</main>
+      <main className={path === '/map' && !setup ? 'wide' : ''}>{page}</main>
       <StatusBar onShown={setBusy} />
       <Toasts />
     </div>

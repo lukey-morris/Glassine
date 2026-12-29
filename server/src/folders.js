@@ -27,7 +27,7 @@ function checkName(name) {
   if (typeof name !== 'string' || !name.trim()) throw badRequest('Type a name for the folder');
   const n = name.trim();
   if (/[/\\:\x00-\x1f]/.test(n) || (process.platform === 'win32' && /[*?"<>|]|\.$/.test(n))) throw badRequest("A folder name can't have / \\ or : in it");
-  if (/^[.@]/.test(n)) throw badRequest("Start the name with a letter or number. Folders starting with . or @ are hidden from the Library.");
+  if (/^[.@]/.test(n)) throw badRequest("Start the name with a letter or number. Folders starting with . or @ are hidden.");
   if (Buffer.byteLength(n) > 255) throw badRequest('That name is too long');
   return n;
 }
@@ -38,7 +38,7 @@ export function renameFolder(db, root, folder, newName) {
   if (!from) throw badRequest("The photos folder itself can't be renamed here");
   const name = checkName(newName);
   const abs = safeResolve(root, from);
-  if (!fs.statSync(abs, { throwIfNoEntry: false })?.isDirectory()) throw notFound('That folder is no longer there. Press Sync to refresh the Library.');
+  if (!fs.statSync(abs, { throwIfNoEntry: false })?.isDirectory()) throw notFound('That folder is no longer there. Press Sync to refresh your folders.');
   const parent = path.dirname(abs), old = path.basename(abs);
   if (name === old) return { from, to: from };
   const clash = fs.readdirSync(parent).find((n) => plain(n) === plain(name) && plain(n) !== plain(old));

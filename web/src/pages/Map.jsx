@@ -177,7 +177,7 @@ function MapView({ data, reload, found, onWrong }) {
             ))}
           </div>
         )}
-        {!frames.length && !data.places.length && <div className="card"><Empty icon="pin" action={<a className="btn" href="#/library">Open the Library</a>}>Give frames a location, from the Library or the shot logger, and they'll show up here.</Empty></div>}
+        {!frames.length && !data.places.length && <div className="card"><Empty icon="pin" action={<a className="btn" href="#/rolls">Open your rolls</a>}>Give frames a location, on a roll's contact sheet or in the shot logger, and they'll show up here.</Empty></div>}
         <p className="muted small">The map comes from OpenFreeMap, so it sees which area you look at. Your photos and notes stay on this computer.</p>
       </aside>
     </div>
