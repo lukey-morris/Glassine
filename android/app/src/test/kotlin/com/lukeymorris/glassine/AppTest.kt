@@ -1168,6 +1168,21 @@ class AppTest {
         picture("2-narrow")
     }
 
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun `names three film backs on a small phone with large text`() {
+        on = "backs-small-"
+        RuntimeEnvironment.setFontScale(1.6f)
+        loaded()
+        val store = context.store
+        ui.runOnUiThread {
+            store.purchase(null, store.library.stocks[0].id, "35mm", 36, 2, 1, null, null, null)
+            store.changeGear(Gear.CAMERAS, store.library.cameras[0].id, mapOf("backs" to value(1)))
+            repeat(2) { store.load(store.library.inStock[0], store.library.cameras[0], 400) }
+        }
+        ui.waitForIdle()
+        picture("1")
+        assertEquals(listOf(true, true, true), listOf("A", "B", "C").map { there("Back $it, Ilford HP5 Plus, 0 shot") })
+    }
+
     @Test fun `exports the shot log`() {
         loaded()
         tap("Log shot 1")

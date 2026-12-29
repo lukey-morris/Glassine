@@ -114,7 +114,7 @@ private struct BacksField: View {
                 Toggle("Takes film backs", isOn: Binding(get: { on }, set: { v in
                     refused = !v && rolls > 1
                     if !refused { on = v }
-                })).accessibilityIdentifier("backs")
+                })).tint(Color.amber).accessibilityIdentifier("backs")
             } footer: {
                 if refused { Text("Finish or take out the other rolls first.").foregroundStyle(.red) } else { Text("Lets you load more than one roll at a time.") }
             }

@@ -293,7 +293,8 @@ final class GlassineUITests: XCTestCase {
         for _ in 0..<10 where !(taken.exists && taken.isHittable) { from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -140)), withVelocity: .slow, thenHoldForDuration: 0.2) }
         XCTAssertTrue(taken.exists, app.debugDescription)
         shot("b6-taken")
-        XCTAssertTrue(app.buttons["choosePhoto"].exists || { app.swipeUp(); return app.buttons["choosePhoto"].waitForExistence(timeout: 3) }(), app.debugDescription)
+        for _ in 0..<14 where !app.buttons["choosePhoto"].exists { from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -140)), withVelocity: .slow, thenHoldForDuration: 0.2) }
+        XCTAssertTrue(app.buttons["choosePhoto"].exists, app.debugDescription)
         if app.navigationBars.buttons["Cancel"].exists { app.navigationBars.buttons["Cancel"].firstMatch.tap() }
 
         // Turning it off would leave a roll with nowhere to be.

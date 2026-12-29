@@ -12,6 +12,7 @@ struct RollView: View {
     /// Closes the roll where it's shown beside the cameras.
     var close: (() -> Void)?
     @State private var width: CGFloat = 0
+    @ScaledMetric(relativeTo: .subheadline) private var backWidth: CGFloat = 104 // so the letter still shows in large text
     @State private var swapped: Int? // to another film back of the same camera
     @State private var asking: OtherSetting?
     @State private var typed: (apertures: [Double], shutters: [String]) = ([], []) // from Other…, so they stay on the dials
@@ -126,7 +127,7 @@ struct RollView: View {
     private func backs(_ camera: Camera, on roll: Roll) -> some View {
         let all = store.library.rolls(in: camera)
         if all.count > 1 {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12)], spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: backWidth), spacing: 12)], spacing: 8) {
                 ForEach(all) { r in
                     let on = r.id == roll.id
                     Button { swap(to: r) } label: {

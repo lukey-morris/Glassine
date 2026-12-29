@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.*
@@ -22,6 +23,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -110,8 +112,9 @@ private fun Backs(rolls: List<Roll>, on: Roll) {
     if (rolls.size < 2) return
     val nav = LocalNav.current
     val colours = MaterialTheme.colorScheme
+    val across = if (LocalDensity.current.fontScale > 1.3f) 2 else 3 // so the letter still shows in large text
     Column(Modifier.padding(bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 3) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = across) {
             for (r in rolls) {
                 val here = r.id == on.id
                 Row(
@@ -130,7 +133,7 @@ private fun Backs(rolls: List<Roll>, on: Roll) {
                     }
                 }
             }
-            repeat((3 - rolls.size % 3) % 3) { if (rolls.size > 3) Spacer(Modifier.weight(1f)) }
+            repeat((across - rolls.size % across) % across) { if (rolls.size > across) Spacer(Modifier.weight(1f)) }
         }
         Faint("Back ${on.back} is on the camera.")
     }
@@ -204,7 +207,7 @@ private fun Controls(rollId: Int, roll: Roll, lib: Library) {
                 if (store.settings.vibrate) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             },
             Modifier.fillMaxWidth().heightIn(min = if (high < 640.dp) 56.dp else 68.dp), shape = RoundedCornerShape(18.dp),
-        ) { Text("Log shot ${roll.nextNumber}${roll.back?.let { " on back $it" } ?: ""}", style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp, fontWeight = FontWeight.SemiBold)) }
+        ) { Text("Log shot ${roll.nextNumber}${roll.back?.let { " on back $it" } ?: ""}", textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp, fontWeight = FontWeight.SemiBold)) }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             val mine = roll.shots.firstOrNull { it.clientId == undo }
             Act("Undo", enabled = mine != null) { store.delete(mine!!, roll); undo = null }
