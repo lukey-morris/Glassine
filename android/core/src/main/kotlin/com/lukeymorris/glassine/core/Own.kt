@@ -37,8 +37,8 @@ fun Notebook.canTake(lib: Library) = lib.adds != null || !hasOwn
 
 fun Notebook.addLens(name: String, maxAperture: Double?, serial: String?): Int =
     addOwn(mapOf("kind" to value("lenses"), "name" to value(name), "max_aperture" to value(maxAperture), "serial" to value(serial)))
-fun Notebook.addCamera(name: String, format: String, lensId: Int?, serial: String?): Int =
-    addOwn(mapOf("kind" to value("cameras"), "name" to value(name), "format" to value(format), "default_lens_id" to value(lensId), "log_mode" to value("frames"), "serial" to value(serial)))
+fun Notebook.addCamera(name: String, format: String, lensId: Int?, serial: String?, backs: Boolean = false): Int =
+    addOwn(mapOf("kind" to value("cameras"), "name" to value(name), "format" to value(format), "default_lens_id" to value(lensId), "log_mode" to value("frames"), "serial" to value(serial)) + if (backs) mapOf("backs" to value(1)) else emptyMap())
 
 /** The film's id, adding it if it isn't in the library yet. */
 fun Notebook.film(f: Film): Int = library.stocks.firstOrNull { it.name.equals(f.title, ignoreCase = true) }?.id
@@ -66,7 +66,7 @@ fun Notebook.paired(with: String) {
     home = with
 }
 /** What's added from now on waits here for the next computer. */
-fun Notebook.unpaired(from: String) { home = from; synced = synced.copy(adds = null) }
+fun Notebook.unpaired(from: String) { home = from; synced = synced.copy(adds = null, backs = null) }
 
 /** The parts of a library that were added on the phone. */
 internal class Own(val cameras: List<Camera>, val lenses: List<Lens>, val stocks: List<Stock>, val barcodes: List<Barcode>, val rolls: List<Roll>) {
@@ -105,7 +105,7 @@ internal fun addItem(f: Fields, lib: Library): Library {
     val id = f.int("own_id") ?: return lib
     val name = f.text("name") ?: return lib
     return when (f.text("kind")) {
-        "cameras" -> lib.copy(cameras = (lib.cameras + Camera(id, name, f.text("format") ?: "35mm", f.int("default_lens_id"), f.text("log_mode") ?: "frames", f.text("serial"), f.int("archived"))).sortedBy { it.name.lowercase() })
+        "cameras" -> lib.copy(cameras = (lib.cameras + Camera(id, name, f.text("format") ?: "35mm", f.int("default_lens_id"), f.text("log_mode") ?: "frames", f.text("serial"), f.int("archived"), f.int("backs"))).sortedBy { it.name.lowercase() })
         "lenses" -> lib.copy(lenses = (lib.lenses + Lens(id, name, f["max_aperture"]?.asDouble, null, f.text("serial"), f.int("archived"))).sortedBy { it.name.lowercase() })
         "stocks" -> {
             val maker = f.text("manufacturer") ?: ""
@@ -125,7 +125,7 @@ internal fun addRoll(f: Fields, lib: Library): Library {
             exposures = f.int("exposures"), status = status, cameraId = f.int("camera_id"), shotIso = f.int("shot_iso"), loadedOn = f.text("loaded_on"), expiresOn = f.text("expires_on"),
             logMode = f.text("log_mode") ?: "frames", storage = f.text("storage"), lab = f.text("lab"), finishedOn = f.text("finished_on"), sentOn = f.text("sent_on"), returnedOn = f.text("returned_on"),
             frames = if (status == "in_stock") null else emptyList(), purchasedOn = f.text("purchased_on"), priceCents = f.int("price_cents"), devCostCents = f.int("dev_cost_cents"),
-            scannedOn = f.text("scanned_on"), segments = Segment.parse(f.text("cameras")),
+            scannedOn = f.text("scanned_on"), segments = Segment.parse(f.text("cameras")), back = f.text("back"),
         ),
         lib,
     )
@@ -159,7 +159,7 @@ internal fun Notebook.offer() {
             "only" to only(own.lenses.count { it.name.equals(l.name, ignoreCase = true) })))
     } + own.cameras.map { c ->
         Change(Kind.ADD, mapOf("own_id" to value(c.id), "kind" to value("cameras"), "name" to value(c.name), "format" to value(c.format), "default_lens_id" to value(c.defaultLensId), "log_mode" to value(c.logMode),
-            "serial" to value(c.serial), "archived" to value(c.archived), "only" to only(own.cameras.count { it.name.equals(c.name, ignoreCase = true) && it.format == c.format })))
+            "serial" to value(c.serial), "archived" to value(c.archived), "backs" to value(c.backs), "only" to only(own.cameras.count { it.name.equals(c.name, ignoreCase = true) && it.format == c.format })))
     } + own.stocks.map { s ->
         val maker = s.manufacturer ?: ""
         Change(Kind.ADD, mapOf("own_id" to value(s.id), "kind" to value("stocks"), "manufacturer" to value(maker), "name" to value(s.name.removePrefix("$maker ")), "box_iso" to value(s.boxIso), "film_type" to value(s.type), "process" to value(s.process)))
@@ -173,7 +173,7 @@ internal fun Notebook.offer() {
         listOf(Change(Kind.ROLL, mapOf("own_id" to value(r.id), "stock_id" to value(r.stockId), "format" to value(r.format), "exposures" to value(r.exposures), "status" to value(r.status), "camera_id" to value(r.cameraId),
             "shot_iso" to value(r.shotIso), "loaded_on" to value(r.loadedOn), "expires_on" to value(r.expiresOn), "log_mode" to value(r.logMode), "storage" to value(r.storage), "lab" to value(r.lab),
             "finished_on" to value(r.finishedOn), "sent_on" to value(r.sentOn), "returned_on" to value(r.returnedOn), "purchased_on" to value(r.purchasedOn), "price_cents" to value(r.priceCents),
-            "dev_cost_cents" to value(r.devCostCents), "scanned_on" to value(r.scannedOn), "cameras" to value(r.segments?.let(Segment::text))))) +
+            "dev_cost_cents" to value(r.devCostCents), "scanned_on" to value(r.scannedOn), "cameras" to value(r.segments?.let(Segment::text)), "back" to value(r.back)))) +
             r.shots.flatMap { f ->
                 listOf(Change(Kind.FRAME, ref(r) + f.fields)) + (f.exposures ?: emptyList()).map { Change(Kind.EXPOSURE, ref(r) + it.fields + ("number" to value(f.number))) }
             }

@@ -2,6 +2,7 @@ package com.lukeymorris.glassine.core
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import java.time.LocalDateTime
 
 // Anything added to these needs a default. The phone reads back copies saved by earlier versions, and one it
 // can't read may hold unsent shots.
@@ -15,8 +16,11 @@ data class Camera(
     @SerialName("log_mode") val logMode: String = "frames",
     val serial: String? = null,
     val archived: Int? = null,
+    /** 1 when it takes film backs, so it can hold more than one roll. */
+    val backs: Int? = null,
 ) {
     val isArchived get() = archived == 1
+    val takesBacks get() = backs == 1
 }
 
 @Serializable
@@ -176,8 +180,17 @@ data class Roll(
     @SerialName("scanned_on") val scannedOn: String? = null,
     /** Set once the roll has been taken out part-shot. */
     val segments: List<Segment>? = null,
+    /** The film back it's in, "A" or "B", in a camera that takes them. */
+    val back: String? = null,
 ) {
     val shots get() = frames ?: emptyList()
+    /** Where the time of a frame without one starts: its own day if that's known, else the frame before it, else when the roll was loaded. */
+    fun likelyTime(of: Frame, now: LocalDateTime): LocalDateTime {
+        val before = shots.lastOrNull { it.number < of.number && LocalTime.parse(it.takenAt) != null }?.takenAt
+        return LocalTime.parse(of.takenAt?.let { it.take(10) + "T12:00:00" }) ?: LocalTime.parse(before) ?: LocalTime.parse(loadedOn) ?: now
+    }
+    /** When it was last shot, or loaded. */
+    internal val used get() = maxOf(shots.mapNotNull { it.takenAt }.maxOrNull() ?: "", loadedOn ?: "").replace(' ', 'T')
     val nextNumber get() = (shots.maxOfOrNull { it.number } ?: 0) + 1
 
     internal val shotDay get() = loadedOn ?: finishedOn ?: sentOn ?: returnedOn ?: purchasedOn ?: ""
@@ -215,6 +228,8 @@ data class Library(
     val adds: Int? = null,
     /** Set when the computer sends contact sheets. */
     val sheets: Int? = null,
+    /** Set when the computer takes more than one roll in a camera with film backs. */
+    val backs: Int? = null,
 ) {
     /** Rolls that have been in a camera. */
     internal val shot get() = loaded + (parked ?: emptyList()) + (developing ?: emptyList())
@@ -239,12 +254,29 @@ data class Library(
 
     fun camera(id: Int?) = cameras.firstOrNull { it.id == id }
     fun lens(id: Int?) = lenses.firstOrNull { it.id == id }
-    fun rollIn(camera: Camera) = loaded.firstOrNull { it.cameraId == camera.id }
+    /** What's in a camera: one roll, or one for each film back. */
+    fun rollsIn(camera: Camera): List<Roll> {
+        val all = loaded.filter { it.cameraId == camera.id }
+        return if (camera.takesBacks) all.sortedWith(compareBy({ it.back ?: "~" }, { it.id })) else all
+    }
+    /** The roll in a camera. With film backs, the one used last. */
+    fun rollIn(camera: Camera): Roll? = if (camera.takesBacks) rollsIn(camera).maxByOrNull { it.used } else loaded.firstOrNull { it.cameraId == camera.id }
+
+    /** Whether film backs can be turned on. An older computer would refuse the second roll. */
+    val canUseBacks get() = adds == null || backs != null
+
+    /** The letter for a roll going into a camera: the one asked for if it's free, else the first that is. Null for a camera without film backs. */
+    fun freeBack(camera: Camera, roll: Int? = null, want: String? = null): String? {
+        if (!camera.takesBacks) return null
+        val used = rollsIn(camera).filter { it.id != roll }.mapNotNull { it.back }
+        return if (want != null && want !in used) want else ('A'..'Z').map { "$it" }.firstOrNull { it !in used }
+    }
 
     /** Gear to choose from: not archived, or already in use here. */
     val camerasInUse get() = cameras.filter { !it.isArchived || rollIn(it) != null }
     fun lensesInUse(including: Int? = null) = lenses.filter { !it.isArchived || it.id == including }
-    fun emptyCameras(roll: Roll) = cameras.filter { !it.isArchived && it.format == roll.format && rollIn(it) == null }
+    /** The cameras a roll can go in: empty, or with film backs. */
+    fun emptyCameras(roll: Roll) = cameras.filter { !it.isArchived && it.format == roll.format && (it.takesBacks || rollIn(it) == null) }
 
     /** The name, with the serial number when there are two of the same. */
     fun title(c: Camera) = title(c.name, c.serial, cameras.count { it.name == c.name })

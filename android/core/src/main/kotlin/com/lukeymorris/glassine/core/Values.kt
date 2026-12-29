@@ -29,5 +29,6 @@ object Ids {
 object LocalTime {
     private val format = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss")
     fun text(t: LocalDateTime): String = t.format(format)
-    fun parse(s: String?): LocalDateTime? = s?.let { runCatching { LocalDateTime.parse(it.take(19).replace(' ', 'T'), format) }.getOrNull() }
+    /** One typed on the computer has no seconds. */
+    fun parse(s: String?): LocalDateTime? = s?.let { runCatching { LocalDateTime.parse(it.take(19).replace(' ', 'T').let { t -> if (t.length == 16) "$t:00" else t }, format) }.getOrNull() }
 }

@@ -2,13 +2,13 @@ package com.lukeymorris.glassine.core
 
 /**
  * The shot log as a spreadsheet: one line for every exposure. The desktop app writes the same columns (server/src/csv.js),
- * and after them the ones only it knows: rating, flag and scans. The iPhone app's is ios/Core's Csv.swift.
+ * with the ones only it knows (rating, flag and scans) before the serial numbers. The iPhone app's is ios/Core's Csv.swift.
  */
 object ShotLog {
     internal val columns = listOf(
         "Roll", "Film", "Film type", "Process", "Box ISO", "Shot at ISO", "Format", "Camera", "Lens", "Frame", "Exposure", "Taken",
         "Aperture", "Shutter", "Exposure compensation", "Exposure mode", "Focus distance (m)", "Filter", "Place", "Latitude", "Longitude", "Notes", "Carried over",
-        "Loaded", "Finished", "Lab", "Sent to lab", "Developed", "Scanned",
+        "Loaded", "Finished", "Lab", "Sent to lab", "Developed", "Scanned", "Camera serial", "Lens serial",
     )
     private val types = mapOf("bw" to "Black and white", "colour_neg" to "Colour negative", "slide" to "Slide")
     private val formats = mapOf("sheet" to "Sheet", "half_frame" to "Half frame")
@@ -25,19 +25,20 @@ object ShotLog {
             val film = Film.all.firstOrNull { it.title == r.film }
             val about = listOf(r.code ?: "", words(r.film), types[stock?.type ?: film?.type] ?: "", stock?.process ?: film?.process ?: "", "${r.boxIso}", "${r.shotIso ?: r.boxIso}", words(formats[r.format] ?: r.format))
             val dates = listOf(day(r.loadedOn), day(r.finishedOn), if (r.lab == "home") "Home" else words(r.lab), day(r.sentOn), day(r.returnedOn), day(r.scannedOn))
-            if (r.shots.isEmpty()) lines += about + words(lib.camera(r.cameraId ?: r.segments?.lastOrNull()?.cameraId)?.name) + List(15) { "" } + dates
+            val usual = lib.camera(r.cameraId ?: r.segments?.lastOrNull()?.cameraId)
+            if (r.shots.isEmpty()) lines += about + words(usual?.name) + List(15) { "" } + dates + words(usual?.serial) + ""
             for (f in r.shots) {
                 val camera = lib.camera(r.cameraAt(f.number))
                 val first = ExtraExposure(f.clientId, f.lensId, f.aperture, f.shutter, focus = f.focus, exposureMode = f.exposureMode, filter = f.filter, notes = f.notes)
                 (listOf(first) + (f.exposures ?: emptyList())).forEachIndexed { i, e ->
                     // Frames without a lens of their own were shot with the camera's usual one.
-                    val lens = lib.lens(e.lensId ?: f.lensId ?: camera?.defaultLensId)?.name
+                    val lens = lib.lens(e.lensId ?: f.lensId ?: camera?.defaultLensId)
                     val assumed = if (i == 0) (f.assumed ?: "").split(",").filter { it.isNotEmpty() }.joinToString(", ") { if (it == "lens_id") "lens" else it } else ""
                     lines += about + listOf(
-                        words(camera?.name), words(lens), "${f.number}", "${i + 1}", (f.takenAt ?: "").replace('T', ' ').take(16),
+                        words(camera?.name), words(lens?.name), "${f.number}", "${i + 1}", (f.takenAt ?: "").replace('T', ' ').take(16),
                         number(e.aperture), shutter(e.shutter), if (i == 0) number(f.exposureComp) else "", modes[e.exposureMode] ?: "", if (e.focus == "inf") "∞" else e.focus ?: "",
                         words(e.filter), words(f.location), number(f.lat), number(f.lng), words(e.notes), assumed,
-                    ) + dates
+                    ) + dates + words(camera?.serial) + words(lens?.serial)
                 }
             }
         }
