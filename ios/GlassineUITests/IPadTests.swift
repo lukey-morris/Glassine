@@ -147,7 +147,7 @@ final class IPadTests: XCTestCase {
         app.launchEnvironment["LOADING"] = "0"
         app.launchEnvironment["DEMO"] = "1"
         app.launch()
-        let camera = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nikon FM2'")).firstMatch
+        let camera = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Kodak Gold 200, Nikon FM2, ISO'")).firstMatch
         XCTAssertTrue(camera.waitForExistence(timeout: 20), app.debugDescription)
         camera.tap()
         XCTAssertTrue(app.buttons["logShot"].waitForExistence(timeout: 10), app.debugDescription)

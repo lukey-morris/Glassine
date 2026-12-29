@@ -11,8 +11,20 @@ final class GlassineUITests: XCTestCase {
         add(a)
     }
 
+    /// The tabs that aren't open are listed too, so one that can be tapped goes first.
     func labelled(_ text: String, in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).matching(NSPredicate(format: "elementType IN %@", [XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.staticText.rawValue])).firstMatch
+        let all = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).matching(NSPredicate(format: "elementType IN %@", [XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.staticText.rawValue]))
+        return all.allElementsBoundByIndex.first { $0.isHittable } ?? all.firstMatch
+    }
+
+    /// Waits for one that can be tapped, not one in a tab that isn't open.
+    func onScreen(_ all: XCUIElementQuery, line: UInt = #line) -> XCUIElement {
+        for _ in 0..<16 {
+            if let e = all.allElementsBoundByIndex.first(where: { $0.isHittable }) { return e }
+            usleep(500_000)
+        }
+        XCTFail("nothing on screen matches", line: line)
+        return all.firstMatch
     }
 
     /// Taps until what should open is there. The simulator on GitHub sometimes drops a tap; "Tapped again" in the log shows when.
@@ -63,9 +75,7 @@ final class GlassineUITests: XCTestCase {
         find.typeText("Gold 200")
         tap(labelled("Kodak Gold 200", in: app), toOpen: app.navigationBars["Add film"], in: app)
         reach(app.buttons["Add 1 roll"], in: app)
-        let gold = labelled("Kodak Gold 200", in: app)
-        XCTAssertTrue(gold.waitForExistence(timeout: 8), app.debugDescription)
-        gold.tap()
+        onScreen(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Kodak Gold 200, 1 roll'"))).tap()
         let log = app.buttons["logShot"]
         tap(app.navigationBars.buttons["Load"], toOpen: log, in: app)
         let ask = system.alerts.buttons["Allow While Using App"]
@@ -113,7 +123,7 @@ final class GlassineUITests: XCTestCase {
         for _ in 0..<3 where !used.waitForExistence(timeout: 2) { app.swipeUp() } // off the bottom of a small screen
         XCTAssertTrue(used.exists, app.debugDescription)
         XCTAssertFalse(app.buttons["sync"].exists, "there's nothing to sync with")
-        tap(app.buttons["Settings"].firstMatch, toOpen: app.navigationBars["Settings"], in: app)
+        tap(onScreen(app.buttons.matching(identifier: "Settings")), toOpen: app.navigationBars["Settings"], in: app)
         reach(labelled("Computer", in: app), in: app) // off the bottom of a small screen
         XCTAssertTrue(app.buttons["Scan the code"].waitForExistence(timeout: 8), app.debugDescription)
         shot("1i-pair")
@@ -279,9 +289,7 @@ final class GlassineUITests: XCTestCase {
 
         // An empty camera: load film, then log.
         app.buttons["Load film"].firstMatch.tap()
-        let film = labelled("Ilford HP5 Plus", in: app)
-        XCTAssertTrue(film.waitForExistence(timeout: 5), app.debugDescription)
-        film.tap()
+        onScreen(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ilford HP5 Plus, ' AND NOT identifier BEGINSWITH 'stock-'"))).tap()
         shot("3-load")
         app.navigationBars.buttons["Load"].tap()
         let log = app.buttons["logShot"]
@@ -371,8 +379,7 @@ final class GlassineUITests: XCTestCase {
         app.buttons["Save"].tap()
 
         app.navigationBars.buttons.firstMatch.tap() // back
-        let sync = app.buttons["sync"]
-        XCTAssertTrue(sync.waitForExistence(timeout: 5))
+        let sync = onScreen(app.buttons.matching(identifier: "sync"))
         expectation(for: NSPredicate(format: "label == 'Synced'"), evaluatedWith: sync)
         waitForExpectations(timeout: 40)
         sync.tap()
@@ -460,7 +467,7 @@ final class GlassineUITests: XCTestCase {
         waitForExpectations(timeout: 40)
         shot("14-stats")
 
-        tap(app.buttons["Settings"].firstMatch, toOpen: app.navigationBars["Settings"], in: app)
+        tap(onScreen(app.buttons.matching(identifier: "Settings")), toOpen: app.navigationBars["Settings"], in: app)
         shot("15-settings")
         labelled("Appearance", in: app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         tap(app.buttons["Dark"], toOpen: labelled("Appearance, Dark", in: app), in: app)
@@ -479,7 +486,7 @@ final class GlassineUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.navigationBars["Stock"].waitForExistence(timeout: 20), app.debugDescription)
         shot("18-opens-on-stock")
-        tap(app.buttons["Settings"].firstMatch, toOpen: app.navigationBars["Settings"], in: app)
+        tap(onScreen(app.buttons.matching(identifier: "Settings")), toOpen: app.navigationBars["Settings"], in: app)
         XCTAssertEqual(app.switches["Save location with shots"].value as? String, "0")
         reach(app.buttons["Export as a spreadsheet (CSV)"], in: app)
         XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 15), app.debugDescription)
