@@ -176,7 +176,7 @@ export default async function fileRoutes(app, { db, config, exiftool, activity, 
     return st && crypto.createHash('sha1').update(`${rel}|${st.mtimeMs}|${st.size}`).digest('hex').slice(0, 16);
   };
 
-  /** Make the Library's previews ahead of time, so new folders open quickly. */
+  /** Make previews ahead of time, so new folders open quickly. */
   previews.prepare = async (paths) => {
     if (!paths.length) return;
     const job = activity.start('Making previews', paths.length);

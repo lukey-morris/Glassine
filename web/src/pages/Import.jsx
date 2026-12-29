@@ -40,7 +40,7 @@ export default function ImportDialog({ source: initialSource, inPlace, rollId, o
         {inPlace == null && (
           <div className="card stack">
             <div className="section-label" style={{ margin: 0 }}>1. Scans from the lab</div>
-            {!source && <p className="muted small" style={{ margin: 0 }}>Download the lab's scans (a folder, or the .zip from their email), then choose it here{desktop ? ' or drop it on the Library' : ''}. Glassine copies the images into your photos folder and leaves the download as it is.</p>}
+            {!source && <p className="muted small" style={{ margin: 0 }}>Download the lab's scans (a folder, or the .zip from their email), then choose it here{desktop ? ' or drop it on the Rolls page' : ''}. Glassine copies the images into your photos folder and leaves the download as it is.</p>}
             {desktop ? (
               <div className="row">
                 <button onClick={() => choose('folder')}>Choose folder</button>

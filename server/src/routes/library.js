@@ -1,4 +1,4 @@
-// Library: a Lightroom-style view of the photos folder, plus Sync (rescan) and
+// The photos folder: its folders and what's in them, plus Sync (rescan) and
 // Import (copy a lab's scans into the photos folder and file them under a roll).
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
@@ -259,7 +259,7 @@ async function openImportSource(db, root, b, rollId) {
     if (!src.folders.some((f) => f.folder === (b.folder ?? src.folders[0].folder))) throw badRequest('Unknown folder in the import');
     const resolved = path.resolve(b.source), rootAbs = path.resolve(root);
     if (!src.zip && (resolved === rootAbs || resolved.startsWith(rootAbs + path.sep))) {
-      throw badRequest('That folder is already in your photos folder. Open it in the Library and use "Add to a roll" instead.');
+      throw badRequest('That folder is already in your photos folder. Find it in Folders on the Rolls page and use "Add to a roll" instead.');
     }
   } catch (e) { src.zip?.close(); throw e; }
   return { src, inPlace: null };
@@ -285,7 +285,7 @@ export default async function libraryRoutes(app, { db, config, backups, activity
     latest = run;
     return run;
   }
-  /** After an import: checking a big library can take a while, so only the Library page waits for it. */
+  /** After an import: checking a big library can take a while, so only the Rolls page's folders wait for it. */
   function syncSoon() {
     if (!cache) return;
     cache = null;
@@ -300,7 +300,7 @@ export default async function libraryRoutes(app, { db, config, backups, activity
     return respond(c?.root === root ? c : await sync());
   });
 
-  app.post('/api/library/sync', async () => activity.run('Checking the photos folder', null, async () => respond(await sync()), () => 'Library is up to date'));
+  app.post('/api/library/sync', async () => activity.run('Checking the photos folder', null, async () => respond(await sync()), () => 'Your folders are up to date'));
 
   // Images in one folder, with what the catalogue knows about each.
   app.get('/api/library/folder', async (req) => {
@@ -478,7 +478,7 @@ export default async function libraryRoutes(app, { db, config, backups, activity
         job.set({ done: upTo });
         await new Promise((f) => setImmediate(f)); // let the rest of the app have a turn
       }
-      job.set({ detail: 'Refreshing the Library' });
+      job.set({ detail: 'Refreshing your folders' });
       await sync();
       const text = `Imported ${ok.length} folder${ok.length === 1 ? '' : 's'}${failed.length ? `, ${failed.length} couldn't be imported` : ''}`;
       if (ok.length) job.finish(text, { ok, failed }); else job.fail(text, { ok, failed });

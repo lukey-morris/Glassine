@@ -149,7 +149,12 @@ test('bulk edit sets only what changed, appends notes, and frames can be added w
 
 test('stars and flags are written on their own, and an unrated file keeps its own stars', async () => {
   const file = path.join(ctx.photos, 'swap', 'S11.jpg');
-  const get = async () => (await ctx.call('GET', '/api/library/folder?path=swap')).body.images.map((i) => i.scan);
+  const get = async () => {
+    const scans = (await ctx.call('GET', '/api/library/folder?path=swap')).body.images.map((i) => i.scan);
+    const onSheet = (await ctx.call('GET', `/api/rolls/${scans[0].roll_id}`)).body.scans;
+    for (const x of scans) assert.equal(onSheet.find((o) => o.id === x.id).rating_pending, x.rating_pending, 'the contact sheet agrees');
+    return scans;
+  };
   let [a, b] = await get();
   await ctx.call('POST', '/api/frames/bulk', { frame_ids: [a.frame_id], set: { rating: 4, flag: 1 } });
   [a, b] = await get();

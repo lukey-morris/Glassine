@@ -39,12 +39,15 @@ export function useRoute() {
   return route;
 }
 
+/** A folder of scans, on the Rolls page. '' is the photos folder itself. */
+export const folderLink = (path) => `#/rolls?view=folders&path=${encodeURIComponent(path)}`;
+
 export const go = (to) => { location.hash = to; };
 
 /** The page Glassine opens on, and where its logo goes. Chosen in Settings. */
-export const START_PAGES = [['/', 'Cameras'], ['/inventory', 'Inventory'], ['/rolls', 'Rolls'], ['/library', 'Library'], ['/map', 'Map'], ['/stats', 'Stats']];
+export const START_PAGES = [['/', 'Cameras'], ['/inventory', 'Inventory'], ['/rolls', 'Rolls'], ['/map', 'Map'], ['/stats', 'Stats']];
 export function startPage() {
-  const saved = localStorage.getItem('startPage');
+  const saved = localStorage.getItem('startPage')?.replace('/library', '/rolls'); // the Library became part of Rolls in 1.6
   return START_PAGES.some(([to]) => to === saved) ? saved : '/';
 }
 export const setStartPage = (to) => localStorage.setItem('startPage', to);

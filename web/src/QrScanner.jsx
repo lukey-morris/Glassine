@@ -15,12 +15,12 @@ export function ScanLabelButton() {
   return (
     <>
       <button onClick={() => setOpen(true)}>Scan a label</button>
-      {open && <Scanner onClose={() => setOpen(false)} />}
+      {open && <LabelScanner onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function Scanner({ onClose }) {
+export function LabelScanner({ onClose }) {
   const [other, setOther] = useState(false);
   const read = async (image) => {
     const { default: jsQR } = await import('jsqr');

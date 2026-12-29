@@ -4,6 +4,7 @@ import { STATUSES, STATUS_DATE_FIELD, nextStatuses, expiredSuggestion, expirySta
 import { withEdit } from './edits.js';
 import { attachExposures } from './frames.js';
 import { cameraSegments, isFull, settleBack } from '../cameras.js';
+import { ratingKey } from '../tags.js';
 import { withRecipe } from './recipes.js';
 import { checkFormat } from './formats.js';
 import { shotLog } from '../csv.js';
@@ -141,9 +142,12 @@ export default async function rollRoutes(app, { db }) {
     const frames = db.prepare(`SELECT f.*, l.name AS lens_name FROM frame f LEFT JOIN lens l ON l.id = f.lens_id
       WHERE f.roll_id = ? ORDER BY f.number`).all(roll.id);
     attachExposures(db, roll.id, frames);
-    const scans = db.prepare(`SELECT id, frame_id, path, kind, exif_written_at, original_name, original_exif IS NOT NULL AS has_original_exif,
+    const scans = db.prepare(`SELECT id, frame_id, path, kind, exif_written_at, rating_written, original_name, original_exif IS NOT NULL AS has_original_exif,
         (SELECT edit FROM scan_edit WHERE scan_id = scan_file.id) AS edit
       FROM scan_file WHERE roll_id = ? ORDER BY path`).all(roll.id).map(withEdit);
+    // Stars and flags given since they were last written to the file.
+    const rated = new Map(frames.map((f) => [f.id, ratingKey(f)]));
+    for (const s of scans) { const k = rated.get(s.frame_id) ?? null; s.rating_pending = k !== null && k !== s.rating_written; }
     const events = db.prepare('SELECT * FROM roll_event WHERE roll_id = ? ORDER BY at, id').all(roll.id);
     const camera = roll.camera_id ? db.prepare('SELECT * FROM camera WHERE id = ?').get(roll.camera_id) : null;
     // New frames start from the usual lens, unless it's archived.
