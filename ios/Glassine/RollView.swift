@@ -63,6 +63,7 @@ struct RollView: View {
                 }
             }
             .paperList()
+            .background { TabFinder() } // the app can open here, before the list of cameras has been on screen
             .safeAreaInset(edge: .bottom) { controls(roll) }
             if beside, let f = editing {
                 Divider()

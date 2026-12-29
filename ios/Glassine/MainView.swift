@@ -20,6 +20,7 @@ struct MainView: View {
     @State private var width: CGFloat = 0
     /// Every tab stays as it was left. The others are made once the first is on screen, so they're ready to slide in.
     @State private var ready = false
+    @State private var places = Dictionary(uniqueKeysWithValues: Page.allCases.map { ($0, TabPlace()) })
 
     var body: some View {
         let wide = size == .regular && UIDevice.current.userInterfaceIdiom == .pad
@@ -31,7 +32,7 @@ struct MainView: View {
                     ForEach(Page.shown, id: \.self) { p in
                         if ready || p == page {
                             tab(p)
-                                .environment(\.tabIsOpen, p == page).environment(\.tabTapped, p == page ? again : 0)
+                                .environment(\.tabIsOpen, p == page).environment(\.tabTapped, p == page ? again : 0).environment(\.tabPlace, places[p])
                                 .modifier(Slide(turned: Double(turns), turns: turns, role: p == page ? .arriving : p == leaving ? .leaving : .away, way: forward ? 1 : -1, width: still ? 0 : width))
                                 .allowsHitTesting(p == page).accessibilityHidden(p != page)
                         }
@@ -51,6 +52,7 @@ struct MainView: View {
         .background(Color.paper)
         .environment(\.isWide, wide)
         .task { ready = true }
+        .onChange(of: page, initial: true) { _, now in for (p, place) in places { place.open = p == now } }
         .onChange(of: store.showedSheet) { go(.sheets) } // from the Lab tab
         .onChange(of: store.opened, initial: true) { _, n in if n > 0 { go(.cameras) } }
     }
@@ -145,6 +147,40 @@ extension EnvironmentValues {
     var tabTapped: Int { get { self[TabTapped.self] } set { self[TabTapped.self] = newValue } }
 }
 
+/// Where a tab's own navigation controller is, to keep the tab from VoiceOver while another one is open:
+/// `accessibilityHidden` doesn't reach what's inside a NavigationStack.
+@MainActor final class TabPlace {
+    weak var view: UIView? { didSet { apply() } }
+    var open = true { didSet { apply() } }
+    private func apply() { view?.accessibilityElementsHidden = !open }
+}
+private struct TabPlaceKey: EnvironmentKey { static let defaultValue: TabPlace? = nil }
+extension EnvironmentValues {
+    var tabPlace: TabPlace? { get { self[TabPlaceKey.self] } set { self[TabPlaceKey.self] = newValue } }
+}
+
+/// Goes inside a tab's navigation, and tells its `TabPlace` which view that navigation is in.
+struct TabFinder: UIViewControllerRepresentable {
+    final class Finder: UIViewController {
+        var place: TabPlace?
+        override func viewIsAppearing(_ animated: Bool) {
+            super.viewIsAppearing(animated)
+            // The outermost controller below the app's own.
+            var top: UIViewController = self
+            while let parent = top.parent, parent.parent != nil { top = parent }
+            if top !== self { place?.view = top.view }
+        }
+    }
+    func makeUIViewController(context: Context) -> Finder {
+        let finder = Finder()
+        finder.view.isUserInteractionEnabled = false
+        finder.view.backgroundColor = .clear
+        finder.place = context.environment.tabPlace
+        return finder
+    }
+    func updateUIViewController(_ finder: Finder, context: Context) { finder.place = context.environment.tabPlace }
+}
+
 /// The sync and Settings buttons at the top left, and pulling down to sync. The same on every tab.
 private struct Syncing: ViewModifier {
     @Environment(Store.self) private var store
@@ -153,6 +189,7 @@ private struct Syncing: ViewModifier {
     func body(content: Content) -> some View {
         content
             .refreshable { store.syncSoon() }
+            .background { TabFinder() }
             .toolbar {
                 if store.computer != nil { ToolbarItem(placement: .topBarLeading) { SyncButton { showing = true } } }
                 ToolbarItem(placement: .topBarLeading) { Button("Settings", systemImage: "gearshape") { settings = true } }

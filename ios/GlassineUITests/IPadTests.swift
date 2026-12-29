@@ -139,6 +139,7 @@ final class IPadTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(row.waitForExistence(timeout: 8), app.debugDescription)
         shot("narrow-9-closed")
+        resize(app, to: 0.998, 0.998) // the window stays this size for the next test
     }
 
     func testNarrowWindowKeepsTheRoll() {
