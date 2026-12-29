@@ -127,7 +127,7 @@ private struct TabBar: View {
         .frame(maxWidth: 640).frame(maxWidth: .infinity).frame(height: Self.height)
         .background(alignment: .top) { Color.hairline.frame(height: 1) }
         .background(Color.paper)
-        .accessibilityElement(children: .contain).accessibilityAddTraits(.isTabBar)
+        .accessibilityElement(children: .contain).accessibilityAddTraits(.isTabBar).accessibilityIdentifier("tabs")
     }
 }
 
