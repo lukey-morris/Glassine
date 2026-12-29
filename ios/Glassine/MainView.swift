@@ -14,7 +14,6 @@ struct MainView: View {
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var page = Page(rawValue: UserDefaults.standard.string(forKey: Setting.startPage) ?? "").flatMap { Page.shown.contains($0) ? $0 : nil } ?? .cameras
     @State private var leaving: Page?
-    @State private var forward = true
     @State private var turns = 0
     @State private var again = 0
     @State private var width: CGFloat = 0
@@ -33,7 +32,7 @@ struct MainView: View {
                         if ready || p == page {
                             tab(p)
                                 .environment(\.tabIsOpen, p == page).environment(\.tabTapped, p == page ? again : 0).environment(\.tabPlace, places[p])
-                                .modifier(Slide(turned: Double(turns), turns: turns, role: p == page ? .arriving : p == leaving ? .leaving : .away, way: forward ? 1 : -1, width: still ? 0 : width))
+                                .opacity(p == page || p == leaving ? 1 : 0)
                                 .allowsHitTesting(p == page).accessibilityHidden(p != page)
                         }
                     }
@@ -71,25 +70,17 @@ struct MainView: View {
     private func go(_ to: Page) {
         guard to != page else { return }
         let all = Page.shown
-        forward = all.firstIndex(of: to)! > all.firstIndex(of: page)!
+        let way: CGFloat = all.firstIndex(of: to)! > all.firstIndex(of: page)! ? 1 : -1
+        places[to]?.arrive(from: still ? nil : way * width, midway: to == leaving)
+        places[page]?.leave(to: still ? nil : -way * width)
         leaving = page
         page = to
-        withAnimation(.slide) { turns += 1 }
-    }
-}
-
-/// A page on its way in or out. With Reduce Motion on, `width` is 0 and it only fades.
-private struct Slide: ViewModifier, Animatable {
-    enum Role { case arriving, leaving, away }
-    /// Follows `turns` while the pages move.
-    var turned: Double
-    let turns: Int, role: Role, way: CGFloat, width: CGFloat
-    nonisolated var animatableData: Double { get { turned } set { turned = newValue } }
-    func body(content: Content) -> some View {
-        let left = min(max(Double(turns) - turned, 0), 1)
-        content
-            .offset(x: role == .arriving ? way * left * width : role == .leaving ? way * (left - 1) * width : 0)
-            .opacity(role == .arriving ? (width == 0 ? 1 - left : 1) : role == .leaving && left > 0 ? (width == 0 ? left : 1) : 0)
+        turns += 1
+        let turn = turns
+        Task {
+            try? await Task.sleep(for: .seconds(TabPlace.duration + 0.02))
+            if turns == turn { leaving = nil }
+        }
     }
 }
 
@@ -147,12 +138,36 @@ extension EnvironmentValues {
     var tabTapped: Int { get { self[TabTapped.self] } set { self[TabTapped.self] = newValue } }
 }
 
-/// Where a tab's own navigation controller is, to keep the tab from VoiceOver while another one is open:
-/// `accessibilityHidden` doesn't reach what's inside a NavigationStack.
+/// The view a tab's own navigation controller is in. The page is moved on its layer, because an animated SwiftUI
+/// offset jumped straight to the end here. With Reduce Motion on, there's no distance and it only fades.
 @MainActor final class TabPlace {
+    static let duration = 0.3
     weak var view: UIView? { didSet { apply() } }
     var open = true { didSet { apply() } }
+    /// A closed tab isn't there for VoiceOver.
     private func apply() { view?.accessibilityElementsHidden = !open }
+
+    /// `midway` is for a page that's called back while it's still on its way out.
+    func arrive(from x: CGFloat?, midway: Bool) {
+        if let x { move("transform.translation.x", from: midway ? now("transform.translation.x") ?? x : x, to: 0) }
+        else { move("opacity", from: midway ? now("opacity") ?? 0 : 0, to: 1) }
+    }
+    func leave(to x: CGFloat?) {
+        if let x { move("transform.translation.x", from: now("transform.translation.x") ?? 0, to: x, stay: true) }
+        else { move("opacity", from: now("opacity") ?? 1, to: 0, stay: true) }
+    }
+
+    private func now(_ path: String) -> CGFloat? { (view?.layer.presentation()?.value(forKeyPath: path) as? NSNumber).map { CGFloat($0.doubleValue) } }
+    /// Only changes what's drawn, so SwiftUI's own layout is left alone. `stay` holds the page away until it's hidden; the next move replaces it.
+    private func move(_ path: String, from: CGFloat, to: CGFloat, stay: Bool = false) {
+        let a = CABasicAnimation(keyPath: path)
+        a.fromValue = from
+        a.toValue = to
+        a.duration = Self.duration
+        a.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1) // as Animation.slide
+        if stay { a.fillMode = .forwards; a.isRemovedOnCompletion = false }
+        view?.layer.add(a, forKey: "tab")
+    }
 }
 private struct TabPlaceKey: EnvironmentKey { static let defaultValue: TabPlace? = nil }
 extension EnvironmentValues {
