@@ -3,9 +3,10 @@
 Logs shots in the field. It works on its own, or syncs with the desktop app over your own Wi-Fi, or from anywhere with optional cloud sync. Needs iOS 17 or later.
 
 - **Quick Shot**: one tap saves the frame number, time, location and the settings carried over from the frame before. It works with no signal, and never waits for GPS.
-- Load film, finish a roll, edit any frame, take a reference photo per frame, and scan film boxes into stock.
+- Load film, finish a roll, edit any frame and when it was taken, take or choose a reference photo per frame, and scan film boxes into stock.
 - Focus distance, exposure mode and double exposures, for the frames where they matter.
 - **Stock**: what's left and what expires first. Add film, move rolls between fridge, freezer, shelf and camera, correct an expiry or remove rolls.
+- **Film backs**: a camera that takes them holds a roll in each, and the log screen switches between them. Turn it on for a camera in Gear.
 - **Gear**: give cameras and lenses serial numbers, and archive what you no longer use. Without a computer, add and correct them too.
 - **Lab**: send finished rolls to the lab and mark them developed. Open them to see and correct their frames. Without a computer, mark them scanned too.
 - **Stats**: yearly stats, from the desktop app as of the last sync, or worked out on the phone without one.

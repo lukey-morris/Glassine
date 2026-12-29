@@ -12,11 +12,15 @@ Out in the field, it also has:
 - **Long exposure**: the time a film needs once the meter says a second or more, from the maker's own data sheet, with a timer that logs the frame.
 - **Without opening the app**: a home screen widget with the frame count and a button that logs the next frame, a **Log a shot** tile for Quick Settings, and the same on a long press of the app's icon. These shots have no location.
 - **Locations**: open a frame to see where it was taken. **Change location** moves it: slide the map, search for a place, copy another frame or use where you are now. Finished rolls open too. The map comes from [OpenFreeMap](https://openfreemap.org), which sees the area you look at. The search is whatever looks up addresses on your phone, which on most phones is Google's. Without one there's no search box.
+- **Film backs**: a camera that takes them holds a roll in each, and the log screen switches between them. Turn it on for a camera in Gear.
+- **Any setting**: **Other** beside a dial takes a shutter speed or aperture it doesn't have, and it stays there for that roll.
+- **Corrections**: change when a shot was taken, and say when a roll was loaded if it was before today.
+- **Reference photos**: take one, or choose it from the phone's photos without giving permission to see the rest.
 - **Shot log**: share a roll, or every roll on the phone, as a CSV spreadsheet.
 
 It doesn't need Google's services, so it also works on phones without them.
 
-On a tablet, the tabs are words across the top and what you open stays beside its list:
+On a tablet, the tabs run along the bottom and what you open stays beside its list:
 
 - **Cameras**: your cameras, the open roll and one of its frames. A new shot's details open as soon as you log it. Choosing another frame, or turning the tablet, saves what you changed.
 - **Stock**: your films lined up by expiry date, and the rolls of the one you choose.

@@ -1,12 +1,12 @@
 # Privacy policy: Glassine for iPhone and iPad
 
-Last updated: 28 December 2026
+Last updated: 29 December 2026
 
 Glassine doesn't collect your data. There's no Glassine account, no advertising, no analytics and no tracking, and nothing you record is sent to the people who make it.
 
 ## What the app keeps
 
-The app keeps what you enter: your rolls, shots, film stock, cameras, lenses and notes. If you allow it, it also keeps where each shot was taken and the reference photos you take. All of this is stored on your iPhone or iPad, and is included in its backups if you have those turned on.
+The app keeps what you enter: your rolls, shots, film stock, cameras, lenses and notes. If you allow it, it also keeps where each shot was taken and the reference photos you take or choose. All of this is stored on your iPhone or iPad, and is included in its backups if you have those turned on.
 
 On an iPad paired with your computer, opening a contact sheet gets smaller copies of that roll's scans from your computer over your own Wi-Fi. They stay on the iPad and aren't in its backups. What you draw on them is kept on the iPad and sent to your computer the same way.
 
@@ -15,6 +15,8 @@ On an iPad paired with your computer, opening a contact sheet gets smaller copie
 - **Location** saves where a shot was taken, and is used only while a roll is open or when you tap **Where I am now** to correct a shot. You can turn it off in Glassine's Settings or in iPhone Settings.
 - **Camera** scans the pairing code and film boxes, takes reference photos, and reads the light for the light meter. Scanning and metering don't save a picture.
 - **Local network** lets the app find Glassine on your computer.
+
+Choosing a reference photo from your photo library uses Apple's own picker, so the app only sees the photo you choose and doesn't ask for permission.
 
 The app works without location, and without a computer.
 

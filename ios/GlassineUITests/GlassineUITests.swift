@@ -214,6 +214,87 @@ final class GlassineUITests: XCTestCase {
         XCTAssertEqual(reading.label, "EV\u{a0}10.4  ·  ISO\u{a0}400")
     }
 
+    /// Two rolls in one camera, settings that aren't on the dials, and a shot's time put right. With made-up rolls, so it needs an app nothing else has used.
+    func testSeveralFilmBacks() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["LOADING"] = "0"
+        app.launchEnvironment["DEMO"] = "1"
+        app.launch()
+        XCTAssertTrue(app.bottomBar.buttons["Cameras"].waitForExistence(timeout: 20), app.debugDescription)
+        app.bottomBar.buttons["Cameras"].tap()
+        try XCTSkipUnless(labelled("Mamiya 645", in: app).waitForExistence(timeout: 5), "Another test left its own rolls. Erase the simulator first.")
+        let camera = app.descendants(matching: .any)["gear-Mamiya 645"].firstMatch, backs = app.switches["backs"]
+        func openGear() {
+            tap(app.buttons["Gear"], toOpen: camera, in: app)
+            tap(camera, toOpen: app.navigationBars["Mamiya 645"], in: app)
+            for _ in 0..<3 where !(backs.exists && backs.isHittable) { app.swipeUp() }
+        }
+        openGear()
+        backs.switches.firstMatch.tap()
+        shot("b1-gear")
+        app.navigationBars["Mamiya 645"].buttons["Save"].tap()
+        tap(app.navigationBars["Gear"].buttons["Done"], toOpen: app.buttons["Load a back"], in: app)
+
+        // A second roll, loaded with the first one still in.
+        let film = labelled("Kodak Ektar 100", in: app)
+        tap(app.buttons["Load a back"], toOpen: app.navigationBars["Load back B"], in: app)
+        XCTAssertTrue(film.waitForExistence(timeout: 5), app.debugDescription)
+        film.tap()
+        for _ in 0..<3 where !app.datePickers["loadedOn"].exists { app.swipeUp() }
+        XCTAssertTrue(app.datePickers["loadedOn"].exists, app.debugDescription)
+        shot("b2-load")
+        let log = app.buttons["logShot"]
+        tap(app.navigationBars.buttons["Load"], toOpen: log, in: app)
+        let ask = system.alerts.buttons["Allow While Using App"]
+        if ask.waitForExistence(timeout: 4) { ask.tap() }
+        XCTAssertEqual(log.label, "Log shot 1 on back B")
+
+        // A speed the dial doesn't have.
+        let field = app.textFields["otherValue"], dial = app.descendants(matching: .any)["dial-Shutter"].firstMatch
+        let other = app.buttons["Other\u{2026}"].firstMatch
+        app.buttons["Shutter"].tap()
+        XCTAssertTrue(app.buttons["1/500"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        for _ in 0..<4 where !(other.exists && other.isHittable) { app.buttons["1/500"].firstMatch.swipeUp() } // the end of a long menu
+        tap(other, toOpen: field, in: app)
+        field.typeText("fast")
+        app.buttons["Use"].tap()
+        XCTAssertTrue(app.staticTexts["Type a speed such as 1/50, or seconds such as 3."].waitForExistence(timeout: 3), app.debugDescription)
+        shot("b3-other")
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + "1/50")
+        app.buttons["Use"].tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(dial.value as? String, "1/50")
+        log.tap()
+        XCTAssertEqual(log.label, "Log shot 2 on back B")
+        shot("b4-back-b")
+
+        app.buttons["back-A"].tap()
+        XCTAssertEqual(log.label, "Log shot 7 on back A")
+        XCTAssertNotEqual(dial.value as? String, "1/50", "each back keeps its own settings")
+        shot("b5-back-a")
+        app.buttons["back-B"].tap()
+        XCTAssertEqual(dial.value as? String, "1/50")
+
+        let taken = app.datePickers["taken"]
+        tap(app.buttons["frame-1"].firstMatch, toOpen: app.textFields["Filter"], in: app)
+        for _ in 0..<3 where !(taken.exists && taken.isHittable) { app.swipeUp() }
+        XCTAssertTrue(taken.exists, app.debugDescription)
+        shot("b6-taken")
+        XCTAssertTrue(app.buttons["choosePhoto"].exists || { app.swipeUp(); return app.buttons["choosePhoto"].waitForExistence(timeout: 3) }(), app.debugDescription)
+        if app.navigationBars.buttons["Cancel"].exists { app.navigationBars.buttons["Cancel"].firstMatch.tap() }
+
+        // Turning it off would leave a roll with nowhere to be.
+        app.bottomBar.buttons["Cameras"].tap()
+        if UIDevice.current.userInterfaceIdiom == .phone, !app.buttons["open-back-A"].waitForExistence(timeout: 3) { app.navigationBars.buttons.firstMatch.tap() }
+        XCTAssertTrue(app.buttons["open-back-A"].waitForExistence(timeout: 5), app.debugDescription)
+        shot("b7-cameras")
+        openGear()
+        backs.switches.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Finish or take out the other rolls first."].waitForExistence(timeout: 3), app.debugDescription)
+        XCTAssertEqual(backs.value as? String, "1")
+        shot("b8-refused")
+    }
+
     /// The loading screen, slowed down, then skipped with a tap. Then each tab, on an iPhone or an iPad.
     /// Its name puts it after testLogARollAndSyncIt, which needs an app without made-up rolls. So it has to work with the rolls and settings that leaves.
     func testTabsAndLoading() {
