@@ -25,6 +25,7 @@ final class IPadTests: XCTestCase {
     func testMarkAContactSheet() throws {
         let link = try XCTUnwrap(ProcessInfo.processInfo.environment["PAIR_URL"], "Start scripts/ios-test-server.js first")
         let app = XCUIApplication()
+        app.launchEnvironment["LOADING"] = "0"
         app.launchEnvironment["PAIR_URL"] = link
         app.launch()
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -99,6 +100,7 @@ final class IPadTests: XCTestCase {
     func testNarrowWindow() throws {
         let link = try XCTUnwrap(ProcessInfo.processInfo.environment["PAIR_URL"], "Start scripts/ios-test-server.js first")
         let app = XCUIApplication()
+        app.launchEnvironment["LOADING"] = "0"
         app.launchEnvironment["PAIR_URL"] = link
         app.launch()
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -141,6 +143,7 @@ final class IPadTests: XCTestCase {
 
     func testNarrowWindowKeepsTheRoll() {
         let app = XCUIApplication()
+        app.launchEnvironment["LOADING"] = "0"
         app.launchEnvironment["DEMO"] = "1"
         app.launch()
         let camera = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nikon FM2'")).firstMatch

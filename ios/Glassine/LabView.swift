@@ -6,12 +6,14 @@ struct LabView: View {
     struct Step: Identifiable { let roll: Roll, to: String; var id: String { "\(roll.id)-\(to)" } }
     @Environment(Store.self) private var store
     @Environment(\.isWide) private var wide
+    @Environment(\.tabTapped) private var again
+    @State private var path = NavigationPath()
     @State private var step: Step?
     @State private var width: CGFloat = 1000
 
     var body: some View {
         let rolls = store.library.developing ?? []
-        NavigationStack {
+        NavigationStack(path: $path) {
             Group { if wide { columns(rolls) } else { list(rolls) } }
                 .overlay { if rolls.isEmpty && store.library.canManageStock && (!wide || scanned.isEmpty) { ContentUnavailableView("Nothing to develop", systemImage: "testtube.2", description: Text(store.computer == nil ? "Rolls appear here when you finish them, with every frame you logged." : "Rolls appear here when you finish them, and leave once they're scanned.")) } }
                 .navigationTitle("Lab")
@@ -19,6 +21,7 @@ struct LabView: View {
                 .syncing()
                 .sheet(item: $step) { StepView(step: $0) }
         }
+        .onChange(of: again) { _, n in if n > 0 { path = NavigationPath() } }
     }
 
     private static let stages = [("Ready to develop", "exposed"), ("At the lab", "at_lab"), ("Ready to scan", "developed"), ("Scanned", "scanned")]

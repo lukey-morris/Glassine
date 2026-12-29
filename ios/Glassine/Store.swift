@@ -24,6 +24,8 @@ final class Store {
     var sheet: Int?
     /// Goes up each time another tab opens a contact sheet.
     private(set) var showedSheet = 0
+    /// Whether a contact sheet is on screen, rather than their list.
+    var sheetOpen = false
     func show(sheet id: Int) { sheet = id; showedSheet += 1 }
     /// Goes up each time a widget opens a roll.
     private(set) var opened = 0

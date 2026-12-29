@@ -8,6 +8,7 @@ final class WidgetTests: XCTestCase {
     func testLogAShotFromTheHomeScreen() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["WIDGETS"] == "1", "Only on a simulator kept for this")
         let app = XCUIApplication(), home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        app.launchEnvironment["LOADING"] = "0"
         app.launchEnvironment["DEMO"] = "1"
         app.launch()
         let camera = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nikon FM2'")).firstMatch

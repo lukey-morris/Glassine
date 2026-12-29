@@ -7,12 +7,11 @@ extension Color {
     static let amber = Color("AccentColor")
 }
 
-/// The titles and tabs, which only UIKit can give another font.
+/// The titles, which only UIKit can give another font.
 @MainActor func useAppFont() {
     let font = { (name: String, size: CGFloat, style: UIFont.TextStyle) in UIFontMetrics(forTextStyle: style).scaledFont(for: UIFont(name: name, size: size) ?? .systemFont(ofSize: size)) }
     UINavigationBar.appearance().largeTitleTextAttributes = [.font: font("Barlow-Regular", 36, .largeTitle)]
     UINavigationBar.appearance().titleTextAttributes = [.font: font("Barlow-SemiBold", 18, .headline)]
-    UITabBarItem.appearance().setTitleTextAttributes([.font: UIFont(name: "Barlow-Medium", size: 12) ?? .systemFont(ofSize: 11)], for: .normal)
 }
 
 /// How a pressed button looks. The same in the desktop and Android apps.

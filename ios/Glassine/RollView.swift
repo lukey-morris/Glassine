@@ -6,6 +6,7 @@ struct RollView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isWide) private var wide
+    @Environment(\.tabIsOpen) private var shown
     let rollId: Int
     /// Closes the roll where it's shown beside the cameras.
     var close: (() -> Void)?
@@ -71,7 +72,6 @@ struct RollView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .onChange(of: beside) { editing = nil } // the editor saves itself
         .navigationTitle(store.library.camera(roll.cameraId)?.name ?? "Roll").navigationBarTitleDisplayMode(.inline)
-        .toolbar(wide ? .automatic : .hidden, for: .tabBar) // on a phone, room for the big button
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { Button("Finish roll") { finishing = true } }
             ToolbarItem(placement: .topBarTrailing) {
@@ -97,14 +97,20 @@ struct RollView: View {
         .fullScreenCover(item: $photoFor) { f in CameraPicker { store.setPhoto($0, for: f) }.ignoresSafeArea() }
         .fullScreenCover(isPresented: $metering) { LightMeterView(library: store.library, roll: roll, next: $next, undo: $undo) }
         .sensoryFeedback(.impact, trigger: taps) { _, _ in vibrate }
-        .onAppear {
-            if saveLocation { store.location.start() }
-            UIApplication.shared.isIdleTimerDisabled = keepAwake
+        .onChange(of: shown, initial: true) { _, now in
+            if now { watch() } else { rest(); editing = nil } // on an iPad, another tab was chosen. The editor saves itself.
         }
-        .onDisappear {
-            store.location.stop()
-            UIApplication.shared.isIdleTimerDisabled = false
-        }
+        .onAppear { if shown { watch() } }
+        .onDisappear(perform: rest)
+    }
+
+    private func watch() {
+        if saveLocation { store.location.start() }
+        UIApplication.shared.isIdleTimerDisabled = keepAwake
+    }
+    private func rest() {
+        store.location.stop()
+        UIApplication.shared.isIdleTimerDisabled = false
     }
 
     private func shoot() {

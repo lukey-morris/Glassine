@@ -5,6 +5,8 @@ import SwiftUI
 struct StockView: View {
     @Environment(Store.self) private var store
     @Environment(\.isWide) private var wide
+    @Environment(\.tabTapped) private var again
+    @State private var path = NavigationPath()
     @State private var chosen: String?
     @State private var find = ""
     @State private var place: String?
@@ -21,7 +23,7 @@ struct StockView: View {
                     else { ContentUnavailableView("No film in stock", systemImage: "film.stack") }
                 }
             } else {
-                NavigationStack { films.navigationDestination(for: String.self) { GroupView(id: $0) } }
+                NavigationStack(path: $path) { films.navigationDestination(for: String.self) { GroupView(id: $0) } }.onChange(of: again) { _, n in if n > 0 { path = NavigationPath() } }
             }
         }
         .sheet(item: $adding) { AddFilmView(start: $0) }

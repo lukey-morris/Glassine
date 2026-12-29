@@ -13,6 +13,7 @@ final class StoreScreenshots: XCTestCase {
     func testTakeThem() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["STORE_SHOTS"] == "1", "Only for making App Store screenshots")
         let app = XCUIApplication()
+        app.launchEnvironment["LOADING"] = "0"
         app.launchEnvironment["DEMO"] = "1"
         app.launchArguments += ["-AppleLanguages", "(en-AU)", "-AppleLocale", "en_AU"]
         app.launch()
@@ -37,7 +38,6 @@ final class StoreScreenshots: XCTestCase {
         }
 
         for (tab, name) in [("Stock", "3-stock"), ("Lab", "5-lab"), ("Stats", "6-stats")] {
-            // On an iPad the tabs are at the top, and can be listed twice.
             XCTAssertTrue(app.buttons[tab].firstMatch.waitForExistence(timeout: 8), app.debugDescription)
             let button = app.buttons.matching(NSPredicate(format: "label == %@", tab)).allElementsBoundByIndex.first { $0.isHittable }
             XCTAssertNotNil(button, app.debugDescription)

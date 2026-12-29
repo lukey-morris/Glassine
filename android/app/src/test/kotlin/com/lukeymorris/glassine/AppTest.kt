@@ -880,6 +880,49 @@ class AppTest {
         assertEquals(1, shots().size)
     }
 
+    private fun loading() = ui.onAllNodesWithTag("loading").fetchSemanticsNodes().isNotEmpty()
+
+    @Test fun `opens with a loading screen that a tap skips`() {
+        ui.mainClock.autoAdvance = false
+        launch()
+        ui.mainClock.advanceTimeByFrame()
+        assertTrue(loading())
+        ui.mainClock.advanceTimeBy(800)
+        picture("loading")
+        assertTrue(loading())
+        ui.mainClock.advanceTimeBy(900)
+        assertTrue(!loading(), "it's over after 1.6 seconds")
+        assertTrue(ui.onAllNodesWithText("Use on this phone").fetchSemanticsNodes().isNotEmpty())
+
+        // Opened again while Android still has the app: straight in.
+        activity.pause().stop().destroy()
+        launch()
+        ui.mainClock.advanceTimeByFrame()
+        assertTrue(!loading())
+
+        activity.pause().stop().destroy()
+        context.started = false
+        launch()
+        ui.mainClock.advanceTimeBy(300)
+        assertTrue(loading())
+        ui.onNodeWithTag("loading").performTouchInput { click() }
+        ui.mainClock.advanceTimeBy(250)
+        assertTrue(!loading(), "a tap skips it")
+        ui.mainClock.autoAdvance = true
+    }
+
+    @Test fun `slides to the next tab`() {
+        useAlone()
+        ui.mainClock.autoAdvance = false
+        ui.onNode(hasText("Stats") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+        ui.mainClock.advanceTimeBy(100)
+        picture("tab-moving")
+        ui.mainClock.advanceTimeBy(500)
+        ui.onNode(hasText("Stats") and hasClickAction()).assertIsSelected()
+        assertEquals(0, ui.onAllNodes(hasText("Cameras") and !hasClickAction()).fetchSemanticsNodes().size, "the last tab has gone")
+        ui.mainClock.autoAdvance = true
+    }
+
     @Test fun `buttons shrink while they're pressed`() {
         loaded()
         val button = ui.onNode(hasText("Log shot 1") and hasClickAction())

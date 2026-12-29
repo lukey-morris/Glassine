@@ -173,6 +173,7 @@ final class GlassineUITests: XCTestCase {
     /// One reading that stays, then readings that follow the light. The pretend light changes after 3 seconds.
     func testMeterOnceOrLive() {
         let app = XCUIApplication()
+        app.launchEnvironment["LOADING"] = "0"
         app.launchEnvironment["METER_EV"] = "13.4,10.4"
         app.launchEnvironment["DEMO"] = "1" // made-up rolls, unless another test left some
         app.launch()
@@ -213,6 +214,42 @@ final class GlassineUITests: XCTestCase {
         XCTAssertEqual(reading.label, "EV\u{a0}10.4  ·  ISO\u{a0}400")
     }
 
+    /// The loading screen, slowed down, then skipped with a tap. Then each tab, on an iPhone or an iPad.
+    func testLoadingAndTabs() {
+        let app = XCUIApplication()
+        app.launchEnvironment["DEMO"] = "1"
+        app.launchEnvironment["LOADING"] = "20"
+        app.launch()
+        let loading = app.descendants(matching: .any)["loading"].firstMatch
+        XCTAssertTrue(loading.waitForExistence(timeout: 15), app.debugDescription)
+        sleep(8)
+        shot("l1-loading")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).tap()
+        XCTAssertTrue(loading.waitForNonExistence(timeout: 3), "a tap skips it")
+        let title = app.navigationBars["Cameras"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5), app.debugDescription)
+        shot("l2-cameras")
+        for tab in ["Stock", "Lab", "Stats", "Cameras"] {
+            let b = app.tabBars.buttons[tab]
+            XCTAssertTrue(b.waitForExistence(timeout: 5), app.debugDescription)
+            b.tap()
+            XCTAssertTrue(app.navigationBars[tab].waitForExistence(timeout: 5), app.debugDescription)
+            XCTAssertTrue(b.isSelected)
+            sleep(1)
+            shot("l3-\(tab.lowercased())")
+        }
+        // Tapping the open tab goes back to its first screen.
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        app.tabBars.buttons["Stock"].tap()
+        let film = labelled("Kodak", in: app)
+        XCTAssertTrue(film.waitForExistence(timeout: 5), app.debugDescription)
+        let row = app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS 'Kodak'")).allElementsBoundByIndex.last { $0.isHittable }
+        row?.tap()
+        XCTAssertTrue(app.navigationBars["Stock"].buttons["Stock"].waitForExistence(timeout: 5) || app.navigationBars.buttons["Stock"].waitForExistence(timeout: 5), app.debugDescription)
+        app.tabBars.buttons["Stock"].tap()
+        XCTAssertTrue(app.navigationBars["Stock"].waitForExistence(timeout: 5), app.debugDescription)
+    }
+
     func finishRoll(_ app: XCUIApplication) {
         tap(app.navigationBars.buttons["Finish roll"], toOpen: app.staticTexts["Finish this roll?"], in: app)
         shot("finish")
@@ -225,6 +262,7 @@ final class GlassineUITests: XCTestCase {
     func testLogARollAndSyncIt() throws {
         let link = try XCTUnwrap(ProcessInfo.processInfo.environment["PAIR_URL"], "Start scripts/ios-test-server.js first")
         let app = XCUIApplication()
+        app.launchEnvironment["LOADING"] = "0"
         app.launchEnvironment["METER_EV"] = "13"
         app.launch()
         XCTAssertTrue(app.buttons["Use on this iPhone"].waitForExistence(timeout: 20))

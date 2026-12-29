@@ -15,6 +15,8 @@ extension Color {
     static let deleteRed = Color(light: 0xA3261A, dark: 0xC2412F)
     /// The words of a button that deletes, without a colour behind them.
     static let deleteInk = Color(light: 0xA3261A, dark: 0xFF9D8A)
+    /// The tabs that aren't chosen.
+    static let quiet = Color(light: 0x5C5E65, dark: 0xA9ABB1)
     static let hairline = Color(light: 0xDCDDDD, dark: 0x34363A)
     static let tick = Color(light: 0x8B8D93, dark: 0x75787F)
 }
