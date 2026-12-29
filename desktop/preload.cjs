@@ -14,7 +14,7 @@ contextBridge.exposeInMainWorld('glassine', {
   pickImport: (kind) => ipcRenderer.invoke('glassine:pick-import', kind),
   // Path of a file or folder dropped on the window (for drag-and-drop import).
   pathForFile: (file) => webUtils.getPathForFile(file),
-  setTheme: (pref) => ipcRenderer.send('glassine:theme', pref),
+  setTheme: (pref, accent) => ipcRenderer.send('glassine:theme', pref, accent),
   // Save a print page as a file: { path: '/print/…', name, format: 'pdf' | 'jpg' } → saved path or null.
   exportPage: (opts) => ipcRenderer.invoke('glassine:export', opts),
   askCamera: () => ipcRenderer.invoke('glassine:ask-camera'),
