@@ -57,14 +57,14 @@
       addEventListener('pointerdown', skip);
       addEventListener('keydown', (e) => { if (!e.metaKey && !e.ctrlKey && !e.altKey && !['Meta', 'Control', 'Alt', 'Shift'].includes(e.key)) skip(); });
 
-      /** Runs it once: 1.6 seconds, or longer if the app isn't ready by then. Resolves when it has faded away. */
+      /** Runs it once: 1.4 seconds, or longer if the app isn't ready by then. Resolves when only the background is left, and main.js fades the app in. */
       const play = () => new Promise((done) => {
         let start = performance.now(), leaving = 0;
         const draw = (now) => {
           if (skipped && isReady && !leaving) leaving = now;
           if (leaving) {
-            const gone = part(now - leaving, 0, 150);
-            document.body.style.opacity = 1 - gone;
+            const gone = part(now - leaving, 0, 80);
+            for (const x of [$('name'), scale, $('slow')]) x.style.opacity = Math.min(x.style.opacity, 1 - gone);
             return gone < 1 ? requestAnimationFrame(draw) : done();
           }
           let t = (now - start) / 1000;
@@ -77,8 +77,7 @@
           ticks.forEach((x, i) => x.classList.toggle('passed', i <= shot));
           $('name').style.opacity = scale.style.opacity = part(t, 0, .2) * (1 - part(t, 1.25, 1.4));
           if (t > .2 || skipped) drawn();
-          document.body.style.opacity = 1 - part(t, 1.4, 1.6);
-          if (t < 1.6) requestAnimationFrame(draw); else done();
+          if (t < 1.4) requestAnimationFrame(draw); else done();
         };
         document.fonts.ready.then(() => { start = performance.now(); requestAnimationFrame(draw); });
       });

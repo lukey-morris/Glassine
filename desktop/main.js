@@ -129,7 +129,8 @@ async function openLoading() {
   createWindow();
   const own = win, view = new WebContentsView({ webPreferences: { contextIsolation: true, sandbox: true } });
   const wc = view.webContents;
-  const fit = () => { const [width, height] = own.getContentSize(); view.setBounds({ x: 0, y: 0, width, height }); };
+  let uncovered = 0;
+  const fit = () => { const [width, height] = own.getContentSize(); view.setBounds({ x: 0, y: 0, width, height: height - uncovered }); };
   const remove = () => {
     if (own.isDestroyed() || !own.contentView.children.includes(view)) return;
     own.off('resize', fit);
@@ -137,20 +138,33 @@ async function openLoading() {
     wc.close();
     own.webContents.focus();
   };
-  view.setBackgroundColor('#00000000'); // so the app shows through as it fades
+  view.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#161719' : '#fcfcfa');
   fit();
   own.on('resize', fit);
   own.on('closed', () => { if (!wc.isDestroyed()) wc.close(); }); // a view isn't closed with its window
-  wc.on('render-process-gone', remove);
+  // The app fades itself in as the view comes off, because on a Mac a view isn't see-through.
+  const inApp = (js) => (own.isDestroyed() ? null : own.webContents.executeJavaScript(js).catch(() => {}));
+  const finish = () => { remove(); inApp("document.getElementById('root')?.getAnimations().find((a) => a.id === 'opening')?.play()"); };
+  wc.on('render-process-gone', finish);
   own.contentView.addChildView(view);
   await wc.loadFile(path.join(here, 'loading.html'), { query: { accent: look().accent } });
   if (own.isDestroyed()) return () => {};
   own.show();
   wc.focus();
-  wc.executeJavaScript('play()').catch(() => {}).then(remove);
+  wc.executeJavaScript('play()').catch(() => {}).then(finish);
   // Opening the library can hold up this process, and with it what's drawn, so the screen gets there first.
   await Promise.race([wc.executeJavaScript('shown').catch(() => {}), new Promise((r) => setTimeout(r, 1000))]);
-  return () => { if (!wc.isDestroyed()) wc.executeJavaScript('ready()').catch(() => {}); };
+  return async () => {
+    if (wc.isDestroyed()) return;
+    // A page that's completely covered isn't drawn, and would be a black flash when uncovered. One line of it showing is enough.
+    uncovered = 1;
+    fit();
+    await Promise.race([inApp(`new Promise((done) => {
+      document.getElementById('root')?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out', id: 'opening' }).pause();
+      requestAnimationFrame(() => requestAnimationFrame(done));
+    })`), new Promise((r) => setTimeout(r, 500))]);
+    if (!wc.isDestroyed()) wc.executeJavaScript('ready()').catch(() => {});
+  };
 }
 
 /* The theme and accent colour live in the page. A copy is kept for the loading screen, which comes before it. */
