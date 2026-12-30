@@ -44,6 +44,10 @@ struct ExtrasForm: View {
                     withAnimation { page.scrollTo("add", anchor: .bottom) }
                 }
             }
+            .onChange(of: all.count) { was, now in
+                // What was just added takes up room above, so the field is brought back for the next one.
+                if now > was { withAnimation { page.scrollTo("add", anchor: .bottom) } }
+            }
             .onAppear {
                 guard let flash = all.first(where: \.hasPower) else { return }
                 power = Extras.isOn(flash, in: text) ? Extras.power(in: text, of: flash) : flash.power ?? ""

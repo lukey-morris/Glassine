@@ -317,7 +317,9 @@ final class GlassineUITests: XCTestCase {
         // The buttons come into view by themselves.
         let add = app.buttons["addFilter"], seen = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: add)
         XCTAssertEqual(XCTWaiter.wait(for: [seen], timeout: 8), .completed, app.debugDescription)
-        add.tap()
+        shot("b10-extras-typing")
+        new.typeText("\n") // the keyboard's tick adds it too
+        XCTAssertTrue(app.buttons["extra-85B"].waitForExistence(timeout: 5), app.debugDescription)
         shot("b10-extras-end")
         done.tap()
         XCTAssertTrue(done.waitForNonExistence(timeout: 5))
@@ -330,6 +332,13 @@ final class GlassineUITests: XCTestCase {
         app.buttons["Undo"].firstMatch.tap()
         XCTAssertEqual(extras.value as? String, "Yellow, Flash 1/4, 85B", "taking the shot back puts it back on")
         log.tap()
+
+        // With large text the first shot can be behind the controls.
+        let first = app.buttons["frame-1"].firstMatch, second = app.buttons["frame-2"].firstMatch
+        for _ in 0..<4 where first.frame.maxY > extras.frame.minY {
+            let from = second.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -100)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
 
         let taken = app.datePickers["taken"]
         tap(app.buttons["frame-1"].firstMatch, toOpen: app.navigationBars["Frame 1"], in: app)

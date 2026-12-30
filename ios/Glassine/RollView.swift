@@ -196,7 +196,7 @@ struct RollView: View {
         let on = store.extrasOn(roll, next: next), once = Extras.once(on, list: store.notebook.extras)
         guard on != nil else { return Text("Filters and accessories").fontWeight(.medium) }
         return Extras.entries(on).enumerated().reduce(Text("On: ").fontWeight(.medium)) { out, e in
-            out + Text((e.offset > 0 ? ", " : "") + e.element).fontWeight(.medium) + (once.contains(e.element) ? Text(" (one shot)").foregroundStyle(.secondary) : Text(""))
+            out + Text((e.offset > 0 ? ", " : "") + e.element).fontWeight(.medium) + (once.contains(e.element) ? Text(" (one\u{00A0}shot)").foregroundStyle(.secondary) : Text(""))
         }
     }
 
