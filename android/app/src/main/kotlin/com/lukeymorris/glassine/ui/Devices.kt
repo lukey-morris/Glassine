@@ -97,7 +97,7 @@ private fun JoinDialog(look: Sharing.Look) {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Group {
                     Fact("This $device", amount(rolls.size, rolls.sumOf { it.shots.size }))
-                    Fact(look.devices.joinToString().ifEmpty { "Your other device" }, amount(look.rolls, look.shots))
+                    Fact(if (look.devices.size > 2) "Your ${look.devices.size} other devices" else look.devices.joinToString(" and ").ifEmpty { "Your other device" }, amount(look.rolls, look.shots))
                 }
                 Faint(if (store.isCompanion) "This $device takes over the log from your computer, and no longer needs it to sync." else "Cameras, lenses and films with the same name are joined into one. Rolls are never joined or dropped. Glassine keeps a copy from just before.")
             }

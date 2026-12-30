@@ -29,7 +29,7 @@ struct DevicesView: View {
                             .swipeActions { if !p.isThis { Button("Remove", role: .destructive) { removing = p }.tint(Color.deleteRed) } }
                             .contextMenu { if !p.isThis { Button("Remove", systemImage: "minus.circle", role: .destructive) { removing = p } } }
                     }
-                    Button("Sync now") { Task { await store.groupNow() } }.disabled(store.groupStatus == .syncing)
+                    Button("Sync now") { Task { await store.groupNow() } }.buttonStyle(WordButton()).disabled(store.groupStatus == .syncing)
                 } header: { Text("Your devices") } footer: { if let c = store.groupChecked { Text("Synced \(c, format: .relative(presentation: .named)). The times show each device's last change.") } }
             }
             Section {
@@ -38,9 +38,9 @@ struct DevicesView: View {
             Section {
                 if let w = s.web {
                     LabeledContent("Your website", value: w.host)
-                    Button("Add a device") { run { code = try await store.invite() } }.disabled(busy)
+                    Button("Add a device") { run { code = try await store.invite() } }.buttonStyle(WordButton()).disabled(busy)
                     Button("Turn off", role: .destructive) { leaving = false }
-                } else { Button("Scan a code to join") { scanning = true }.disabled(busy) }
+                } else { Button("Scan a code to join") { scanning = true }.buttonStyle(WordButton()).disabled(busy) }
             } header: { Text("Your own website") } footer: { Text(s.web == nil ? "For every device, with Android, Windows and Linux. Set it up in Glassine on your computer, in Settings under Sync, and scan the code it shows." : "Everything is encrypted before it leaves this \(device), so your website can't read it.") }
             if !store.isSharing {
                 Section {} footer: { Text("Every device keeps the whole log and works on its own, and none has to be on for the others to sync. Scans stay on your computer.") }
@@ -65,9 +65,9 @@ struct DevicesView: View {
                 List {
                     Section {
                         LabeledContent("This \(device)", value: amount(here.rolls, here.shots))
-                        LabeledContent(j.look.devices.formatted(.list(type: .and)), value: amount(j.look.rolls, j.look.shots))
+                        LabeledContent(j.look.devices.count > 2 ? "Your \(j.look.devices.count) other devices" : j.look.devices.formatted(.list(type: .and)), value: amount(j.look.rolls, j.look.shots))
                     } footer: { Text(store.isCompanion ? "This \(device) takes over the log from your computer, and no longer needs it to sync." : "Cameras, lenses and films with the same name are joined into one. Rolls are never joined or dropped. Glassine keeps a copy from just before.") }
-                    Section { Button("Join") { joining = nil; join(icloud: j.icloud, link: j.look.link) }.accessibilityIdentifier("join") }
+                    Section { Button("Join") { joining = nil; join(icloud: j.icloud, link: j.look.link) }.buttonStyle(WordButton(main: true)).accessibilityIdentifier("join") }
                 }
                 .paperForm()
                 .navigationTitle("Join these logs?").navigationBarTitleDisplayMode(.inline)
