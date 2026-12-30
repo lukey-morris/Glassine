@@ -114,6 +114,8 @@ public final class GroupSync {
     private var last = Date.distantPast
     private var quiet = 0
     private var dirty = true
+    /// What was written down last, and kept last, so a round without news costs nothing.
+    private var noted: Notebook?, kept: GroupState?
     public private(set) var checked: Date?
 
     public init(_ state: GroupState?, host: GroupHost) {
@@ -125,7 +127,7 @@ public final class GroupSync {
     }
 
     private func change(_ what: (inout Notebook) -> Void) { var n = host.notebook; what(&n); host.write(n) }
-    private func save() { var s = state; s.log = log.file(); host.keep(s) }
+    private func save() { kept = state; var s = state; s.log = log.file(); host.keep(s) }
     public var peers: [Peer] {
         log.devices.filter { !$0.value.isGone }.map { id, d in Peer(id: id, name: d.name, isThis: id == log.device, seen: others[id]?.at.map { Date(timeIntervalSince1970: Double($0) / 1000) }) }
             .sorted { $0.isThis != $1.isThis ? $0.isThis : ($0.name ?? "", $0.id) < ($1.name ?? "", $1.id) }
@@ -192,6 +194,7 @@ public final class GroupSync {
         let all = (icloud || !state.icloud) && (web || state.web == nil)
         let d = log.devices[log.device], now = max(Int(Date.now.timeIntervalSince1970 * 1000), (d?.added ?? 0) + 1)
         log.devices[log.device] = all ? .init(name: host.deviceName, added: d?.added, left: now, web: d?.web) : .init(name: host.deviceName, added: now, web: web ? nil : 1)
+        dirty = true
         try? await leave(website: true) // so the others know
         if web, let w = state.web, !state.left.isEmpty { try? await host.mailbox(w).delete(state.left.map { "photo-\($0)" }, of: Self.token(w.secret, log.device)) }
         if icloud { state.icloud = false }
@@ -223,13 +226,15 @@ public final class GroupSync {
         let old = log.devices[log.device], web = state.web == nil ? nil : 1
         if let old, !old.isGone, old.name == host.deviceName, old.web == web { return }
         log.devices[log.device] = .init(name: host.deviceName, added: max(Int(Date.now.timeIntervalSince1970 * 1000), max(old?.added ?? 0, old?.left ?? 0) + 1), web: web)
+        (dirty, kept) = (true, nil)
     }
 
     // MARK: Running
 
     /// Writes down what was changed here. Call it soon after a change, so it gets the time it was made.
     public func note(at date: Date = .now) {
-        guard host.notebook.isSharing else { return }
+        guard host.notebook.isSharing, host.notebook != noted else { return }
+        defer { noted = host.notebook }
         var n = host.notebook
         if n.note(in: &log, at: date) { dirty = true; host.write(n); save() } else if n != host.notebook { host.write(n) }
     }
@@ -238,6 +243,7 @@ public final class GroupSync {
         let unused = n.write(log)
         host.write(n)
         host.discard(unused)
+        noted = nil
         note() // what was settled
     }
 
@@ -281,7 +287,7 @@ public final class GroupSync {
         if state.icloud { await attempt { try await folderPhotos() } }
         if state.icloud, let p = await host.folder()?.problem() { wrong = wrong ?? GroupError(p) }
         if website, state.web != nil { await attempt { try await webPhotos() } }
-        save()
+        if state != kept { save() }
         if let wrong { throw wrong }
         checked = .now
     }
@@ -318,6 +324,7 @@ public final class GroupSync {
     }
     /// Leaves this device's file wherever it isn't the newest.
     private func leave(website: Bool) async throws {
+        guard dirty || (state.icloud && sent.folder == nil) || (website && state.web != nil && (sent.web == nil || state.door != nil)) else { return }
         let f = try file()
         if state.icloud, sent.folder != f.print {
             guard let folder = await host.folder() else { throw GroupError("iCloud Drive is turned off on this device. Turn it on in Settings, under your name, for Glassine.") }

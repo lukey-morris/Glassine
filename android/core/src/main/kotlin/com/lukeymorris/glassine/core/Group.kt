@@ -99,10 +99,13 @@ class Group(state: GroupState?, private val host: GroupHost, private val now: ()
     private var last = 0L
     private var quiet = 0
     private var dirty = true
+    // What was written down last, and kept last, so a round without news costs nothing.
+    private var noted: Notebook? = null
+    private var kept: GroupState? = null
     var checked: Long? = null
         private set
 
-    private fun save() = host.keep(state.copy(log = log.file(now()).json()))
+    private fun save() { kept = state; host.keep(state.copy(log = log.file(now()).json())) }
     val peers get() = log.devices.filter { !it.value.isGone }.map { (id, d) -> Peer(id, d.name, id == log.device, others[id]?.at) }.sortedWith(compareBy({ !it.isThis }, { it.name ?: "" }, { it.id }))
 
     // Turning it on and off
@@ -154,6 +157,7 @@ class Group(state: GroupState?, private val host: GroupHost, private val now: ()
         note()
         val d = log.devices[log.device] ?: Device()
         log.devices += log.device to d.copy(name = host.deviceName, left = max(now(), (d.added ?: 0) + 1))
+        dirty = true
         runCatching { leave() } // so the others know
         state.web?.let { w -> if (state.left.isNotEmpty()) runCatching { host.mailbox(w).delete(state.left.map { "photo-$it" }, token(w.secret, log.device)) } }
         stopped()
@@ -188,16 +192,19 @@ class Group(state: GroupState?, private val host: GroupHost, private val now: ()
         val old = log.devices[log.device]
         if (old != null && !old.isGone && old.name == host.deviceName && old.web == 1) return
         log.devices += log.device to Device(host.deviceName, max(now(), max(old?.added ?: 0, old?.left ?: 0) + 1), web = 1)
+        dirty = true
+        kept = null
     }
 
     // Running
 
     /** Writes down what was changed here. Call it soon after a change, so it gets the time it was made. */
     fun note() {
-        if (!host.notes.sharing) return
+        if (!host.notes.sharing || host.notes == noted) return
         if (host.write { note(log, now()) }) { dirty = true; save() }
+        noted = host.notes.copy()
     }
-    private fun write() { host.discard(host.write { write(log) }); note() } // and what was settled
+    private fun write() { host.discard(host.write { write(log) }); noted = null; note() } // and what was settled
 
     /** Whether it's time to ask the website again. Web hosts can block an address that asks about ten times in three minutes. */
     fun due(at: Long = now()): Boolean {
@@ -222,7 +229,7 @@ class Group(state: GroupState?, private val host: GroupHost, private val now: ()
         if (log.devices[log.device]?.isGone == true) { stopped(); return } // removed on another device
         attempt { leave() }
         attempt { photos() }
-        save()
+        if (state != kept) save()
         wrong?.let { throw it }
         checked = now()
     }
@@ -241,6 +248,7 @@ class Group(state: GroupState?, private val host: GroupHost, private val now: ()
 
     private suspend fun leave() {
         val web = state.web ?: return
+        if (!dirty && sent != null && state.door == null) return
         val f = log.file(now()).with(pictures.filter { it.here }.map { it.file }, state.left.sorted())
         val print = f.with(f.photos, f.up, at = null).json()
         val data = pack(f.json())
