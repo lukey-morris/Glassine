@@ -190,14 +190,13 @@ private fun Controls(rollId: Int, roll: Roll, lib: Library) {
             Modifier.fillMaxWidth().clickable(role = Role.Button) { choosing = true }.clearAndSetSemantics { contentDescription = "Filters and accessories"; stateDescription = on ?: "None"; role = Role.Button; onClick { choosing = true; true } }.heightIn(min = 48.dp),
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
-            Text("Filters and accessories", style = MaterialTheme.typography.bodyMedium)
             val faint = SpanStyle(MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
                 buildAnnotatedString {
-                    if (on == null) withStyle(faint) { append("None") }
+                    append(if (on == null) "Filters and accessories" else "On: ")
                     Extras.entries(on).forEachIndexed { i, e -> append(if (i > 0) ", $e" else e); if (e in once) withStyle(faint) { append(" (one shot)") } }
                 },
-                Modifier.weight(1f), textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
+                Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
             )
             Icon(Icons.Right, null, Modifier.size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
         }

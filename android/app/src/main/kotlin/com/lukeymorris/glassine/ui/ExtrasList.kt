@@ -1,5 +1,6 @@
 package com.lukeymorris.glassine.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -13,8 +14,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -62,7 +61,7 @@ private fun Choices(text: String?, logging: Boolean, onClose: () -> Unit, onChan
                 Tick(e.name, on, Modifier.weight(1f)) { onChange(if (on) Extras.removing(e, text) else Extras.adding(typed(e), text)) }
                 if (removing) IconButton({ onChange(Extras.removing(e, text)); store.remove(e) }) { Icon(Icons.Trash, "Take ${e.name} out of the list") }
             }
-            if (on && logging) Row(Modifier.padding(start = 38.dp).selectableGroup(), Arrangement.spacedBy(24.dp)) {
+            if (on && logging) FlowRow(Modifier.padding(start = 38.dp).selectableGroup(), Arrangement.spacedBy(24.dp)) {
                 for ((once, name) in listOf(false to "Until I take it off", true to "One shot")) Stay(name, e.once == once) { onChange(text); store.change(e.copy(once = once)) }
             }
             if (on && e.hasPower) Box(Modifier.padding(start = 38.dp, bottom = 8.dp)) {
@@ -116,6 +115,12 @@ private fun Stay(name: String, on: Boolean, onClick: () -> Unit) {
 @Composable
 fun ExtrasField(text: String?, onChange: (String?) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    Item("Filters and accessories", text ?: "None", onClick = { open = true }) { Icon(Icons.Right, null) }
+    Row(Modifier.fillMaxWidth().ruled().clickable(role = Role.Button) { open = true }.heightIn(min = 52.dp).padding(vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Filters and accessories")
+            Faint(text ?: "None")
+        }
+        Icon(Icons.Right, null)
+    }
     if (open) ExtrasList(text, false, { open = false }, onChange)
 }

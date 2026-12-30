@@ -194,8 +194,8 @@ struct RollView: View {
     /// What's on for the next shot. What comes off after it says so.
     private func extrasText(_ roll: Roll) -> Text {
         let on = store.extrasOn(roll, next: next), once = Extras.once(on, list: store.notebook.extras)
-        guard on != nil else { return Text("None").foregroundStyle(.secondary) }
-        return Extras.entries(on).enumerated().reduce(Text("")) { out, e in
+        guard on != nil else { return Text("Filters and accessories").fontWeight(.medium) }
+        return Extras.entries(on).enumerated().reduce(Text("On: ").fontWeight(.medium)) { out, e in
             out + Text((e.offset > 0 ? ", " : "") + e.element).fontWeight(.medium) + (once.contains(e.element) ? Text(" (one shot)").foregroundStyle(.secondary) : Text(""))
         }
     }
@@ -219,9 +219,8 @@ struct RollView: View {
             }
             Button { choosing = true } label: {
                 HStack(spacing: 12) {
-                    Text("Filters and accessories").layoutPriority(1)
-                    Spacer(minLength: 0)
                     extrasText(roll).lineLimit(1)
+                    Spacer(minLength: 0)
                     Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.secondary)
                 }
                 .font(.app(.callout)).frame(minHeight: 44).contentShape(.rect)

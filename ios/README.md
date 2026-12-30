@@ -6,6 +6,7 @@ Logs shots in the field. It works on its own, or syncs with the desktop app over
 - Load film, finish a roll, edit any frame and when it was taken, take or choose a reference photo per frame, and scan film boxes into stock.
 - Focus distance, exposure mode and double exposures, for the frames where they matter.
 - **Stock**: what's left and what expires first. Add film, move rolls between fridge, freezer, shelf and camera, correct an expiry or remove rolls.
+- **Filters and accessories**: tick what's on the camera before the shot, like a yellow filter or a flash and its power, and add your own. Each one stays on until you take it off, or comes off after one shot. They're written in the frame's Filter field, so any version of the desktop app shows them. The list is kept on each device.
 - **Film backs**: a camera that takes them holds a roll in each, and the log screen switches between them. Turn it on for a camera in Gear.
 - **Gear**: give cameras and lenses serial numbers, and archive what you no longer use. Without a computer, add and correct them too.
 - **Lab**: send finished rolls to the lab and mark them developed. Open them to see and correct their frames. Without a computer, mark them scanned too.
