@@ -21,6 +21,7 @@ import Icon from './icons.jsx';
 import { Toasts } from './toast.jsx';
 import { loadFormats } from './formats.js';
 import SyncButton from './SyncButton.jsx';
+import { SyncNews } from './SyncCard.jsx';
 import StatusBar from './StatusBar.jsx';
 import { themePref, resolvedTheme, setThemePref, onThemeChange } from './theme.js';
 
@@ -129,6 +130,7 @@ function Shell({ path, query }) {
         </div>
       )}
       <UpdateBanner />
+      <SyncNews />
       <main className={path === '/map' && !setup ? 'wide' : ''}>{page}</main>
       <StatusBar onShown={setBusy} />
       <Toasts />

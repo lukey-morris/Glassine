@@ -23,6 +23,19 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Glassine uses the camera to scan the pairing code and film boxes, to take reference photos and to read the light for the light meter.</string>
+	<!-- Only for Glassine itself and the desktop app, so it isn't shown in Files. -->
+	<key>NSUbiquitousContainers</key>
+	<dict>
+		<key>iCloud.com.lukeymorris.glassine</key>
+		<dict>
+			<key>NSUbiquitousContainerIsDocumentScopePublic</key>
+			<false/>
+			<key>NSUbiquitousContainerName</key>
+			<string>Glassine</string>
+			<key>NSUbiquitousContainerSupportedFolderLevels</key>
+			<string>None</string>
+		</dict>
+	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Glassine syncs your shots with your computer over your Wi-Fi.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

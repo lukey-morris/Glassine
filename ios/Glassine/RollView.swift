@@ -60,6 +60,7 @@ struct RollView: View {
                         Text("\(roll.nextNumber - 1)").font(.number(76)).lineLimit(1).fixedSize().accessibilityLabel("\(roll.nextNumber - 1) frames shot")
                     }
                     if let of = roll.exposures, of > 0 { FrameScale(shot: roll.nextNumber - 1, of: of) }
+                    if let c = roll.check { RenumberedNote(frames: c) { store.checked(roll) } }
                     if !off.isEmpty { Text("\(off.formatted(.list(type: .and))) \(off.count == 1 ? "is" : "are") off again.").font(.app(.footnote)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).accessibilityIdentifier("offAgain") }
                     if saveLocation && store.location.denied { Label("Location is off, so shots won't be on your map.", systemImage: "location.slash").font(.app(.footnote)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
                 }

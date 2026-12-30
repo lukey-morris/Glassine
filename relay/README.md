@@ -13,6 +13,10 @@ You need a website with `https://` that runs PHP 8 or later, which most web host
 3. Enter its address in Glassine, like `https://example.com/glassine-relay.php`, and choose **Connect**.
 4. Open Glassine on your phone once while it's on the same Wi-Fi as the computer. It picks up the address by itself.
 
+## One log on all your devices
+
+The same file also serves **Sync**, where every device keeps the whole log and the computer doesn't have to be on. In Glassine on your computer, open **Settings → Sync**, choose **Turn on** beside **Your own website** and follow the steps there. Then choose **Add a device** and scan the code with each phone or tablet. Turning Sync off on a device leaves its last encrypted copy on the website, so the others keep everything. Only your devices can read it.
+
 ## Good to know
 
 - The computer has to be on with Glassine open to file what the phone sent, but not at the same moment. The phone's changes wait on the website.

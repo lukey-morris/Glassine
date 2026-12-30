@@ -10,7 +10,8 @@ import { config as baseConfig } from '../src/config.js';
 export async function makeApp({ fileDb = false } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'glassine-'));
   const photos = path.join(tmp, 'photos');
-  const config = { ...baseConfig, dataDir: path.join(tmp, 'data'), photosDir: null, photosDirFromEnv: false, webDir: path.join(tmp, 'noweb') };
+  const config = { ...baseConfig, dataDir: path.join(tmp, 'data'), photosDir: null, photosDirFromEnv: false, webDir: path.join(tmp, 'noweb'),
+    icloudDir: path.join(tmp, 'no-icloud', 'Glassine', 'Documents') }; // never the real one on a Mac
   fs.mkdirSync(photos, { recursive: true });
   const db = openDb(fileDb ? path.join(config.dataDir, 'glassine.db') : ':memory:');
   const app = await buildApp(config, { db, logger: false });

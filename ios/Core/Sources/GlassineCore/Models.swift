@@ -205,6 +205,8 @@ public struct Roll: Codable, Identifiable, Equatable, Sendable {
     public var segments: [Segment]?
     /// The film back it's in, "A" or "B", in a camera that takes them.
     public var back: String?
+    /// Frames that were renumbered because two devices logged the same number, like "4,5". Until the user has looked.
+    public var check: String?
 
     public var shots: [Frame] { frames ?? [] }
     /// Where the time of a frame without one starts: its own day if that's known, else the frame before it, else when the roll was loaded.

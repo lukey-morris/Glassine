@@ -100,6 +100,8 @@ class AppTest {
         if (::activity.isInitialized) activity.pause().stop().destroy()
         server?.destroy()
         server?.waitFor()
+        php?.destroy()
+        Store.website = { Website(it) }
         // It remembers the first test's folder, and each test has its own.
         (FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.get(null) as MutableMap<*, *>).clear()
     }
@@ -165,6 +167,33 @@ class AppTest {
         return Wire.json.parseToJsonElement(c.inputStream.use { it.readBytes().decodeToString() })
     }
     private fun list(path: String) = (desktop(path) as JsonArray).map { it as JsonObject }
+    private fun send(path: String, method: String = "POST", vararg fields: Pair<String, Any?>): JsonElement {
+        val c = URI("http://127.0.0.1:47399$path").toURL().openConnection() as HttpURLConnection
+        c.requestMethod = method
+        c.doOutput = true
+        c.setRequestProperty("Content-Type", "application/json")
+        c.outputStream.use { it.write(JsonObject(fields.associate { (k, v) -> k to if (v is Boolean) JsonPrimitive(v) else if (v is Number) JsonPrimitive(v) else JsonPrimitive(v as String?) }).toString().toByteArray()) }
+        check(c.responseCode < 400) { "$path: ${c.errorStream.use { it.readBytes().decodeToString() }}" }
+        return Wire.json.parseToJsonElement(c.inputStream.use { it.readBytes().decodeToString() })
+    }
+    private var php: Process? = null
+    /** The user's website, with Sync turned on there by the computer. The app only takes a secure address, so that's changed on the way. */
+    private fun startWebsite() {
+        assumeTrue("Needs PHP", runCatching { ProcessBuilder("php", "-v").start().waitFor() == 0 }.getOrDefault(false))
+        val dir = File("build/website").apply { deleteRecursively(); mkdirs() }.canonicalFile
+        File(dir, "glassine-relay.php").writeBytes(URI("http://127.0.0.1:47399/api/phone/relay/file").toURL().readBytes())
+        val port = java.net.ServerSocket(0).use { it.localPort }
+        php = ProcessBuilder("php", "-d", "post_max_size=20M", "-S", "127.0.0.1:$port", "-t", dir.path).redirectErrorStream(true).redirectOutput(File(dir, "log.txt")).start()
+        val url = "http://127.0.0.1:$port/glassine-relay.php"
+        for (i in 1..100) if (runCatching { URI(url).toURL().readBytes() }.isSuccess) break else Thread.sleep(50)
+        Store.website = { r -> Website(r, limit = 1000) { URI("$it".replace("https:", "http:")).toURL().openConnection() as HttpURLConnection } }
+        send("/api/group/website", "PUT", "url" to url)
+        send("/api/group/on", "POST", "web" to true)
+    }
+    private fun joinLink() = (send("/api/group/invite") as JsonObject).of("url")!!.content.replace("u=http%3A", "u=https%3A")
+    private fun rolls() = context.store.library.run { loaded + developing.orEmpty() + parked.orEmpty() }
+    /** Both ways, until the website has it all. */
+    private fun shared() { repeat(2) { ui.runOnUiThread { context.store.groupNow() }; wait("sent") { !groupSyncing }; send("/api/group/sync") }; ui.runOnUiThread { context.store.groupNow() }; wait("received") { !groupSyncing } }
     private fun JsonObject.of(key: String) = get(key) as? JsonPrimitive
     private fun frames(roll: JsonObject) = ((desktop("/api/rolls/${roll.of("id")}") as JsonObject)["frames"] as JsonArray).map { it as JsonObject }
     private fun pairingLink() = (desktop("/api/phone/pair", "POST") as JsonObject).of("url")!!.content
@@ -1309,5 +1338,94 @@ class AppTest {
         val roll = list("/api/rolls?status=scanned").single { it.of("camera_name")?.asText == "Mamiya 7" }
         assertEquals("home", roll.of("lab")?.asText)
         assertEquals(listOf<Int?>(1, 2), frames(roll).map { it.of("number")?.asInt })
+    }
+
+    @Test fun `keeps one log with the computer through a website`() {
+        startDesktop()
+        startWebsite()
+        launch()
+        tap("Sync with my other devices")
+        see("Scan the code it shows.")
+        picture("70-sync-off")
+        back()
+        useAlone()
+        // Something that isn't a code, then the real one.
+        open("glassine://share?v=1&u=https%3A%2F%2Fexample.com")
+        see("Couldn't pair")
+        tap("OK")
+        open(joinLink())
+        see("Join these logs?")
+        see("1 roll, 2 shots")
+        picture("71-join", ShadowDialog.getLatestDialog().window!!)
+        tap("Join")
+        see("This phone")
+        wait("both devices") { peers.size == 2 && !groupBusy }
+        assertNull(context.store.groupProblem)
+        shared()
+        picture("72-devices")
+        val mine = list("/api/rolls?status=scanned").single { it.of("camera_name")?.asText == "Mamiya 7" }
+        assertEquals(listOf<Int?>(1, 2), frames(mine).map { it.of("number")?.asInt })
+        assertEquals(5, rolls().size)
+
+        // Loaded on the computer, and shot on both without seeing each other.
+        val roll = list("/api/rolls?status=in_stock").first { it.of("stock_name")?.asText == "HP5 Plus" || it.of("format")?.asText == "35mm" }.of("id")
+        val leica = list("/api/cameras").first { it.of("name")?.asText == "Leica M4" }.of("id")!!.asInt
+        send("/api/rolls/$roll/load", "POST", "camera_id" to leica, "shot_iso" to 400)
+        shared()
+        back()
+        tap("Cameras")
+        tapRow("Leica M4")
+        tap("Log shot 1")
+        send("/api/rolls/$roll/frames", "POST", "aperture" to 8)
+        shared()
+        see("Check frames 1 to 2.", true)
+        picture("73-renumbered")
+        tap("They're right")
+        shared()
+        assertEquals(2, frames(list("/api/rolls?status=loaded").single()).size)
+        assertTrue(ui.onAllNodesWithText("Check frames", true).fetchSemanticsNodes().isEmpty())
+        back()
+
+        // Gear is added on any of them.
+        assertTrue(context.store.canAdd)
+        tapLabel("Synced")
+        tap("Add a device")
+        wait("a code") { code != null }
+        see("Copy the code")
+        picture("74-code")
+        back()
+        tap("Turn off")
+        press(ui.onAllNodesWithText("Turn off").onLast())
+        wait("off") { !sharing && !groupBusy }
+        see("Scan the code it shows.")
+        assertEquals(6, rolls().size)
+        // It's all there after a restart.
+        assertEquals(context.store.notebook, Store(context).notebook)
+        send("/api/group/sync")
+        assertEquals(1, ((desktop("/api/group") as JsonObject)["devices"] as JsonArray).size)
+    }
+
+    @Test fun `follows its computer to a shared log`() {
+        startDesktop()
+        startWebsite()
+        launch()
+        open(pairingLink())
+        see("Leica M4")
+        synced()
+        val before = rolls().size
+        open(joinLink())
+        see("takes over the log from your computer", true)
+        tap("Join")
+        wait("joined") { sharing && !groupBusy }
+        assertNull(context.store.computer)
+        assertNull(context.store.groupProblem)
+        assertTrue(context.store.canAdd)
+        assertEquals(2, context.store.library.cameras.size)
+        assertTrue(rolls().size >= before)
+        see("This phone")
+        // Closed and opened again.
+        val again = Store(context)
+        assertTrue(again.sharing)
+        assertEquals(2, again.peers.size)
     }
 }

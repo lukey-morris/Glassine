@@ -8,6 +8,7 @@ import { migrations } from './migrations.js';
 import { nowLocal, today } from './film.js';
 import { folderLog, replayRenames } from './folders.js';
 import { HttpError, notFound, badRequest } from './util.js';
+import { carryOver, kept } from './sync/shared.js';
 
 const KINDS = ['daily', 'manual', 'before-update', 'before-restore'];
 const NAME = /^glassine-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})(?:-\d+)?-(daily|manual|before-update|before-restore)\.db$/;
@@ -147,6 +148,7 @@ export class Backups {
     const keep = db.prepare("SELECT key, value FROM setting WHERE key IN ('photos_dir', 'backup_dir', 'phone_sync')").all();
     const phones = db.prepare('SELECT name, token_hash, paired_at, last_seen FROM sync_device').all();
     const purchases = db.prepare('SELECT id, at FROM sync_op').all();
+    const sync = kept(db);
 
     const swap = (from) => {
       db.close();
@@ -171,7 +173,9 @@ export class Backups {
         const archive = db.prepare('INSERT OR IGNORE INTO original_exif_archive (path, original_exif) VALUES (?, ?)');
         for (const o of originals) if (!fill.run(o.original_exif, o.path).changes && !has.get(o.path)) archive.run(o.path, o.original_exif);
         const put = db.prepare('INSERT INTO setting (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
-        db.prepare("DELETE FROM setting WHERE key IN ('photos_dir', 'backup_dir', 'phone_sync')").run();
+        // Sync is off after a restore, and what was done since comes back if it's turned on again (see Shared.rejoin).
+        db.prepare("DELETE FROM setting WHERE key IN ('photos_dir', 'backup_dir', 'phone_sync') OR key LIKE 'group~_%' ESCAPE '~'").run();
+        carryOver(db, sync);
         db.prepare('DELETE FROM sync_device').run();
         for (const p of phones) db.prepare('INSERT INTO sync_device (name, token_hash, paired_at, last_seen) VALUES (?, ?, ?, ?)').run(p.name, p.token_hash, p.paired_at, p.last_seen);
         for (const p of purchases) db.prepare('INSERT OR IGNORE INTO sync_op (id, at) VALUES (?, ?)').run(p.id, p.at);

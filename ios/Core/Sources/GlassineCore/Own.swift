@@ -76,6 +76,7 @@ public extension Notebook {
     mutating func paired(with fingerprint: String) {
         if let home, home != fingerprint { leaveComputer() }
         home = fingerprint
+        (sharing, uids, extrasShared) = (nil, nil, nil)
     }
     /// What's added from now on waits here for the next computer.
     mutating func unpaired(from fingerprint: String) { home = fingerprint; (synced.adds, synced.backs) = (nil, nil) }
@@ -93,7 +94,7 @@ extension Notebook {
         Own(cameras: synced.cameras.filter { $0.id < 0 }, lenses: synced.lenses.filter { $0.id < 0 }, stocks: synced.stocks.filter { $0.id < 0 },
             barcodes: synced.barcodes.filter { $0.stockId < 0 }, rolls: ownRolls)
     }
-    private mutating func nextId() -> Int { lastOwn = (lastOwn ?? 0) - 1; return lastOwn! }
+    mutating func nextId() -> Int { lastOwn = (lastOwn ?? 0) - 1; return lastOwn! }
 
     /// Whether a change is only about something no computer has been told of.
     func staysHere(_ c: Change) -> Bool {
@@ -167,7 +168,7 @@ extension Notebook {
         place(r, in: &lib)
     }
 
-    private static func place(_ r: Roll, in lib: inout Library) {
+    static func place(_ r: Roll, in lib: inout Library) {
         switch r.status {
         case "in_stock": lib.inStock.append(r)
         case "loaded" where r.cameraId != nil: lib.loaded.append(r)

@@ -14,6 +14,8 @@ export const config = {
   // Photos root. Normally chosen in Settings and stored in the DB; PHOTOS_DIR overrides it.
   photosDir: process.env.PHOTOS_DIR ? path.resolve(process.env.PHOTOS_DIR) : null,
   photosDirFromEnv: !!process.env.PHOTOS_DIR,
+  // Glassine's folder in iCloud Drive, when it isn't in the usual place (for tests).
+  icloudDir: process.env.ICLOUD_DIR,
   webDir: path.resolve(process.env.WEB_DIR || path.join(here, '../../web/dist')),
   // Search for streets and landmarks (any Nominatim server).
   placeSearchUrl: process.env.PLACE_SEARCH_URL || 'https://nominatim.openstreetmap.org/search',

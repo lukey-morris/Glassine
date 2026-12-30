@@ -19,7 +19,9 @@ import backupRoutes from './routes/backups.js';
 import placeRoutes from './routes/places.js';
 import barcodeRoutes from './routes/barcodes.js';
 import phoneRoutes from './routes/phone.js';
+import groupRoutes from './routes/group.js';
 import { PhoneSync } from './sync/phone.js';
+import { Group } from './sync/group.js';
 import recipeRoutes from './routes/recipes.js';
 import editRoutes from './routes/edits.js';
 import formatRoutes from './routes/formats.js';
@@ -50,10 +52,12 @@ export async function buildApp(config, { db, exiftool, logger = true } = {}) {
   const previews = { prepare: async () => {} }; // filled in by the file routes
   const phone = new PhoneSync(app, { db, config, previews });
   app.decorate('phone', phone);
+  const group = new Group(app, { db, config, relay: phone.relay });
+  app.decorate('group', group);
   const activity = new Activity();
-  const deps = { db, config, exiftool, backups, phone, activity, previews };
+  const deps = { db, config, exiftool, backups, phone, group, activity, previews };
   app.get('/api/health', async () => ({ ok: true, exiftool: await exiftool.version().catch(() => null) }));
-  for (const r of [gearRoutes, rollRoutes, frameRoutes, fsRoutes, scanRoutes, exifRoutes, fileRoutes, libraryRoutes, searchRoutes, settingsRoutes, insightRoutes, backupRoutes, renameRoutes, placeRoutes, barcodeRoutes, phoneRoutes, activityRoutes, recipeRoutes, formatRoutes, editRoutes]) {
+  for (const r of [gearRoutes, rollRoutes, frameRoutes, fsRoutes, scanRoutes, exifRoutes, fileRoutes, libraryRoutes, searchRoutes, settingsRoutes, insightRoutes, backupRoutes, renameRoutes, placeRoutes, barcodeRoutes, phoneRoutes, groupRoutes, activityRoutes, recipeRoutes, formatRoutes, editRoutes]) {
     await app.register(r, deps);
   }
 
@@ -66,7 +70,7 @@ export async function buildApp(config, { db, exiftool, logger = true } = {}) {
   }
 
   backups.start();
-  app.addHook('onReady', async () => { if (phone.enabled) await phone.start(); });
-  app.addHook('onClose', async () => { backups.stop(); await phone.stop(); await exiftool.close(); db.close(); });
+  app.addHook('onReady', async () => { if (phone.enabled) await phone.start(); group.start(); });
+  app.addHook('onClose', async () => { backups.stop(); await phone.stop(); await group.stop(); await exiftool.close(); db.close(); });
   return app;
 }

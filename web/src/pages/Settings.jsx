@@ -3,6 +3,7 @@ import { START_PAGES, startPage, setStartPage } from '../router.js';
 import { get, post, put } from '../api.js';
 import { ErrorBox, Modal, useLoad, Loading } from '../ui.jsx';
 import PhoneCard from '../PhoneCard.jsx';
+import SyncCard from '../SyncCard.jsx';
 import { UpdateCard } from '../updates.jsx';
 import { currency, when, plural } from '../format.js';
 import { themePref, setThemePref, ACCENTS, accentPref, setAccent } from '../theme.js';
@@ -68,6 +69,7 @@ function SettingsForm({ s, reload, onSaved }) {
       </div>
 
       {!onSaved && <Backups />}
+      {!onSaved && <SyncCard />}
       {!onSaved && <PhoneCard />}
       {!onSaved && <RemindersCard s={s} />}
       {!onSaved && <UpdateCard auto={!!s.auto_update} onAuto={async (on) => { await put('/api/settings', { auto_update: on ? 1 : 0 }); reload(); }} />}
@@ -150,7 +152,7 @@ function Backups() {
       {asking && (
         <Modal title="Restore this backup?" onClose={() => setAsking(null)}>
           <p>Your library goes back to how it was on {when(asking.at)}. Rolls, frames, notes and ratings added since then are removed from Glassine. Your photo files aren't touched.</p>
-          <p>The library as it is now is backed up first, so you can undo this.</p>
+          <p>The library as it is now is backed up first, so you can undo this. If Sync is on, it's turned off on this computer. When you turn it on again, what your other devices logged since comes back.</p>
           <button className="primary big" disabled={busy} onClick={restore}>{busy ? 'Restoring…' : 'Restore'}</button>
         </Modal>
       )}

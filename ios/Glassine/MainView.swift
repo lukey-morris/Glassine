@@ -203,10 +203,10 @@ private struct Syncing: ViewModifier {
     @State private var settings = false
     func body(content: Content) -> some View {
         content
-            .refreshable { store.syncSoon() }
+            .refreshable { store.syncSoon(); await store.groupNow() }
             .background { TabFinder() }
             .toolbar {
-                if store.computer != nil { ToolbarItem(placement: .topBarLeading) { SyncButton { showing = true } } }
+                if store.computer != nil || store.isSharing { ToolbarItem(placement: .topBarLeading) { SyncButton { showing = true } } }
                 ToolbarItem(placement: .topBarLeading) { Button("Settings", systemImage: "gearshape") { settings = true } }
             }
             .sheet(isPresented: $showing) { SyncView() }

@@ -38,7 +38,11 @@ Everything works except scans. Finished rolls keep their frames on the phone. Th
 
 Pair later, and it all goes across. From then on the phone is the computer's companion: gear and new films are added there, and so are scans (`Store.canAdd`). Cameras, lenses, films and rolls added on the phone have ids below zero until the computer answers with its own (`Core/…/Own.swift`). A camera, lens or film the computer has already is used instead of added twice. The desktop app says it can take them with `adds` in `/sync/state`. An older one is left alone, and the phone keeps everything until it's updated.
 
-## How syncing works
+## One log on several devices
+
+**Settings → Your devices** turns on Sync through iCloud, your own website or both. The phone then keeps the whole log itself, without a computer in charge. See [`docs/sync.md`](../docs/sync.md). The code is in `Core/…/SharedLog.swift` (the records), `SharedNotebook.swift` (the notebook as records), `Group.swift` (what's sent and when) and `Glassine/SharedPlaces.swift` (iCloud and the website). iCloud needs the container `iCloud.com.lukeymorris.glassine` in the signing profile, and an Apple Account on the device.
+
+## How pairing with a computer works
 
 - The desktop app listens on port 47312 only while iPhone sync is on. It serves a few `/sync` routes, not the whole app.
 - The pairing code holds the computer's addresses, a one-time secret that lasts 10 minutes, and the fingerprint of its certificate. The phone talks only to a computer with that certificate.
@@ -69,6 +73,7 @@ With your own Apple Developer account, change the bundle ids of both targets, an
 - `Core/…/LightMeter.swift` is the arithmetic, `LightReader.swift` the camera and `LightMeterView.swift` the screen. The simulator has no camera: `METER_EV=13` in the environment pretends one there, in debug builds; `13.4,10.4` changes it after 3 seconds. The Android app has the same three.
 - `GlassineUITests/`: logs a roll on a simulated iPhone against a real desktop server (`scripts/ios-test-server.js`). See `.github/workflows/ios.yml`.
 - `GlassineUITests/IPadTests.swift`: marks a contact sheet on a simulated iPad. Skipped on an iPhone. Afterwards, `node scripts/ios-test-server.js check-sheet` looks for the marks.
+- `GlassineUITests/SyncTests.swift`: joins the desktop app's log through a folder. Skipped unless `TEST_RUNNER_SYNC_DIR` is set.
 - `GlassineUITests/WidgetTests.swift`: puts the widget on the simulator's Home Screen and logs a shot with it. Skipped unless `TEST_RUNNER_WIDGETS=1` is set.
 - `GlassineUITests/StoreScreenshots.swift`: takes the App Store screenshots from a made-up library (`Glassine/Demo.swift`, debug builds only). Skipped unless `TEST_RUNNER_STORE_SHOTS=1` is set.
 

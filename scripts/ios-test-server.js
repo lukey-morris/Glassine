@@ -13,6 +13,7 @@ const base = 'http://127.0.0.1:47399';
 if (mode === 'serve') {
   const { buildApp } = await import('../server/src/app.js');
   const app = await buildApp({ ...config, dataDir: path.join(dir, 'data'), syncPort: 47398 }, { logger: { level: 'warn' } });
+  Object.defineProperty(app.phone.relay, 'asked', { get: () => [], set() {} }); // a test's website may be asked as often as it likes
   await app.listen({ port: 47399, host: '127.0.0.1' });
   const call = async (method, url, payload) => {
     const r = await app.inject({ method, url, payload });

@@ -145,7 +145,7 @@ fun FrameScreen(rollId: Int, clientId: String, beside: Boolean = false, back: ()
             }
             item {
                 val file = store.photo(now)
-                Group("Reference photo", if (file == null && now.hasPhoto == 1) "It's on your computer." else null) {
+                Group("Reference photo", if (file == null && now.hasPhoto == 1) (if (store.sharing) "It hasn't arrived from your other device yet." else "It's on your computer.") else null) {
                     if (file != null) Box(Modifier.fillMaxWidth().padding(12.dp), Alignment.Center) { Picture(file, 260.dp, crop = false) }
                     if (photo != null) RowButton("Take a photo", Icons.Camera) { photo(clientId) }
                     RowButton("Choose from your photos", Icons.Photos) { choosePhoto(clientId) }
