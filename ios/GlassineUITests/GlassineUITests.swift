@@ -42,6 +42,18 @@ final class GlassineUITests: XCTestCase {
         e.tap()
     }
 
+    /// Types something, and again if the field missed it because its screen was still opening. A slow machine can do that.
+    func type(_ text: String, into field: XCUIElement, line: UInt = #line) {
+        for _ in 0..<3 {
+            field.typeText(text)
+            let there = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text), object: field)
+            if XCTWaiter.wait(for: [there], timeout: 4) == .completed { return }
+            field.tap()
+            if let was = field.value as? String, was != field.placeholderValue { field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: was.count)) }
+        }
+        XCTFail("\(text) wasn't typed: \(field.debugDescription)", line: line)
+    }
+
     let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
 
     /// A first roll with no computer: add a camera and film, shoot, finish and develop it.
@@ -266,11 +278,12 @@ final class GlassineUITests: XCTestCase {
         let other = app.buttons["Other\u{2026}"].firstMatch
         tap(app.buttons["Shutter"], toOpen: other, in: app)
         tap(other, toOpen: field, in: app)
-        field.typeText("fast")
+        type("fast", into: field)
         app.buttons["Use"].tap()
         XCTAssertTrue(app.staticTexts["Type a speed such as 1/50, or seconds such as 3."].waitForExistence(timeout: 3), app.debugDescription)
         shot("b3-other")
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + "1/50")
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
+        type("1/50", into: field)
         app.buttons["Use"].tap()
         XCTAssertTrue(field.waitForNonExistence(timeout: 5))
         XCTAssertEqual(dial.value as? String, "1/50")
@@ -295,11 +308,12 @@ final class GlassineUITests: XCTestCase {
         reach(app.buttons["extra-Flash"], in: app)
         let power = app.textFields["flashPower"]
         reach(power, in: app)
-        power.typeText("1/4\n")
+        type("1/4", into: power)
+        power.typeText("\n")
         XCTAssertTrue(app.segmentedControls["stay-Flash"].buttons["One shot"].isSelected, app.debugDescription)
         let new = app.textFields["newExtra"]
         reach(new, in: app)
-        new.typeText("85B")
+        type("85B", into: new)
         app.buttons["addFilter"].tap()
         shot("b10-extras-end")
         done.tap()
