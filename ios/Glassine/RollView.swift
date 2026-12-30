@@ -219,7 +219,7 @@ struct RollView: View {
             }
             Button { choosing = true } label: {
                 HStack(spacing: 12) {
-                    extrasText(roll).lineLimit(1)
+                    extrasText(roll).lineLimit(3).multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.secondary)
                 }
@@ -297,6 +297,7 @@ private struct TakeOutView: View {
 
 struct FrameRow: View {
     let frame: Frame, lens: String?, photo: UIImage?
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         HStack(spacing: 12) {
             Text("\(frame.number)").font(.app(.title3, .medium).monospacedDigit()).frame(minWidth: 28, alignment: .leading)
@@ -306,10 +307,11 @@ struct FrameRow: View {
                     if let t = LocalTime.date(frame.takenAt) { Text(t, format: .dateTime.day().month().hour().minute()).lineLimit(1).fixedSize() }
                     if frame.lat != nil { Image(systemName: "location.fill").accessibilityLabel("Has a location") }
                     if let e = frame.exposures { Text("\(e.count + 1) exposures").lineLimit(1).fixedSize() }
-                    if let on = frame.filter { Text(on).lineLimit(1) }
+                    if let on = frame.filter, type < .xxLarge { Text(on).lineLimit(1) }
                     if let n = frame.notes { Text(n).lineLimit(1) }
                 }
                 .font(.app(.footnote)).foregroundStyle(.secondary)
+                if let on = frame.filter, type >= .xxLarge { Text(on).lineLimit(3).font(.app(.footnote)).foregroundStyle(.secondary) }
             }
             Spacer()
             if let photo { Image(uiImage: photo).resizable().scaledToFill().frame(width: 44, height: 44).clipShape(.rect(cornerRadius: 8)).accessibilityLabel("Reference photo") }

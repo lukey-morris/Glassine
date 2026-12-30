@@ -314,7 +314,10 @@ final class GlassineUITests: XCTestCase {
         let new = app.textFields["newExtra"]
         reach(new, in: app)
         type("85B", into: new)
-        app.buttons["addFilter"].tap()
+        // The buttons come into view by themselves.
+        let add = app.buttons["addFilter"], seen = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: add)
+        XCTAssertEqual(XCTWaiter.wait(for: [seen], timeout: 8), .completed, app.debugDescription)
+        add.tap()
         shot("b10-extras-end")
         done.tap()
         XCTAssertTrue(done.waitForNonExistence(timeout: 5))

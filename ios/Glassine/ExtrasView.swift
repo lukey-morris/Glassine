@@ -11,33 +11,50 @@ struct ExtrasForm: View {
     @State private var power = ""
     @State private var new = ""
     @State private var taken = false
+    @FocusState private var naming: Bool
 
     var body: some View {
         let all = store.notebook.extras, others = Extras.others(in: text, list: all)
-        Form {
-            if !others.isEmpty {
-                Section { ForEach(others, id: \.self) { o in row(o, on: true) { text = Extras.removing(o, from: text) } } }
-            }
-            Section("Filters") { ForEach(all.filter { !$0.accessory }) { item($0) } }
-            Section("Accessories") { ForEach(all.filter(\.accessory)) { item($0) } }
-            Section {
-                TextField("Like 85B", text: $new).autocorrectionDisabled().submitLabel(.done).accessibilityLabel("Name of a filter or accessory").accessibilityIdentifier("newExtra")
-                HStack(spacing: 28) {
-                    Button("Add as a filter") { add(accessory: false) }.accessibilityIdentifier("addFilter")
-                    Button("Add as an accessory") { add(accessory: true) }.accessibilityIdentifier("addAccessory")
+        ScrollViewReader { page in
+            Form {
+                if !others.isEmpty {
+                    Section { ForEach(others, id: \.self) { o in row(o, on: true) { text = Extras.removing(o, from: text) } } }
                 }
-                .buttonStyle(WordButton()).disabled(Extras.clean(new).isEmpty)
-            } header: { Text("Add your own") } footer: {
-                if taken { Text("That one is already in the list.").foregroundStyle(.red) }
-                else if logging { Text("Swipe one to the left to take it out of the list.") }
+                Section("Filters") { ForEach(all.filter { !$0.accessory }) { item($0) } }
+                Section("Accessories") { ForEach(all.filter(\.accessory)) { item($0) } }
+                Section {
+                    TextField("Like 85B", text: $new).autocorrectionDisabled().submitLabel(.done).focused($naming).onSubmit { if !Extras.clean(new).isEmpty { add(accessory: false) } }.accessibilityLabel("Name of a filter or accessory").accessibilityIdentifier("newExtra")
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 28) { addButtons }
+                        VStack(alignment: .leading, spacing: 4) { addButtons } // large text
+                    }
+                    .buttonStyle(WordButton()).disabled(Extras.clean(new).isEmpty).id("add")
+                } header: { Text("Add your own") } footer: {
+                    if taken { Text("That one is already in the list.").foregroundStyle(.red) }
+                    else if logging { Text("Swipe one to the left to take it out of the list.") }
+                }
+            }
+            .paperForm()
+            .onChange(of: new) { taken = false }
+            .onChange(of: naming) {
+                // The keyboard brings the field into view, but on an iPad not the buttons under it.
+                guard naming else { return }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    withAnimation { page.scrollTo("add", anchor: .bottom) }
+                }
+            }
+            .onAppear {
+                guard let flash = all.first(where: \.hasPower) else { return }
+                power = Extras.isOn(flash, in: text) ? Extras.power(in: text, of: flash) : flash.power ?? ""
             }
         }
-        .paperForm()
-        .onChange(of: new) { taken = false }
-        .onAppear {
-            guard let flash = all.first(where: \.hasPower) else { return }
-            power = Extras.isOn(flash, in: text) ? Extras.power(in: text, of: flash) : flash.power ?? ""
-        }
+    }
+
+    @ViewBuilder
+    private var addButtons: some View {
+        Button("Add as a filter") { add(accessory: false) }.accessibilityIdentifier("addFilter")
+        Button("Add as an accessory") { add(accessory: true) }.accessibilityIdentifier("addAccessory")
     }
 
     private func row(_ name: String, on: Bool, action: @escaping () -> Void) -> some View {
