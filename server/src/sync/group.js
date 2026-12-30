@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { badRequest, HttpError } from '../util.js';
 import { getSetting, putSetting } from '../routes/settings.js';
 import { boxId, open, seal } from './box.js';
@@ -43,7 +44,10 @@ export class Group {
   get website() { return getSetting(this.db, 'relay_url') || null; }
   get invites() { return JSON.parse(getSetting(this.db, 'group_invites') || '[]').filter((i) => Date.now() - i.at < INVITED); }
   set invites(list) { putSetting(this.db, 'group_invites', JSON.stringify(list)); }
-  get name() { return os.hostname().replace(/\.(local|lan|home)$/, '') || 'Computer'; }
+  get name() {
+    if (process.platform === 'darwin') { try { this.called ??= execFileSync('/usr/sbin/scutil', ['--get', 'ComputerName'], { encoding: 'utf8', timeout: 2000 }).trim(); } catch { /* use the host name */ } }
+    return this.called || os.hostname().replace(/\.(local|lan|home)$/, '') || 'Computer';
+  }
   /** There's an iCloud Drive on this computer. */
   get hasIcloud() { return !!this.folder && fs.existsSync(path.dirname(path.dirname(this.folder))); }
 
