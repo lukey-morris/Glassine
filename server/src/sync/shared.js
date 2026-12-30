@@ -26,6 +26,37 @@ const SEEDED = new Set([...STOCK_SEED, ...MORE_STOCKS].map(([make, name]) => `${
 /** A photo goes by the same name everywhere, without dashes. */
 export const photoName = (file) => file?.replaceAll('-', '') ?? null;
 
+// What makes a row in a backup the same thing as the row that has its id now.
+const SAME = { camera: ['name'], lens: ['name'], stock: ['manufacturer', 'name'], format: ['name'], barcode: ['code'], roll: ['stock_id', 'format', 'purchased_on'], frame: ['roll_id', 'number'], exposure: ['client_id'] };
+
+/** What Sync knows, to carry over when a backup replaces the library. */
+export function kept(db) {
+  const records = db.prepare("SELECT value FROM sync_log WHERE key = 'records'").pluck().get();
+  if (!records) return null;
+  const rows = [];
+  for (const [t, cols] of Object.entries(SAME)) {
+    const { table, id = 'id' } = TYPES[t];
+    for (const r of db.prepare(`SELECT u.uid, u.local, ${cols.map((c) => `x.${c}`).join(', ')} FROM sync_uid u JOIN ${table} x ON x.${id} = u.local WHERE u.type = ?`).all(t)) rows.push({ t, ...r });
+  }
+  return { records, rows };
+}
+/** Without it, everything in a backup from before Sync would look new, and end up in the log twice. */
+export function carryOver(db, was) {
+  // Under a new name, as the backup may be from another computer that syncs too.
+  db.prepare("DELETE FROM sync_log WHERE key = 'device'").run();
+  if (was) {
+    db.prepare("INSERT OR REPLACE INTO sync_log (key, value) VALUES ('records', ?)").run(was.records);
+    const add = db.prepare('INSERT OR IGNORE INTO sync_uid (type, uid, local) VALUES (?, ?, ?)'), has = db.prepare('SELECT 1 FROM sync_uid WHERE type = ? AND local = ?');
+    for (const { t, uid, local, ...f } of was.rows) {
+      const { table, id = 'id' } = TYPES[t];
+      if (has.get(t, local) || !db.prepare(`SELECT 1 FROM ${table} WHERE ${id} = @local AND ${SAME[t].map((c) => `${c} IS @${c}`).join(' AND ')}`).get({ local, ...f })) continue;
+      if (t === 'frame' && !db.prepare('UPDATE OR IGNORE frame SET client_id = COALESCE(client_id, ?) WHERE id = ?').run(uid, local).changes) continue;
+      add.run(t, uid, local);
+    }
+  }
+  if (db.prepare("SELECT 1 FROM sync_log WHERE key = 'records'").get()) db.prepare("INSERT OR REPLACE INTO sync_log (key, value) VALUES ('restored', '1')").run();
+}
+
 export class Shared {
   constructor(db) { this.db = db; this.log = null; }
 
@@ -44,9 +75,6 @@ export class Shared {
     return log;
   }
   save() { this.put('records', SharedLog.pack(this.log.json())); }
-  /** Forgets the records, not the library. */
-  close() { this.log = null; this.db.exec('DELETE FROM sync_log; DELETE FROM sync_uid'); }
-
   /** Brings the records up to date with the library. True when something had changed. */
   note(now) {
     return this.db.transaction(() => {
@@ -72,6 +100,22 @@ export class Shared {
       this.note(now);
       this.save();
       return true;
+    })();
+  }
+
+  /**
+   * After a backup was restored: what the log knows as newer comes back, except deletions of what the backup had. Those
+   * things were restored on purpose, so they're put back on the other devices too.
+   */
+  rejoin() {
+    if (!this.get('restored')) return;
+    this.db.transaction(() => {
+      const { rows } = this.read(), { items, into } = this.log.view();
+      this.log.note(new Map([...rows].filter(([uid]) => !items.has(uid) && !into.has(uid))));
+      this.write();
+      this.db.prepare("DELETE FROM sync_log WHERE key = 'restored'").run();
+      this.db.prepare('DELETE FROM sync_uid WHERE local IS NULL').run();
+      this.save();
     })();
   }
 
