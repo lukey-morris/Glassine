@@ -2,7 +2,7 @@ package com.lukeymorris.glassine.core
 
 import kotlinx.serialization.Serializable
 
-/** A filter, flash, extension tube or anything else that goes on the camera. The list is this phone's own. */
+/** A filter, flash, extension tube or anything else that goes on the camera. The list is this phone's own, unless it shares a log. */
 @Serializable
 data class Extra(
     val name: String,

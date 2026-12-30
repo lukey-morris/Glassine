@@ -182,6 +182,8 @@ data class Roll(
     val segments: List<Segment>? = null,
     /** The film back it's in, "A" or "B", in a camera that takes them. */
     val back: String? = null,
+    /** Frames that were renumbered because two devices logged the same number, like "4,5". Until the user has looked. */
+    val check: String? = null,
 ) {
     val shots get() = frames ?: emptyList()
     /** Where the time of a frame without one starts: its own day if that's known, else the frame before it, else when the roll was loaded. */

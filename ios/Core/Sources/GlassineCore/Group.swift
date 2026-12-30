@@ -5,7 +5,7 @@ import Foundation
 // brings the folder, the website and the storage.
 
 /// What a device that already syncs shows as a code. It opens the user's log, so it isn't kept anywhere.
-public struct ShareLink: Equatable, Sendable, Identifiable {
+public struct JoinLink: Equatable, Sendable, Identifiable {
     public var id: String { door }
     public var url: String, key: String, secret: String
     /// The device that showed it, and the box where the first file of the one that uses it goes.
@@ -100,7 +100,7 @@ public final class GroupSync {
     public struct Look: Equatable, Sendable {
         public var devices: [String]
         public var rolls = 0, shots = 0
-        public var link: ShareLink?
+        public var link: JoinLink?
     }
     public struct Peer: Identifiable, Equatable, Sendable { public var id: String, name: String?, isThis: Bool, seen: Date? }
     private struct Other { var mark: String?, tag: String?, at: Int?, photos: [String] = [], up: [String] = [] }
@@ -133,7 +133,7 @@ public final class GroupSync {
 
     // MARK: Turning it on and off
 
-    public func look(icloud: Bool = false, link: ShareLink? = nil) async throws -> Look {
+    public func look(icloud: Bool = false, link: JoinLink? = nil) async throws -> Look {
         var l = SharedLog(device: "look", name: "")
         let files = if let link { try await readWeb(link) } else { try await readFolder(all: true).map(\.file) }
         for f in files { try l.join(f) }
@@ -142,7 +142,7 @@ public final class GroupSync {
     }
 
     /// Joins the others. A phone that's paired with a computer takes the computer's log over from them, so that computer has to be there.
-    public func turnOn(icloud: Bool = false, link: ShareLink? = nil) async throws {
+    public func turnOn(icloud: Bool = false, link: JoinLink? = nil) async throws {
         if let link, let web = state.web, web.secret != link.secret { throw GroupError("This device already syncs through a website. Turn that off first.") }
         // Read first, so nothing has changed if that doesn't work.
         var files = if let link { try await readWeb(link) } else { [SharedLog.File]() }
@@ -202,13 +202,13 @@ public final class GroupSync {
     }
 
     /// A code for another device. It works once, for a day.
-    public func invite() async throws -> ShareLink {
+    public func invite() async throws -> JoinLink {
         guard let web = state.web else { throw GroupError("Turn on Sync through your website first.") }
         try await round() // what the code leads to has to be there
         let door = Ids.make()
         state.invites = (state.invites + [.init(door: door, at: .now)]).suffix(5)
         save()
-        return ShareLink(web: web, from: log.device, door: door)
+        return JoinLink(web: web, from: log.device, door: door)
     }
     /// For a device that's lost or not used any more.
     public func remove(_ id: String) {
@@ -388,7 +388,7 @@ public final class GroupSync {
         }
     }
     /// Everyone's files, starting from the device that showed the code.
-    private func readWeb(_ link: ShareLink) async throws -> [SharedLog.File] {
+    private func readWeb(_ link: JoinLink) async throws -> [SharedLog.File] {
         let box = host.mailbox(link.web)
         var l = SharedLog(device: "look", name: ""), files: [SharedLog.File] = [], asked: Set<String> = [], next = [link.from]
         while !next.isEmpty {

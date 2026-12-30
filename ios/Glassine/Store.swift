@@ -23,7 +23,7 @@ final class Store {
     private(set) var groupPeers: [GroupSync.Peer] = []
     private(set) var groupChecked: Date?
     /// A code from another device, opened with the Camera app.
-    var shareLink: ShareLink?
+    var shareLink: JoinLink?
     /// Goes up when a reference photo arrives.
     private(set) var photosArrived = 0
     var isSharing: Bool { notebook.isSharing }
@@ -156,7 +156,7 @@ final class Store {
 
     @discardableResult
     func pair(_ text: String) async -> Bool {
-        if let link = ShareLink(text) { shareLink = link; return true }
+        if let link = JoinLink(text) { shareLink = link; return true }
         guard let link = PairingLink(text) else { pairingError = "That isn't a Glassine pairing code. On your computer, open Settings and choose Pair an iPhone or iPad."; return false }
         do {
             let made = try await SyncClient(computer: link.computer, token: nil).pair(code: link.code, name: UIDevice.current.name)
@@ -434,8 +434,8 @@ extension Store: GroupHost {
         return error.localizedDescription
     }
 
-    func look(icloud: Bool = false, link: ShareLink? = nil) async throws -> GroupSync.Look { try await group.look(icloud: icloud, link: link) }
-    func join(icloud: Bool = false, link: ShareLink? = nil) async throws {
+    func look(icloud: Bool = false, link: JoinLink? = nil) async throws -> GroupSync.Look { try await group.look(icloud: icloud, link: link) }
+    func join(icloud: Bool = false, link: JoinLink? = nil) async throws {
         do { try await group.turnOn(icloud: icloud, link: link) } catch { if !group.state.isOn { throw error }; groupStatus = .failed(Self.explainGroup(error)) }
         if computer != nil, !Self.hasSheets { unpair() } // only contact sheets need it now
         alone = true
@@ -454,7 +454,7 @@ extension Store: GroupHost {
         if computer != nil { unpair() } // it was only for contact sheets, and this library is its own
         alone = true
     }
-    func invite() async throws -> ShareLink { defer { showGroup() }; return try await group.invite() }
+    func invite() async throws -> JoinLink { defer { showGroup() }; return try await group.invite() }
     func removePeer(_ id: String) { group.remove(id); showGroup(); groupSoon() }
     func checked(_ roll: Roll) { notebook.checked(roll); groupSoon() }
 

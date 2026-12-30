@@ -7,13 +7,13 @@ struct DevicesView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     /// From a code opened with the Camera app.
-    var link: ShareLink?
+    var link: JoinLink?
     private struct Joining: Identifiable { let id = UUID(), icloud: Bool, look: GroupSync.Look }
     @State private var joining: Joining?
     @State private var busy = false
     @State private var problem: String?
     @State private var scanning = false
-    @State private var code: ShareLink?
+    @State private var code: JoinLink?
     @State private var leaving: Bool? // iCloud, or else the website
     @State private var removing: GroupSync.Peer?
 
@@ -53,7 +53,7 @@ struct DevicesView: View {
         .task { if let link { begin(link: link) } }
         .sheet(isPresented: $scanning) {
             ScannerSheet(title: "Scan the code", types: [.qr]) { text in
-                guard let l = ShareLink(text) else { problem = "That isn't a Glassine sync code. On a device that already syncs, open Settings, then Sync, and choose Add a device."; scanning = false; return true }
+                guard let l = JoinLink(text) else { problem = "That isn't a Glassine sync code. On a device that already syncs, open Settings, then Sync, and choose Add a device."; scanning = false; return true }
                 scanning = false
                 begin(link: l)
                 return true
@@ -91,13 +91,13 @@ struct DevicesView: View {
     private func amount(_ rolls: Int, _ shots: Int) -> String { "\(counted(rolls, "roll")), \(counted(shots, "shot"))" }
 
     /// Shows what's there first. With nothing there, there's nothing to ask.
-    private func begin(icloud: Bool = false, link: ShareLink? = nil) {
+    private func begin(icloud: Bool = false, link: JoinLink? = nil) {
         run {
             let look = try await store.look(icloud: icloud, link: link)
             if look.devices.isEmpty { try await store.join(icloud: icloud, link: link) } else { joining = Joining(icloud: icloud, look: look) }
         }
     }
-    private func join(icloud: Bool, link: ShareLink?) { run { try await store.join(icloud: icloud, link: link) } }
+    private func join(icloud: Bool, link: JoinLink?) { run { try await store.join(icloud: icloud, link: link) } }
     private func run(_ what: @escaping () async throws -> Void) {
         (busy, problem) = (true, nil)
         Task {
@@ -111,7 +111,7 @@ struct DevicesView: View {
 private struct CodeView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
-    let link: ShareLink
+    let link: JoinLink
     let known: Set<String>
     var body: some View {
         NavigationStack {

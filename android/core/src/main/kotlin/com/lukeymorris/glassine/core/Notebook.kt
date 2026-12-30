@@ -65,6 +65,11 @@ data class Notebook(
     var home: String? = null,
     /** The filters and accessories to choose from. */
     var extras: List<Extra> = Extras.starter,
+    /** The names that this phone's cameras, lenses, films and rolls have in a shared log. Null until it has shared one. See SharedNotebook.kt. */
+    internal var uids: Map<Int, String>? = null,
+    var sharing: Boolean = false,
+    /** The list of filters and accessories came from the records, so what's missing from it was removed. */
+    internal var extrasShared: Boolean = false,
 ) {
     // Reading
 

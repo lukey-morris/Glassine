@@ -156,8 +156,8 @@ final class GroupTests: XCTestCase {
         a.group = GroupSync(s, host: a)
         a.fill("Ilford HP5 Plus"); a.snap(); b.fill("Kodak Portra 400"); d.fill("Kodak Tri-X 400")
         let link = try await a.group.invite()
-        XCTAssertEqual(ShareLink(link.text), link)
-        for bad in ["glassine://pair?v=1", link.text.replacingOccurrences(of: "https", with: "http"), link.text.replacingOccurrences(of: "v=1", with: "v=2"), "x"] { XCTAssertNil(ShareLink(bad), bad) }
+        XCTAssertEqual(JoinLink(link.text), link)
+        for bad in ["glassine://pair?v=1", link.text.replacingOccurrences(of: "https", with: "http"), link.text.replacingOccurrences(of: "v=1", with: "v=2"), "x"] { XCTAssertNil(JoinLink(bad), bad) }
         var wrong = link; wrong.secret = String(repeating: "c", count: 64)
         do { try await b.group.turnOn(link: wrong); XCTFail() } catch {}
         XCTAssertFalse(b.notebook.isSharing)

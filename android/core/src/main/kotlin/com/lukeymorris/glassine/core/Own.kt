@@ -64,6 +64,9 @@ fun Notebook.delete(roll: Roll): List<String> {
 fun Notebook.paired(with: String) {
     if (home != null && home != with) leaveComputer()
     home = with
+    sharing = false
+    uids = null
+    extrasShared = false
 }
 /** What's added from now on waits here for the next computer. */
 fun Notebook.unpaired(from: String) { home = from; synced = synced.copy(adds = null, backs = null) }
@@ -77,7 +80,7 @@ internal val Notebook.ownRolls get() = (synced.shot + synced.inStock).filter { i
 internal val Notebook.ownThings
     get() = Own(synced.cameras.filter { it.id < 0 }, synced.lenses.filter { it.id < 0 }, synced.stocks.filter { it.id < 0 }, synced.barcodes.filter { it.stockId < 0 }, ownRolls)
 
-private fun Notebook.nextId(): Int { lastOwn -= 1; return lastOwn }
+internal fun Notebook.nextId(): Int { lastOwn -= 1; return lastOwn }
 
 /** Whether a change is only about something no computer has been told of. */
 internal fun Notebook.staysHere(c: Change): Boolean = when (c.kind) {
