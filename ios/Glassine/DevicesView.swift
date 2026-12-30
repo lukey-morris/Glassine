@@ -67,11 +67,14 @@ struct DevicesView: View {
                         LabeledContent("This \(device)", value: amount(here.rolls, here.shots))
                         LabeledContent(j.look.devices.count > 2 ? "Your \(j.look.devices.count) other devices" : j.look.devices.formatted(.list(type: .and)), value: amount(j.look.rolls, j.look.shots))
                     } footer: { Text(store.isCompanion ? "This \(device) takes over the log from your computer, and no longer needs it to sync." : "Cameras, lenses and films with the same name are joined into one. Rolls are never joined or dropped. Glassine keeps a copy from just before.") }
-                    Section { Button("Join") { joining = nil; join(icloud: j.icloud, link: j.look.link) }.buttonStyle(WordButton(main: true)).accessibilityIdentifier("join") }
                 }
                 .paperForm()
                 .navigationTitle("Join these logs?").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { joining = nil } } }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { joining = nil } }
+                    // Up here it's in sight at every text size.
+                    ToolbarItem(placement: .confirmationAction) { Button("Join") { joining = nil; join(icloud: j.icloud, link: j.look.link) }.accessibilityIdentifier("join") }
+                }
             }
             .presentationDetents([.medium, .large])
         }
