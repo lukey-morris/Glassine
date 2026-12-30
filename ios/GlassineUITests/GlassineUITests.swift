@@ -344,11 +344,19 @@ final class GlassineUITests: XCTestCase {
         tap(app.buttons["frame-1"].firstMatch, toOpen: app.navigationBars["Frame 1"], in: app)
         // Short drags inside the form. On an iPad it's in a window lower than the screen, and a swipe goes past.
         let form = app.collectionViews.containing(.textField, identifier: "focus").firstMatch.frame
-        let from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: form.minX + 8, dy: form.midY + 60))
-        for _ in 0..<10 where !(taken.exists && taken.isHittable) { from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -140)), withVelocity: .slow, thenHoldForDuration: 0.2) }
+        let from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: form.minX + 40, dy: form.midY + 60)) // on the cards, not in the margin beside them
+        func drag() { from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -140)), withVelocity: .slow, thenHoldForDuration: 0.2) }
+        for _ in 0..<10 where !(taken.exists && taken.isHittable) { drag() }
         XCTAssertTrue(taken.exists, app.debugDescription)
         shot("b6-taken")
-        for _ in 0..<14 where !app.buttons["choosePhoto"].exists { from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -140)), withVelocity: .slow, thenHoldForDuration: 0.2) }
+        // The map mustn't get in the way of scrolling, so one drag starts on it.
+        let map = app.descendants(matching: .any)["frameMap"].firstMatch
+        for _ in 0..<14 where !(map.exists && map.isHittable && map.frame.midY < form.maxY - 40) { drag() }
+        XCTAssertTrue(map.exists, app.debugDescription)
+        let mapTop = map.frame.minY, middle = map.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -100)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(!map.exists || map.frame.minY < mapTop - 40, "a drag on the map scrolls the page")
+        for _ in 0..<14 where !app.buttons["choosePhoto"].exists { drag() }
         XCTAssertTrue(app.buttons["choosePhoto"].exists, app.debugDescription)
         if app.navigationBars.buttons["Cancel"].exists { app.navigationBars.buttons["Cancel"].firstMatch.tap() }
 

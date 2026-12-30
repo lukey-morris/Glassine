@@ -148,7 +148,6 @@ private struct FrameLocation: View {
                 Map(initialPosition: .region(MKCoordinateRegion(center: spot.coordinate, latitudinalMeters: near ? 12000 : 1200, longitudinalMeters: near ? 12000 : 1200)), interactionModes: []) {
                     Marker("Frame \(frame.number)", systemImage: "camera.fill", coordinate: spot.coordinate).tint(Color.amber)
                 }
-                .allowsHitTesting(false) // it still took some drags meant for the page
                 .id("\(spot)") // or it stays where it was first drawn
                 .frame(height: 180).listRowInsets(EdgeInsets())
                 .accessibilityElement(children: .ignore).accessibilityLabel("Map of where this frame was taken").accessibilityIdentifier("frameMap")
