@@ -57,6 +57,8 @@ test('two computers and one iCloud folder', async () => {
   const cloud = fs.mkdtempSync(path.join(os.tmpdir(), 'glassine-icloud-'));
   const a = await device('Studio', cloud), b = await device('Laptop', cloud), none = await device('Linux');
   assert.equal((await none.call('POST', '/api/group/on', { icloud: true })).status, 400);
+  assert.match((await a.call('POST', '/api/group/on', { icloud: true })).body.error, /iPhone or iPad first/);
+  fs.mkdirSync(path.dirname(a.group.folder));
   await a.fill('HP5 Plus');
   await b.fill('Portra 400');
   await a.photo();
@@ -165,6 +167,7 @@ test('three devices and a website, one of them in iCloud too', { skip }, async (
 
   // The third joins from the second, and the first is off meanwhile.
   await c.ok('POST', '/api/group/on', { link: (await b.ok('POST', '/api/group/invite')).url });
+  fs.mkdirSync(path.dirname(b.group.folder));
   await b.ok('POST', '/api/group/on', { icloud: true });
   await d.fill('Tri-X 400');
   await d.ok('POST', '/api/group/on', { icloud: true });

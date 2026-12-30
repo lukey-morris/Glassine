@@ -21,10 +21,11 @@ public extension Notebook {
     }
 
     /// The records' newest values against what's here. True when there was something to write down.
-    mutating func note(in log: inout SharedLog, at date: Date = .now) -> Bool {
+    mutating func note(in log: inout SharedLog, at date: Date = .now, onlyNew: Bool = false) -> Bool {
         let view = log.view()
         if uids == nil { uids = [:] }
-        let local = records(known: view)
+        var local = records(known: view)
+        if onlyNew { local = local.filter { view.items[$0.key] == nil }; return log.note(local, at: date) }
         let mine: Set = ["camera", "lens", "roll", "frame", "exposure"]
         // Only what this notebook has had: one that starts empty hasn't deleted anything.
         let had = Set(uids!.values)

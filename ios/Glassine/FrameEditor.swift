@@ -58,7 +58,7 @@ struct FrameEditor: View {
                 }
                 Section("Reference photo") {
                     if let p = store.photo(frame) { Image(uiImage: p).resizable().scaledToFit().frame(maxHeight: 260).frame(maxWidth: .infinity) }
-                    else if frame.hasPhoto { Text("It's on your computer.").foregroundStyle(.secondary) }
+                    else if frame.hasPhoto { Text(store.isSharing ? "It hasn't arrived from your other device yet." : "It's on your computer.").foregroundStyle(.secondary) }
                     if CameraPicker.available { Button("Take a photo", systemImage: "camera") { takingPhoto = true } }
                     // Apple's own picker, so Glassine only ever sees the photo that's chosen and needs no permission.
                     PhotosPicker(selection: $chosenPhoto, matching: .images) { Label("Choose from your photos", systemImage: "photo.on.rectangle") }.accessibilityIdentifier("choosePhoto")

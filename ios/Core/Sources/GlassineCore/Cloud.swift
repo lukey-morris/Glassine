@@ -8,6 +8,7 @@ public struct Relay: Codable, Equatable, Sendable {
     public var url: String
     public var key: String
     public var host: String { URL(string: url)?.host() ?? url }
+    public init(url: String, key: String) { self.url = url; self.key = key }
 }
 
 /// Everything the computer hasn't answered yet, as one message.

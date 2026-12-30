@@ -160,15 +160,16 @@ struct SyncButton: View {
     var body: some View {
         let n = store.unsent
         Button(action: action) {
-            if store.sync == .syncing { ProgressView() }
+            if store.sync == .syncing || store.groupStatus == .syncing { ProgressView() }
             else if trouble { Label("Sync problem", systemImage: "exclamationmark.icloud").foregroundStyle(.red) }
-            else if n > 0 { HStack(spacing: 6) { Image(systemName: "arrow.triangle.2.circlepath").accessibilityHidden(true); Text("\(n) to sync") } } // a toolbar shows only a Label's icon
+            else if n > 0, !store.isSharing { HStack(spacing: 6) { Image(systemName: "arrow.triangle.2.circlepath").accessibilityHidden(true); Text("\(n) to sync") } } // a toolbar shows only a Label's icon
             else { Label("Synced", systemImage: "checkmark.icloud") }
         }
         .accessibilityIdentifier("sync")
     }
     private var trouble: Bool {
-        if case .failed = store.sync { return true }
+        if case .failed = store.isSharing ? .idle : store.sync { return true }
+        if case .failed = store.groupStatus { return true }
         return !store.notebook.refused.isEmpty || !store.notebook.refusedPhotos.isEmpty || !store.sheets.book.refused.isEmpty || store.sheets.problem != nil
     }
 }

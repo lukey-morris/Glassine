@@ -62,14 +62,15 @@ struct SettingsView: View {
                     Text(store.canAdd ? "One line for each shot, for Numbers, Excel or Google Sheets." : "The rolls on this \(device), one line for each shot. Glassine on your computer can export every roll.")
                 }
                 Section("Sync") {
-                    NavigationLink { SyncDetails() } label: { LabeledContent("Computer", value: store.computer?.name ?? "Not paired") }
+                    NavigationLink { DevicesView() } label: { LabeledContent("Your devices", value: !store.isSharing ? "Off" : [store.groupState.icloud ? "iCloud" : nil, store.groupState.web?.host].compactMap { $0 }.joined(separator: ", ")) }.accessibilityIdentifier("devices")
+                    if !store.isSharing || Store.hasSheets { NavigationLink { SyncDetails() } label: { LabeledContent(store.isSharing ? "Contact sheets" : "Computer", value: store.computer?.name ?? "Not paired") } }
                 }
                 Section {
                     Link("Help and support", destination: URL(string: "https://lukeymorris.com/glassine-support.html")!)
                     Link("Privacy policy", destination: URL(string: "https://lukeymorris.com/glassine-privacy.html")!)
                 }
                 Section { LabeledContent("Version", value: version).accessibilityIdentifier("version") }
-                    footer: { if store.computer != nil { Text("These settings are for this \(device). Your library's settings are in Glassine on your computer.") } }
+                    footer: { if store.isCompanion { Text("These settings are for this \(device). Your library's settings are in Glassine on your computer.") } }
             }
             .paperForm()
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)

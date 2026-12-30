@@ -96,7 +96,8 @@
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
       "extendInfo": {
-        "NSCameraUsageDescription": "Glassine uses the camera to scan the QR codes on your sleeve labels."
+        "NSCameraUsageDescription": "Glassine uses the camera to scan the QR codes on your sleeve labels.",
+        "NSFileProviderDomainUsageDescription": "Glassine keeps your film log in step with your iPhone and iPad through its own folder in iCloud Drive."
       }
     },
     "win": {

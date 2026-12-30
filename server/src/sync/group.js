@@ -112,6 +112,8 @@ export class Group {
 
   async turnOn({ icloud, web, link }) {
     if (icloud && !this.hasIcloud) throw badRequest('iCloud Drive isn\'t turned on on this computer');
+    // Only the iPhone and iPad app can make the folder. It gets here by itself after that.
+    if (icloud && !await fsp.stat(path.dirname(this.folder)).then(() => true, (e) => e.code !== 'ENOENT')) throw new HttpError(409, 'Turn on iCloud in Glassine on your iPhone or iPad first. A minute later you can turn it on here.');
     let to = null, files = [];
     if (link) {
       const { from, door, ...rest } = this.link(link);

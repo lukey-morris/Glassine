@@ -25,7 +25,7 @@ struct StatsView: View {
                     .paperList()
                 }
             }
-            .overlay { if all.isEmpty && store.library.canManageStock { ContentUnavailableView("No stats yet", systemImage: "chart.bar", description: Text(store.computer == nil ? "They appear once you've loaded a roll." : "They appear once you've loaded a roll and synced.")) } }
+            .overlay { if all.isEmpty && store.library.canManageStock { ContentUnavailableView("No stats yet", systemImage: "chart.bar", description: Text(store.canAdd ? "They appear once you've loaded a roll." : "They appear once you've loaded a roll and synced.")) } }
             .navigationTitle("Stats")
             .syncing()
             .toolbar {

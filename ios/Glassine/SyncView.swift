@@ -2,9 +2,10 @@ import GlassineCore
 import SwiftUI
 
 struct SyncView: View {
+    @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        NavigationStack { SyncDetails().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } } }
+        NavigationStack { Group { if store.isSharing { DevicesView() } else { SyncDetails() } }.toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } } }
     }
 }
 
@@ -18,9 +19,11 @@ struct SyncDetails: View {
     var body: some View {
         let n = store.notebook
         List {
-            if store.computer == nil {
+            if store.computer == nil && store.isSharing {
+                Section { PairSteps().padding(.vertical, 8) } footer: { Text("Contact sheets come from the computer that has your scans, on the same Wi-Fi. Your log syncs without it.") }
+            } else if store.computer == nil {
                 Section { PairSteps().padding(.vertical, 8) } footer: { Text("Everything on this \(device) goes across to your computer. From then on this app is its companion: you log shots here, and add cameras and lenses on the computer. Glassine for Mac, Windows and Linux is free.") }
-            } else { paired(n) }
+            } else if store.isSharing { forSheets } else { paired(n) }
         }
         .paperForm()
         .navigationTitle(store.computer == nil ? "Pair with a computer" : "Sync").navigationBarTitleDisplayMode(.inline)
@@ -57,6 +60,16 @@ struct SyncDetails: View {
                 Button("Discard these", role: .destructive) { store.sheets.discardRefused() }
             } header: { Text("Your computer couldn't save these from your contact sheets") }
         }
+        Section { Button("Forget this computer", role: .destructive) { confirmUnpair = true } }
+    }
+
+    @ViewBuilder
+    private var forSheets: some View {
+        if let p = store.sheets.problem { Section { Label(p, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
+        Section {
+            LabeledContent("Computer", value: store.computer?.name ?? "")
+            Button("Sync now") { store.syncSoon() }.disabled(store.sync == .syncing)
+        } header: { Text("Contact sheets") } footer: { Text(store.sync == .offline ? "Your computer isn't reachable. Open Glassine there, on the same Wi-Fi." : status) }
         Section { Button("Forget this computer", role: .destructive) { confirmUnpair = true } }
     }
 

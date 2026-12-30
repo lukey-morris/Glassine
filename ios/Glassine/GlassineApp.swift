@@ -22,6 +22,7 @@ struct GlassineApp: App {
             .onAppear { appearance.apply() }
             .onChange(of: appearance) { _, a in a.apply() }
             .onOpenURL { loading = false; store.open($0) } // the pairing code, scanned with the Camera app
+            .sheet(item: Binding(get: { store.shareLink }, set: { store.shareLink = $0 })) { link in NavigationStack { DevicesView(link: link) } }
             .alert("Couldn't pair", isPresented: Binding(get: { store.pairingError != nil }, set: { if !$0 { store.pairingError = nil } })) {
             } message: { Text(store.pairingError ?? "") }
             .task {
@@ -30,6 +31,6 @@ struct GlassineApp: App {
                 #endif
             }
         }
-        .onChange(of: phase) { _, now in if now == .active { store.takeIn(); store.syncSoon() } }
+        .onChange(of: phase) { _, now in if now == .active { store.takeIn(); store.syncSoon(); store.groupAwake() } else if now == .background { store.groupAsleep() } }
     }
 }

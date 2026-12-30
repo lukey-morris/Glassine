@@ -15,7 +15,7 @@ struct LabView: View {
         let rolls = store.library.developing ?? []
         NavigationStack(path: $path) {
             Group { if wide { columns(rolls) } else { list(rolls) } }
-                .overlay { if rolls.isEmpty && store.library.canManageStock && (!wide || scanned.isEmpty) { ContentUnavailableView("Nothing to develop", systemImage: "testtube.2", description: Text(store.computer == nil ? "Rolls appear here when you finish them, with every frame you logged." : "Rolls appear here when you finish them, and leave once they're scanned.")) } }
+                .overlay { if rolls.isEmpty && store.library.canManageStock && (!wide || scanned.isEmpty) { ContentUnavailableView("Nothing to develop", systemImage: "testtube.2", description: Text(store.canAdd ? "Rolls appear here when you finish them, with every frame you logged." : "Rolls appear here when you finish them, and leave once they're scanned.")) } }
                 .navigationTitle("Lab")
                 .navigationDestination(for: Int.self) { FinishedRollView(rollId: $0) }
                 .syncing()
@@ -167,7 +167,7 @@ private struct FinishedRollView: View {
                         Button { editing = f } label: { FrameRow(frame: f, lens: lib.lens(f.lensId)?.name, photo: store.photo(f)) }.buttonStyle(.plain).paperRow().accessibilityIdentifier("frame-\(f.number)")
                     }
                 } header: { Heading(roll.shots.isEmpty ? "No frames logged" : counted(roll.shots.count, "frame")) }
-                if store.computer == nil && roll.id < 0 { Button("Delete this roll", role: .destructive) { deleting = true }.frame(minHeight: 44).paperRow() }
+                if store.canAdd && roll.id < 0 { Button("Delete this roll", role: .destructive) { deleting = true }.frame(minHeight: 44).paperRow() }
             }
             .paperList()
             .navigationTitle(roll.film).navigationBarTitleDisplayMode(.inline)

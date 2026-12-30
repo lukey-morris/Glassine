@@ -38,10 +38,12 @@ final class TestPhone: GroupHost {
     let cloud: TestFolder?, site: TestWebsite
     lazy var group = GroupSync(nil, host: self)
     init(_ name: String, cloud: TestFolder? = nil, site: TestWebsite = TestWebsite()) { (deviceName, self.cloud, self.site) = (name, cloud, site); notebook.start() }
+    func write(_ n: Notebook) { notebook = n }
     func keep(_ state: GroupState) { saved = state }
     func folder() async -> SharedFolder? { cloud }
     func mailbox(_ web: GroupState.Web) -> Mailbox { site }
     func photo(_ file: String) -> Data? { files[file] }
+    func hasPhoto(_ file: String) -> Bool { files[file] != nil }
     func savePhoto(_ data: Data, as file: String) { files[file] = data }
     func discard(_ gone: [String]) { for f in gone { files[f] = nil } }
     func pack(_ data: Data) -> Data { data }
@@ -120,18 +122,29 @@ final class GroupTests: XCTestCase {
         XCTAssertEqual([a.rolls, b.rolls, a.shots.count], [2, 2, 4])
         XCTAssertEqual(a.shots, b.shots)
 
+        // Moved to a new phone from its own backup, which leaves out what makes it this device.
+        let old = b.notebook
+        a.shoot()
+        try await a.group.round()
+        b.saved = nil
+        b.group = GroupSync(nil, host: b)
+        b.write(old)
+        try await b.group.turnOn(icloud: true)
+        try await settle(a, b)
+        XCTAssertEqual([a.rolls, b.rolls, a.shots.count, b.shots.count], [2, 2, 5, 5])
+
         // A full iCloud says so, and nothing is lost.
         await cloud.fill(true)
         a.shoot()
         do { try await a.group.round(); XCTFail() } catch {}
         await cloud.fill(false)
         try await settle(a, b)
-        XCTAssertEqual(b.shots.count, 5)
+        XCTAssertEqual(b.shots.count, 6)
 
         a.group.remove(b.group.peers[0].id)
         try await a.group.round(); try await b.group.round()
         XCTAssertFalse(b.group.state.isOn)
-        XCTAssertEqual(b.shots.count, 5)
+        XCTAssertEqual(b.shots.count, 6)
     }
 
     func testWebsite() async throws {

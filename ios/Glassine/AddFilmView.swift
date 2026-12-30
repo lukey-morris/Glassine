@@ -138,7 +138,7 @@ private struct StockPicker: View {
     /// The library's films, and without a computer the built-in list too.
     private var choices: [Choice] {
         let mine = store.library.stocks.map { Choice(name: $0.name, iso: $0.boxIso, stockId: $0.id, film: nil) }
-        guard store.computer == nil else { return mine }
+        guard store.canAdd else { return mine }
         let have = Set(mine.map { $0.name.lowercased() })
         return (mine + Film.all.filter { !have.contains($0.title.lowercased()) }.map { Choice(name: $0.title, iso: $0.boxIso, stockId: nil, film: $0) })
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }

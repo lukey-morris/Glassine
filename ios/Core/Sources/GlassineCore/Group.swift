@@ -5,7 +5,8 @@ import Foundation
 // brings the folder, the website and the storage.
 
 /// What a device that already syncs shows as a code. It opens the user's log, so it isn't kept anywhere.
-public struct ShareLink: Equatable, Sendable {
+public struct ShareLink: Equatable, Sendable, Identifiable {
+    public var id: String { door }
     public var url: String, key: String, secret: String
     /// The device that showed it, and the box where the first file of the one that uses it goes.
     public var from: String, door: String
@@ -29,7 +30,7 @@ public struct ShareLink: Equatable, Sendable {
 
 /// What a device keeps about Sync, apart from the notebook.
 public struct GroupState: Codable, Equatable, Sendable {
-    public struct Web: Codable, Equatable, Sendable {
+    public struct Web: Codable, Hashable, Sendable {
         public var url: String, key: String, secret: String
         public var host: String { URL(string: url)?.host() ?? url }
     }
@@ -55,7 +56,10 @@ public protocol SharedFolder: Sendable {
     func write(_ data: Data, to path: String) async throws
     func remove(_ path: String) async throws
     func age(_ path: String) async -> TimeInterval
+    /// Why what was written isn't getting to the others, such as a full iCloud.
+    func problem() async -> String?
 }
+public extension SharedFolder { func problem() async -> String? { nil } }
 /// The user's website. Boxes are named and sealed with a token.
 public protocol Mailbox: Sendable {
     /// The file and its tag. Nil when it isn't there, or is still the one with the tag `seen`.
@@ -70,11 +74,13 @@ public protocol Mailbox: Sendable {
 @MainActor
 public protocol GroupHost: AnyObject {
     var deviceName: String { get }
-    var notebook: Notebook { get set }
+    var notebook: Notebook { get }
+    func write(_ notebook: Notebook)
     func keep(_ state: GroupState)
     func folder() async -> SharedFolder?
     func mailbox(_ web: GroupState.Web) -> Mailbox
     func photo(_ file: String) -> Data?
+    func hasPhoto(_ file: String) -> Bool
     func savePhoto(_ data: Data, as file: String)
     func discard(_ files: [String])
     func pack(_ data: Data) throws -> Data
@@ -85,7 +91,7 @@ public protocol GroupHost: AnyObject {
 
 public struct GroupError: LocalizedError, Equatable {
     public var errorDescription: String?
-    init(_ s: String) { errorDescription = s }
+    public init(_ s: String) { errorDescription = s }
 }
 
 @MainActor
@@ -118,6 +124,7 @@ public final class GroupSync {
         self.state.log = nil
     }
 
+    private func change(_ what: (inout Notebook) -> Void) { var n = host.notebook; what(&n); host.write(n) }
     private func save() { var s = state; s.log = log.file(); host.keep(s) }
     public var peers: [Peer] {
         log.devices.filter { !$0.value.isGone }.map { id, d in Peer(id: id, name: d.name, isThis: id == log.device, seen: others[id]?.at.map { Date(timeIntervalSince1970: Double($0) / 1000) }) }
@@ -155,15 +162,23 @@ public final class GroupSync {
                 }
                 var moved = n
                 guard moved.leaveForSharing() else { throw GroupError("Your computer doesn't have everything from this device yet. Sync with it once on the same Wi-Fi, then try again.") }
-                host.notebook = moved
+                host.write(moved)
             }
         }
         if icloud { state.icloud = true }
         if let link { state.web = link.web; state.door = link.door }
-        host.notebook.startSharing()
+        change { $0.startSharing() }
         present()
-        note()
-        log = joined.adding(log)
+        if log.items.isEmpty, host.notebook.uids?.isEmpty == false {
+            // A notebook that was in the log before, on a phone that has lost its records. The records know better.
+            log = joined.adding(log)
+            var n = host.notebook
+            _ = n.note(in: &log, onlyNew: true)
+            host.write(n)
+        } else {
+            note()
+            log = joined.adding(log)
+        }
         write()
         dirty = true
         save()
@@ -181,7 +196,7 @@ public final class GroupSync {
         if web, let w = state.web, !state.left.isEmpty { try? await host.mailbox(w).delete(state.left.map { "photo-\($0)" }, of: Self.token(w.secret, log.device)) }
         if icloud { state.icloud = false }
         if web { (state.web, state.door, state.invites, state.left) = (nil, nil, [], []) }
-        if all { host.notebook.stopSharing() }
+        if all { change { $0.stopSharing() } }
         (others, sent, dirty) = ([:], (nil, nil), true)
         save()
     }
@@ -216,12 +231,12 @@ public final class GroupSync {
     public func note(at date: Date = .now) {
         guard host.notebook.isSharing else { return }
         var n = host.notebook
-        if n.note(in: &log, at: date) { dirty = true; host.notebook = n; save() } else if n != host.notebook { host.notebook = n }
+        if n.note(in: &log, at: date) { dirty = true; host.write(n); save() } else if n != host.notebook { host.write(n) }
     }
     private func write() {
         var n = host.notebook
         let unused = n.write(log)
-        host.notebook = n
+        host.write(n)
         host.discard(unused)
         note() // what was settled
     }
@@ -257,13 +272,14 @@ public final class GroupSync {
         }
         if log.devices[log.device]?.isGone == true { // removed on another device
             (state.icloud, state.web, state.door, state.invites, state.left) = (false, nil, nil, [], [])
-            host.notebook.stopSharing()
+            change { $0.stopSharing() }
             (others, sent, dirty) = ([:], (nil, nil), true)
             save()
             return
         }
         await attempt { try await leave(website: website) }
         if state.icloud { await attempt { try await folderPhotos() } }
+        if state.icloud, let p = await host.folder()?.problem() { wrong = wrong ?? GroupError(p) }
         if website, state.web != nil { await attempt { try await webPhotos() } }
         save()
         if let wrong { throw wrong }
@@ -288,7 +304,7 @@ public final class GroupSync {
     // MARK: This device's file
 
     private var pictures: [(cid: String, file: String, here: Bool)] {
-        host.notebook.photos.map { ($0.key, $0.value.file, host.photo($0.value.file) != nil) }.sorted { $0.file < $1.file }
+        host.notebook.photos.map { ($0.key, $0.value.file, host.hasPhoto($0.value.file)) }.sorted { $0.file < $1.file }
     }
     private func file() throws -> (data: Data, print: String) {
         var f = log.file()

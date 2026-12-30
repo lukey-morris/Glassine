@@ -4,6 +4,7 @@ import SwiftUI
 struct WelcomeView: View {
     @Environment(Store.self) private var store
     @State private var pairing = false
+    @State private var joining = false
 
     var body: some View {
         VStack(spacing: 20) {
@@ -16,9 +17,11 @@ struct WelcomeView: View {
             VStack(spacing: 8) {
                 Button("Use on this \(device)") { store.startAlone() }.buttonStyle(BigButton())
                 Button("Pair with my computer") { pairing = true }.buttonStyle(WordButton()).frame(minHeight: 52)
+                Button("Sync with my other devices") { joining = true }.buttonStyle(WordButton()).frame(minHeight: 52)
             }
         }
         .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.paper)
+        .sheet(isPresented: $joining) { NavigationStack { DevicesView().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { joining = false } } } } }
         .sheet(isPresented: $pairing) {
             NavigationStack {
                 ScrollView { PairSteps().padding(24) }
