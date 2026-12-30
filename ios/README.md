@@ -69,6 +69,7 @@ With your own Apple Developer account, change the bundle ids of both targets, an
 - `Core/…/LightMeter.swift` is the arithmetic, `LightReader.swift` the camera and `LightMeterView.swift` the screen. The simulator has no camera: `METER_EV=13` in the environment pretends one there, in debug builds; `13.4,10.4` changes it after 3 seconds. The Android app has the same three.
 - `GlassineUITests/`: logs a roll on a simulated iPhone against a real desktop server (`scripts/ios-test-server.js`). See `.github/workflows/ios.yml`.
 - `GlassineUITests/IPadTests.swift`: marks a contact sheet on a simulated iPad. Skipped on an iPhone. Afterwards, `node scripts/ios-test-server.js check-sheet` looks for the marks.
+- `GlassineUITests/SyncTests.swift`: joins the desktop app's log through a folder. Skipped unless `TEST_RUNNER_SYNC_DIR` is set.
 - `GlassineUITests/WidgetTests.swift`: puts the widget on the simulator's Home Screen and logs a shot with it. Skipped unless `TEST_RUNNER_WIDGETS=1` is set.
 - `GlassineUITests/StoreScreenshots.swift`: takes the App Store screenshots from a made-up library (`Glassine/Demo.swift`, debug builds only). Skipped unless `TEST_RUNNER_STORE_SHOTS=1` is set.
 
