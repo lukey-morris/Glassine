@@ -45,6 +45,23 @@ An item that isn't in the library counts as deleted only if this device had it.
 Each device writes only its own file, with everything it knows, and reads the others'. No file has two writers.
 
 - **iCloud**: `Sync/<device>.glassine` in Glassine's folder in iCloud Drive, and reference photos in `Photos/`.
-- **Your own website**: the same file as cloud sync ([relay/](../relay/README.md)). Each device has a box of its own, named after the log's key and its device id, and everything in it is encrypted with that key. A device learns of a new one from `devices`: the code it scans to join already holds the id it will use.
+- **Your own website**: the same file as cloud sync ([relay/](../relay/README.md)). Each device has a box of its own, named after the log's secret and its device id, and everything in it is encrypted with a key from the same two. Web hosts block whoever asks too often, so a device asks 20 seconds after a change, otherwise after a minute, then less and less often, up to every 5 minutes.
 
-Reference photos are sent by the device that took them. Scans, edits and their folders are never sent.
+A device that's in both passes things on, so a phone in iCloud and one on the website keep the same log.
+
+**When** is in `server/src/sync/group.js`, `ios/Core/…/Group.swift` and `android/core/…/Group.kt`. Nothing is written while nothing changes.
+
+**Reference photos** in iCloud stay in `Photos/`, and are removed there once no frame has used them for a week. On the website, the device that took one leaves it until every other device says it has it (`photos` in its file), then takes it off. Scans, edits and their folders are never sent.
+
+## Joining and leaving
+
+- **A code** (`glassine://share?…`) holds the website's address and key, the log's secret, the device that showed it, and a one-use "door": a box where the new device leaves its first file. Only the device that made the code looks there, for a day. That's how the others learn of one they've never heard of. The code opens the log, so the apps don't keep it and don't offer to send it.
+- **In `devices`**, `left` later than or the same as `added` means the device is gone. A device that finds itself gone turns Sync off. Everything logged so far stays on it.
+- **Off and on again**: the records and uids are kept, so nothing ends up twice.
+- **A paired phone** has its log from the computer, under the computer's ids. It can only join a log the computer is in (`pair`, the fingerprint of its certificate), and once the computer has everything from it. It then starts empty and takes the whole log from the records. A tablet stays paired for contact sheets alone.
+- **A phone set up from another's backup** is a new device: the file with the device id (`sync.json`) isn't in the backup, so Sync is off there until it joins again.
+- **Restoring a backup on the computer** turns Sync off there and gives it a new device id. When it joins again, what the backup brought back is back everywhere, and edits made since win.
+
+## On a Mac
+
+The folder is `~/Library/Mobile Documents/iCloud~com~lukeymorris~glassine/Documents`. Only the iPhone and iPad app can make it, so the desktop app asks for Sync to be turned on there first. macOS asks once whether Glassine may use iCloud Drive files. For tests, `ICLOUD_DIR` (desktop) and `SYNC_DIR` (debug builds of the iPhone app) use a plain folder instead.

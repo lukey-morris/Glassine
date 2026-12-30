@@ -1,6 +1,6 @@
 # Privacy policy: Glassine for iPhone and iPad
 
-Last updated: 29 December 2026
+Last updated: 31 December 2026
 
 Glassine doesn't collect your data. There's no Glassine account, no advertising, no analytics and no tracking, and nothing you record is sent to the people who make it.
 
@@ -26,6 +26,8 @@ Nowhere, unless you use one of these or share an export yourself:
 
 - **Your computer.** Pairing is optional. If you pair the app with Glassine on your computer, they send each other your log over your own Wi-Fi. The connection is encrypted.
 - **Your website, if you turn on cloud sync.** This is off by default. Your phone and computer then leave encrypted messages on a website you choose. Only your phone and computer have the key. The website's host can see your internet address and how much data is stored, but not what's in it.
+- **iCloud, if you turn it on under Your devices.** This is off by default. Your log, with shot locations and reference photos, is then kept in your own iCloud storage, so your other devices can have it. Apple stores it under your Apple Account. The people who make Glassine can't see it. See [Apple's privacy policy](https://www.apple.com/legal/privacy/).
+- **Your website, if you turn it on under Your devices.** This is off by default too. Your devices leave their log and reference photos there, encrypted. Only your devices have the key.
 - **Apple Maps.** When you look at the map for a shot, Apple provides the map, so Apple receives the area being shown. When you search for a place to correct a shot's location, Apple also receives what you type. See [Apple's privacy policy](https://www.apple.com/legal/privacy/).
 
 If you export your shot log, the file goes only where you send it.
@@ -35,6 +37,8 @@ If you share app diagnostics with developers in iPhone Settings, Apple may pass 
 ## Keeping and deleting your data
 
 Your data stays until you delete it. Deleting the app removes what's on your iPhone, and without a computer that's the only copy apart from your iPhone's backups. What has synced stays on your computer, where you can delete it in Glassine. Turning off cloud sync removes the messages from your website.
+
+Turning off sync between your devices keeps the log on each of them. The last copy stays in iCloud or on your website for the others. To delete it, open iPhone Settings, your name, iCloud, then Storage, and choose Glassine, or remove the Glassine file and its folder from your website.
 
 ## Changes and questions
 
