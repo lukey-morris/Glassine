@@ -25,6 +25,8 @@ struct RollView: View {
     @State private var takingOut = false
     @State private var timing = false
     @State private var metering = false
+    @State private var choosing = false
+    @State private var off: [String] = [] // came off after the last shot
     @State private var taps = 0
     @AppStorage(Setting.saveLocation) private var saveLocation = true
     @AppStorage(Setting.vibrate) private var vibrate = true
@@ -58,6 +60,7 @@ struct RollView: View {
                         Text("\(roll.nextNumber - 1)").font(.number(76)).lineLimit(1).fixedSize().accessibilityLabel("\(roll.nextNumber - 1) frames shot")
                     }
                     if let of = roll.exposures, of > 0 { FrameScale(shot: roll.nextNumber - 1, of: of) }
+                    if !off.isEmpty { Text("\(off.formatted(.list(type: .and))) \(off.count == 1 ? "is" : "are") off again.").font(.app(.footnote)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).accessibilityIdentifier("offAgain") }
                     if saveLocation && store.location.denied { Label("Location is off, so shots won't be on your map.", systemImage: "location.slash").font(.app(.footnote)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
                 }
                 .paperRow().listRowSeparator(.hidden)
@@ -100,6 +103,7 @@ struct RollView: View {
                 next[s.rawValue] = v
             }
         }
+        .sheet(isPresented: $choosing) { ExtrasSheet(text: Binding(get: { store.extrasOn(roll, next: next) }, set: { next["filter"] = Value($0); off = [] })) }
         .sheet(isPresented: $takingOut) { TakeOutView(roll: roll) { leave() } }
         .sheet(isPresented: $timing) {
             LongExposureView(roll: roll, metered: Reciprocity.seconds(next["shutter"]?.string)) { shutter in
@@ -111,7 +115,7 @@ struct RollView: View {
             Button("Finish roll") { store.finish(roll); leave() }
         } message: { Text("\(counted(roll.shots.count, "frame")) logged. The roll moves to the Lab tab, ready to develop.") }
         .sheet(item: Binding(get: { beside ? nil : editing }, set: { if !beside { editing = $0 } })) { FrameEditor(frame: $0, roll: roll) }
-        .sheet(item: $doubling) { f in ExposureEditor(ExtraExposure(lensId: f.lensId, aperture: f.aperture, shutter: f.shutter), frame: f, roll: roll, isNew: true) }
+        .sheet(item: $doubling) { f in ExposureEditor(store.another(on: f), frame: f, roll: roll, isNew: true) }
         .fullScreenCover(item: $photoFor) { f in CameraPicker { store.setPhoto($0, for: f) }.ignoresSafeArea() }
         .fullScreenCover(isPresented: $metering) { LightMeterView(library: store.library, roll: roll, next: $next, undo: $undo) }
         .sensoryFeedback(.impact, trigger: taps) { _, _ in vibrate }
@@ -151,7 +155,7 @@ struct RollView: View {
     }
     private func swap(to r: Roll) {
         guard r.id != store.roll(rollId)?.id else { return }
-        (next, undo, editing, typed) = ([:], nil, nil, ([], []))
+        (next, undo, editing, typed, off) = ([:], nil, nil, ([], []), [])
         if close != nil { store.path = [r.id] } else { swapped = r.id } // beside the cameras, the list shows which one is open
     }
 
@@ -166,6 +170,7 @@ struct RollView: View {
 
     private func shoot() {
         undo = store.quickShot(rollId, set: next)
+        off = Extras.once(undo?.filter, list: store.notebook.extras)
         next = [:]
         taps += 1
     }
@@ -186,6 +191,15 @@ struct RollView: View {
         }
     }
 
+    /// What's on for the next shot. What comes off after it says so.
+    private func extrasText(_ roll: Roll) -> Text {
+        let on = store.extrasOn(roll, next: next), once = Extras.once(on, list: store.notebook.extras)
+        guard on != nil else { return Text("None").foregroundStyle(.secondary) }
+        return Extras.entries(on).enumerated().reduce(Text("")) { out, e in
+            out + Text((e.offset > 0 ? ", " : "") + e.element).fontWeight(.medium) + (once.contains(e.element) ? Text(" (one shot)").foregroundStyle(.secondary) : Text(""))
+        }
+    }
+
     private func controls(_ roll: Roll) -> some View {
         let lib = store.library
         let c = Notebook.carried(roll, in: lib)
@@ -203,6 +217,17 @@ struct RollView: View {
                     Button("Light meter") { metering = true }.buttonStyle(WordButton()).fixedSize().accessibilityIdentifier("lightMeter")
                 }
             }
+            Button { choosing = true } label: {
+                HStack(spacing: 12) {
+                    Text("Filters and accessories").layoutPriority(1)
+                    Spacer(minLength: 0)
+                    extrasText(roll).lineLimit(1)
+                    Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.secondary)
+                }
+                .font(.app(.callout)).frame(minHeight: 44).contentShape(.rect)
+            }
+            .buttonStyle(PressButton()).accessibilityElement(children: .ignore).accessibilityLabel("Filters and accessories").accessibilityValue(store.extrasOn(roll, next: next) ?? "None").accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("extras")
             SettingDial(name: "Aperture", values: apertures.map { apertureText($0)! }, value: apertureText(aperture), chosen: next["aperture"] != nil, blank: c.aperture == nil) { t in
                 next["aperture"] = apertures.first { apertureText($0) == t }.map { .double($0) }
             } other: { asking = .aperture }
@@ -213,7 +238,7 @@ struct RollView: View {
                 .buttonStyle(BigButton(height: 66)).accessibilityIdentifier("logShot")
             HStack {
                 Button("Undo") {
-                    if let u = undo { if editing?.id == u.id { editing = nil }; store.delete(u, in: roll) }
+                    if let u = undo { if editing?.id == u.id { editing = nil }; store.undo(u, in: roll, next: &next); off = [] }
                     undo = nil
                 }
                 .disabled(undo == nil)
@@ -282,6 +307,7 @@ struct FrameRow: View {
                     if let t = LocalTime.date(frame.takenAt) { Text(t, format: .dateTime.day().month().hour().minute()).lineLimit(1).fixedSize() }
                     if frame.lat != nil { Image(systemName: "location.fill").accessibilityLabel("Has a location") }
                     if let e = frame.exposures { Text("\(e.count + 1) exposures").lineLimit(1).fixedSize() }
+                    if let on = frame.filter { Text(on).lineLimit(1) }
                     if let n = frame.notes { Text(n).lineLimit(1) }
                 }
                 .font(.app(.footnote)).foregroundStyle(.secondary)

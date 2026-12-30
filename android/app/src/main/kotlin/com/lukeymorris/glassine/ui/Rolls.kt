@@ -29,6 +29,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.lukeymorris.glassine.core.Extras
 import com.lukeymorris.glassine.core.Fields
 import com.lukeymorris.glassine.core.Frame
 import com.lukeymorris.glassine.core.Library
@@ -155,6 +156,9 @@ private fun Controls(rollId: Int, roll: Roll, lib: Library) {
     var typedApertures by rememberSaveable { mutableStateOf(emptyList<Double>()) }
     var typedShutters by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var asking by rememberSaveable { mutableStateOf<String?>(null) }
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    var off by rememberSaveable { mutableStateOf(emptyList<String>()) } // came off after the last shot
+    val on = store.extrasOn(roll, next)
     val photo = rememberPhotoTaker()
     LaunchedEffect(nav.handed) { nav.handed?.let { next = it.next; if (it.logged != null) undo = it.logged; nav.handed = null } }
     val c = Notebook.carried(roll, lib)
@@ -181,6 +185,23 @@ private fun Controls(rollId: Int, roll: Roll, lib: Library) {
             // The meter's layout is the phone's, for now.
             if (!LocalContext.current.isTablet) Act("Light meter") { nav.open(Screen.Meter(rollId, next)) }
         }
+        val once = Extras.once(on, store.notebook.extras)
+        Row(
+            Modifier.fillMaxWidth().clickable(role = Role.Button) { choosing = true }.clearAndSetSemantics { contentDescription = "Filters and accessories"; stateDescription = on ?: "None"; role = Role.Button; onClick { choosing = true; true } }.heightIn(min = 48.dp),
+            Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+        ) {
+            Text("Filters and accessories", style = MaterialTheme.typography.bodyMedium)
+            val faint = SpanStyle(MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                buildAnnotatedString {
+                    if (on == null) withStyle(faint) { append("None") }
+                    Extras.entries(on).forEachIndexed { i, e -> append(if (i > 0) ", $e" else e); if (e in once) withStyle(faint) { append(" (one shot)") } }
+                },
+                Modifier.weight(1f), textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
+            )
+            Icon(Icons.Right, null, Modifier.size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (off.isNotEmpty()) Faint("${off.joinToString(" and ")} ${if (off.size == 1) "is" else "are"} off again.", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         val tick = store.settings.vibrate
         val apertures = remember(lens, aperture, typedApertures, roll.shots) { (Scales.apertures(lens, aperture) + Scales.oddApertures(roll) + typedApertures).distinct().sorted() }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -193,6 +214,7 @@ private fun Controls(rollId: Int, roll: Roll, lib: Library) {
             Act("Other", label = "Other shutter speed", style = MaterialTheme.typography.bodyMedium) { asking = "shutter" }
         }
     }
+    if (choosing) ExtrasList(on, true, { choosing = false }) { next = next + ("filter" to value(it)); off = emptyList() }
     when (asking) {
         "aperture" -> OtherAperture({ asking = null }) { typedApertures = typedApertures + it; next = next + ("aperture" to value(it)) }
         "shutter" -> OtherShutter({ asking = null }) { typedShutters = typedShutters + it; next = next + ("shutter" to value(it)) }
@@ -201,7 +223,9 @@ private fun Controls(rollId: Int, roll: Roll, lib: Library) {
     val logging = @Composable {
         Solid(
             {
-                undo = store.quickShot(rollId, next)?.clientId
+                val f = store.quickShot(rollId, next)
+                undo = f?.clientId
+                off = Extras.once(f?.filter, store.notebook.extras)
                 nav.top?.let { if (it is Screen.EditFrame) nav.close(it) } // beside this, the new frame takes its place
                 next = emptyMap()
                 if (store.settings.vibrate) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -210,7 +234,7 @@ private fun Controls(rollId: Int, roll: Roll, lib: Library) {
         ) { Text("Log shot ${roll.nextNumber}${roll.back?.let { " on back $it" } ?: ""}", textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp, fontWeight = FontWeight.SemiBold)) }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             val mine = roll.shots.firstOrNull { it.clientId == undo }
-            Act("Undo", enabled = mine != null) { store.delete(mine!!, roll); undo = null }
+            Act("Undo", enabled = mine != null) { next = store.undo(mine!!, roll) + next; undo = null; off = emptyList() }
             if (lib.canLogDetails && last != null) Act("Double ${last.number}", label = "Another exposure on frame ${last.number}") { nav.open(Screen.EditExposure(rollId, last.clientId)) }
             if (photo != null && last != null) Act("Photo for ${last.number}", label = "Reference photo for frame ${last.number}") { photo(last.clientId) }
         }
@@ -239,6 +263,7 @@ fun FrameRow(f: Frame, lib: Library, chosen: Boolean = false, onClick: () -> Uni
                 momentOf(f.takenAt)?.let { Faint(it) }
                 if (f.lat != null) Icon(Icons.Pin, "Has a location", Modifier.size(16.dp), MaterialTheme.colorScheme.onSurfaceVariant)
                 f.exposures?.let { Faint("${it.size + 1} exposures") }
+                f.filter?.let { Text(it, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 f.notes?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }

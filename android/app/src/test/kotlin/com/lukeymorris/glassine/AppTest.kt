@@ -1183,6 +1183,93 @@ class AppTest {
         assertEquals(listOf(true, true, true), listOf("A", "B", "C").map { there("Back $it, Ilford HP5 Plus, 0 shot") })
     }
 
+    @Test fun `logs filters and accessories with the shot`() {
+        on = "extras-"
+        startDesktop()
+        launch()
+        open(pairingLink())
+        see("Leica M4")
+        synced()
+        tapLabel("Load film in Leica M4")
+        tapRow("HP5 Plus")
+        tap("Load")
+        see("Log shot 1")
+        val typing = { name: String -> ui.onNode(hasText(name) and hasSetTextAction() and hasAnyAncestor(isDialog())) }
+        assertEquals("None", set("Filters and accessories"))
+
+        // A filter stays on, and a flash comes off after its shot.
+        tapLabel("Filters and accessories")
+        tap("Yellow")
+        tap("Flash")
+        ui.onAllNodes(isSelected() and hasText("Until I take it off")).assertCountEquals(1)
+        ui.onAllNodes(isSelected() and hasText("One shot")).assertCountEquals(1)
+        typing("Flash power").performTextReplacement("1/4")
+        picture("1-list", ShadowDialog.getLatestDialog().window!!)
+        ui.onNode(hasScrollToIndexAction() and hasAnyAncestor(isDialog())).performScrollToNode(hasText("Remove some from the list"))
+        typing("Name").performTextReplacement("yellow")
+        tap("Add as a filter")
+        see("That one is already in the list.")
+        typing("Name").performTextReplacement("85B")
+        tap("Add as a filter")
+        picture("2-own", ShadowDialog.getLatestDialog().window!!)
+        tap("Done")
+        assertEquals("Yellow, Flash 1/4, 85B", set("Filters and accessories"))
+        picture("3-on")
+        tap("Log shot 1")
+        see("Flash 1/4 is off again.")
+        assertEquals("Yellow, 85B", set("Filters and accessories"))
+        picture("4-off-again")
+        tap("Undo")
+        see("Log shot 1")
+        assertEquals("Yellow, Flash 1/4, 85B", set("Filters and accessories"), "taking the shot back puts it back on")
+        tap("Log shot 1")
+        tap("Log shot 2")
+
+        // Set to one shot, it's still on for the next one. Then it isn't.
+        tapLabel("Filters and accessories")
+        press(ui.onAllNodes(hasText("One shot") and hasClickAction()).onFirst())
+        tap("Done")
+        assertEquals("Yellow, 85B", set("Filters and accessories"))
+        tap("Log shot 3")
+        see("Yellow is off again.")
+        assertEquals("85B", set("Filters and accessories"))
+
+        // The same list on a frame that's been taken.
+        tapLabel("Filters and accessories")
+        ui.onNode(hasScrollToIndexAction() and hasAnyAncestor(isDialog())).performScrollToNode(hasText("Remove some from the list"))
+        tap("Remove some from the list")
+        ui.onNode(hasScrollToIndexAction() and hasAnyAncestor(isDialog())).performScrollToNode(hasContentDescription("Take 85B out of the list"))
+        tapLabel("Take 85B out of the list")
+        tap("Done")
+        assertEquals("None", set("Filters and accessories"))
+        press(ui.onNode(hasContentDescription("Edit frame 1") or hasText("Yellow, Flash 1/4, 85B", true) and hasClickAction()))
+        see("Frame 1")
+        tapRow("Filters and accessories")
+        ui.onAllNodes(hasText("One shot") and hasAnyAncestor(isDialog())).assertCountEquals(0)
+        typing("Flash power").performTextReplacement("1/8")
+        press(ui.onNode(hasText("85B") and hasClickAction() and hasAnyAncestor(isDialog()))) // it's kept here after it left the list
+        picture("5-frame-list", ShadowDialog.getLatestDialog().window!!)
+        tap("Done")
+        see("Yellow, Flash 1/8")
+        picture("6-frame")
+        tap("Save")
+        synced()
+        val roll = list("/api/rolls?status=loaded").first()
+        assertEquals(listOf<String?>("Yellow, Flash 1/8", "Yellow, 85B", "Yellow, 85B"), frames(roll).map { it.of("filter")?.content })
+    }
+
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun `chooses filters on a small phone with large text`() {
+        on = "extras-small-"
+        RuntimeEnvironment.setFontScale(1.6f)
+        loaded()
+        tapLabel("Filters and accessories")
+        tap("Yellow")
+        picture("1", ShadowDialog.getLatestDialog().window!!)
+        tap("Done")
+        assertEquals("Yellow", set("Filters and accessories"))
+        picture("2")
+    }
+
     @Test fun `exports the shot log`() {
         loaded()
         tap("Log shot 1")

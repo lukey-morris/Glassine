@@ -149,8 +149,9 @@ fun MeterScreen(screen: Screen.Meter, back: () -> Unit) {
                     Row(Modifier.padding(start = 20.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Shot ${f.number} logged")
                         TextButton({
-                            roll?.let { r -> r.shots.firstOrNull { it.clientId == f.clientId }?.let { store.delete(it, r) } }
-                            nav.hand(emptyMap())
+                            val back = roll?.let { r -> r.shots.firstOrNull { it.clientId == f.clientId }?.let { store.undo(it, r) } } ?: emptyMap()
+                            next = back + next
+                            nav.hand(next)
                             logged = null
                         }) { Text("Undo", color = MaterialTheme.colorScheme.inverseOnSurface, fontWeight = FontWeight.Bold) }
                     }

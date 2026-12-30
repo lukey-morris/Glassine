@@ -285,10 +285,39 @@ final class GlassineUITests: XCTestCase {
         app.buttons["back-B"].tap()
         XCTAssertEqual(dial.value as? String, "1/50")
 
+        // A filter stays on, and a flash comes off after its shot.
+        let extras = app.buttons["extras"].firstMatch, done = app.navigationBars.buttons["Done"].firstMatch
+        XCTAssertEqual(extras.value as? String, "None")
+        tap(extras, toOpen: app.buttons["extra-Yellow"], in: app)
+        app.buttons["extra-Yellow"].tap()
+        XCTAssertTrue(app.segmentedControls["stay-Yellow"].buttons["Until I take it off"].isSelected, app.debugDescription)
+        shot("b9-extras")
+        reach(app.buttons["extra-Flash"], in: app)
+        let power = app.textFields["flashPower"]
+        reach(power, in: app)
+        power.typeText("1/4\n")
+        XCTAssertTrue(app.segmentedControls["stay-Flash"].buttons["One shot"].isSelected, app.debugDescription)
+        let new = app.textFields["newExtra"]
+        reach(new, in: app)
+        new.typeText("85B")
+        app.buttons["addFilter"].tap()
+        shot("b10-extras-end")
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(extras.value as? String, "Yellow, Flash 1/4, 85B")
+        shot("b11-on")
+        log.tap()
+        XCTAssertEqual(extras.value as? String, "Yellow, 85B")
+        XCTAssertTrue(labelled("Flash 1/4 is off again.", in: app).exists, app.debugDescription)
+        shot("b12-off-again")
+        app.buttons["Undo"].firstMatch.tap()
+        XCTAssertEqual(extras.value as? String, "Yellow, Flash 1/4, 85B", "taking the shot back puts it back on")
+        log.tap()
+
         let taken = app.datePickers["taken"]
-        tap(app.buttons["frame-1"].firstMatch, toOpen: app.textFields["Filter"], in: app)
+        tap(app.buttons["frame-1"].firstMatch, toOpen: app.navigationBars["Frame 1"], in: app)
         // Short drags inside the form. On an iPad it's in a window lower than the screen, and a swipe goes past.
-        let form = app.collectionViews.containing(.textField, identifier: "Filter").firstMatch.frame
+        let form = app.collectionViews.containing(.textField, identifier: "focus").firstMatch.frame
         let from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: form.minX + 8, dy: form.midY + 60))
         for _ in 0..<10 where !(taken.exists && taken.isHittable) { from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -140)), withVelocity: .slow, thenHoldForDuration: 0.2) }
         XCTAssertTrue(taken.exists, app.debugDescription)

@@ -14,6 +14,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.lukeymorris.glassine.core.ExtraExposure
+import com.lukeymorris.glassine.core.Extras
 import com.lukeymorris.glassine.core.Fields
 import com.lukeymorris.glassine.core.Focus
 import com.lukeymorris.glassine.core.Frame
@@ -128,7 +129,7 @@ fun FrameScreen(rollId: Int, clientId: String, beside: Boolean = false, back: ()
                     ApertureAndShutter(lib.lens(lens), draft.aperture, draft.shutter, before.aperture to before.shutter, label("Aperture", "aperture"), label("Shutter", "shutter"), { draft = draft.copy(aperture = it) }) { draft = draft.copy(shutter = it) }
                     Choice("Exposure compensation", draft.exposureComp, listOf<Pair<Double?, String>>(null to "None") + steps.map { it to compensationText(it) }) { draft = draft.copy(exposureComp = it) }
                     if (lib.canLogDetails) FocusAndMode(focus, { focus = it }, draft.exposureMode) { draft = draft.copy(exposureMode = it) }
-                    Field("Filter", draft.filter ?: "") { draft = draft.copy(filter = it.ifEmpty { null }) }
+                    ExtrasField(draft.filter) { draft = draft.copy(filter = it) }
                     Field("Notes", draft.notes ?: "", capitals = KeyboardCapitalization.Sentences, lines = 3) { draft = draft.copy(notes = it.ifEmpty { null }) }
                 }
             }
@@ -213,7 +214,7 @@ fun ExposureScreen(rollId: Int, frameId: String, exposureId: String?, back: () -
     val frame = roll?.shots?.firstOrNull { it.clientId == frameId }
     val old = frame?.exposures?.firstOrNull { it.clientId == exposureId }
     if (roll == null || frame == null || (exposureId != null && old == null)) { LaunchedEffect(Unit) { back() }; return }
-    val before by rememberSaveable(stateSaver = kept<ExtraExposure>()) { mutableStateOf(old ?: ExtraExposure(Ids.make(), frame.lensId, frame.aperture, frame.shutter)) }
+    val before by rememberSaveable(stateSaver = kept<ExtraExposure>()) { mutableStateOf(old ?: ExtraExposure(Ids.make(), frame.lensId, frame.aperture, frame.shutter, filter = Extras.staying(frame.filter, store.notebook.extras))) }
     var draft by rememberSaveable(stateSaver = kept<ExtraExposure>()) { mutableStateOf(before) }
     var focus by rememberSaveable { mutableStateOf(Focus.shown(before.focus)) }
     val lens = draft.lensId?.let(store.notebook::current)
@@ -233,7 +234,7 @@ fun ExposureScreen(rollId: Int, frameId: String, exposureId: String?, back: () -
                     Choice("Lens", lens, lensChoices(lib, lens)) { draft = draft.copy(lensId = it) }
                     ApertureAndShutter(lib.lens(lens), draft.aperture, draft.shutter, before.aperture to before.shutter, onAperture = { draft = draft.copy(aperture = it) }) { draft = draft.copy(shutter = it) }
                     FocusAndMode(focus, { focus = it }, draft.exposureMode) { draft = draft.copy(exposureMode = it) }
-                    Field("Filter", draft.filter ?: "") { draft = draft.copy(filter = it.ifEmpty { null }) }
+                    ExtrasField(draft.filter) { draft = draft.copy(filter = it) }
                     Field("Notes", draft.notes ?: "", capitals = KeyboardCapitalization.Sentences, lines = 3) { draft = draft.copy(notes = it.ifEmpty { null }) }
                 }
             }

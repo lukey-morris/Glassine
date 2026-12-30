@@ -43,7 +43,7 @@ struct FrameEditor: View {
                         ForEach(compensations, id: \.self) { Text($0.formatted(.number.sign(strategy: .always()).precision(.fractionLength(0...2)))).tag(Double?.some($0)) }
                     }
                     if lib.canLogDetails { FocusAndMode(focus: $focus, mode: $draft.exposureMode) }
-                    TextField("Filter", text: $draft.filter.orEmpty)
+                    ExtrasLink(text: $draft.filter)
                 }
                 taken
                 FrameLocation(frame: draft, saved: frame.spot) { moving = true }
@@ -53,7 +53,7 @@ struct FrameEditor: View {
                         ForEach(Array(extras.enumerated()), id: \.element.id) { i, e in
                             Button { adding = false; exposure = e } label: { LabeledContent("Exposure \(i + 2)", value: [apertureText(e.aperture), e.shutter.map(Scales.shown)].compactMap { $0 }.joined(separator: " · ")) }.foregroundStyle(.primary)
                         }
-                        Button("Add another exposure", systemImage: "plus") { adding = true; exposure = ExtraExposure(lensId: draft.lensId, aperture: draft.aperture, shutter: draft.shutter) }
+                        Button("Add another exposure", systemImage: "plus") { adding = true; exposure = store.another(on: draft) }
                     }
                 }
                 Section("Reference photo") {

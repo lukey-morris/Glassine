@@ -63,6 +63,8 @@ data class Notebook(
     internal var aliases: Map<Int, Int> = emptyMap(),
     /** The fingerprint of the computer whose ids are in [synced]. */
     var home: String? = null,
+    /** The filters and accessories to choose from. */
+    var extras: List<Extra> = Extras.starter,
 ) {
     // Reading
 
@@ -138,13 +140,30 @@ data class Notebook(
         val before: Fields = mapOf("lens_id" to value(c.lensId), "aperture" to value(c.aperture), "shutter" to value(c.shutter))
         val assumed = before.keys.filter { it !in set && before[it] != JsonNull }
         val id = Ids.make()
-        var f = before + set + mapOf(
+        val on = extrasOn(roll, lib)?.let { mapOf("filter" to value(it)) } ?: emptyMap() // put on by the user, so it isn't a guess
+        var f = before + on + set + mapOf(
             "assumed" to value(assumed.joinToString(",")), "number" to value(roll.nextNumber), "taken_at" to value(LocalTime.text(at)), "client_id" to value(id),
         )
         if (lat != null && lng != null) f = f + mapOf("lat" to value(lat), "lng" to value(lng))
         add(Kind.FRAME, ref(roll) + f)
         return Frame(clientId = id, number = roll.nextNumber).with(f)
     }
+
+    /** What's on the camera for the next shot. Like the lens, it follows the camera from one film back to another. */
+    fun extrasOn(roll: Roll, lib: Library = library): String? {
+        val other = usedSince(roll, lib)
+        return Extras.staying((other ?: roll).shots.lastOrNull()?.filter, extras)
+    }
+
+    /** False when there's one with that name. */
+    fun add(e: Extra): Boolean {
+        val name = Extras.clean(e.name)
+        if (name.isEmpty() || extras.any { it.matches(name) }) return false
+        extras = extras + e.copy(name = name)
+        return true
+    }
+    fun change(e: Extra) { extras = extras.map { if (it.id == e.id) e else it } }
+    fun remove(e: Extra) { extras = extras.filter { it.id != e.id } }
 
     /** Changes only [fields]. Setting a carried-over value confirms it. */
     fun edit(frame: Frame, roll: Roll, fields: Fields) {
@@ -265,10 +284,14 @@ data class Notebook(
             val camera = lib.camera(roll.cameraId)
             val last = roll.shots.lastOrNull()
             val out = if (last != null) Exposure(last.lensId, last.aperture, last.shutter) else Exposure(lensId = lib.lens(camera?.defaultLensId)?.takeIf { !it.isArchived }?.id)
-            val other = camera?.takeIf { it.takesBacks }?.let(lib::rollsIn)?.filter { it.id != roll.id && it.shots.isNotEmpty() }?.maxByOrNull { it.used }
-            val lens = other?.shots?.last()?.lensId
-            return if (lens != null && (last == null || other.used > roll.used)) out.copy(lensId = lens) else out
+            val lens = usedSince(roll, lib)?.shots?.last()?.lensId
+            return if (lens != null) out.copy(lensId = lens) else out
         }
+
+        /** Another film back in the same camera, if that has the latest shot. */
+        private fun usedSince(roll: Roll, lib: Library): Roll? =
+            lib.camera(roll.cameraId)?.takeIf { it.takesBacks }?.let(lib::rollsIn)?.filter { it.id != roll.id && it.shots.isNotEmpty() }?.maxByOrNull { it.used }
+                ?.takeIf { roll.shots.isEmpty() || it.used > roll.used }
 
         /** Letters for what's in a camera already, the one used longest ago first. */
         private fun Library.lettered(cameraId: Int?): Library {

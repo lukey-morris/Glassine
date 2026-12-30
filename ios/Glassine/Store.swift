@@ -259,6 +259,25 @@ final class Store {
         return f
     }
 
+    /// What's on the camera, unless something else was chosen for the next shot.
+    func extrasOn(_ roll: Roll, next: [String: Value]) -> String? { next["filter"].map(\.string) ?? notebook.extrasOn(roll, in: library) }
+    @discardableResult
+    func add(_ e: Extra) -> Bool { notebook.add(e) }
+    func change(_ e: Extra) { notebook.change(e) }
+    func remove(_ e: Extra) { notebook.remove(e) }
+    /// Takes a shot back. What was only on for that shot goes back on.
+    func undo(_ f: Frame, in roll: Roll, next: inout [String: Value]) {
+        delete(f, in: roll)
+        guard next["filter"] == nil, let now = self.roll(roll.id), f.filter != extrasOn(now, next: [:]) else { return }
+        next["filter"] = Value(f.filter)
+    }
+    /// The start of another exposure on a frame. The filter that stays on is still there.
+    func another(on f: Frame) -> ExtraExposure {
+        var e = ExtraExposure(lensId: f.lensId, aperture: f.aperture, shutter: f.shutter)
+        e.filter = Extras.staying(f.filter, list: notebook.extras)
+        return e
+    }
+
     private func placeFound() {
         guard Setting.savesLocation else { needPlace = []; return }
         guard let fix = location.recent else { return }

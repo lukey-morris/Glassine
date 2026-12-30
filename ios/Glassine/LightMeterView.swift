@@ -150,7 +150,7 @@ struct LightMeterView: View {
                 HStack(spacing: 16) {
                     Text("Shot \(f.number) logged")
                     Button("Undo") {
-                        if let roll { store.delete(f, in: roll) }
+                        if let roll { store.undo(f, in: roll, next: &next) }
                         if undo?.id == f.id { undo = nil }
                         withAnimation(.easeOut(duration: 0.3)) { logged = nil }
                     }
