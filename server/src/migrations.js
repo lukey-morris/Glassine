@@ -287,4 +287,22 @@ ALTER TABLE film_roll ADD COLUMN back TEXT; -- 'A', 'B'… while it's in a camer
 ALTER TABLE lens ADD COLUMN make TEXT;
 `,
   },
+  {
+    // One log shared by several devices. See docs/sync.md and sync/shared.js.
+    version: 14,
+    sql: `
+-- Which row is which item. local is emptied when the row is deleted, which is how that's noticed: an id can be used again.
+CREATE TABLE sync_uid (type TEXT NOT NULL, uid TEXT NOT NULL, local, PRIMARY KEY (type, uid));
+CREATE INDEX sync_uid_local ON sync_uid(type, local);
+CREATE TABLE sync_log (key TEXT PRIMARY KEY, value BLOB);
+CREATE TRIGGER sync_gone_camera AFTER DELETE ON camera BEGIN UPDATE sync_uid SET local = NULL WHERE type = 'camera' AND local = OLD.id; END;
+CREATE TRIGGER sync_gone_lens AFTER DELETE ON lens BEGIN UPDATE sync_uid SET local = NULL WHERE type = 'lens' AND local = OLD.id; END;
+CREATE TRIGGER sync_gone_stock AFTER DELETE ON film_stock BEGIN UPDATE sync_uid SET local = NULL WHERE type = 'stock' AND local = OLD.id; END;
+CREATE TRIGGER sync_gone_roll AFTER DELETE ON film_roll BEGIN UPDATE sync_uid SET local = NULL WHERE type = 'roll' AND local = OLD.id; END;
+CREATE TRIGGER sync_gone_frame AFTER DELETE ON frame BEGIN UPDATE sync_uid SET local = NULL WHERE type = 'frame' AND local = OLD.id; END;
+CREATE TRIGGER sync_gone_exposure AFTER DELETE ON exposure BEGIN UPDATE sync_uid SET local = NULL WHERE type = 'exposure' AND local = OLD.id; END;
+CREATE TRIGGER sync_gone_format AFTER DELETE ON film_format BEGIN UPDATE sync_uid SET local = NULL WHERE type = 'format' AND local = OLD.id; END;
+CREATE TRIGGER sync_gone_barcode AFTER DELETE ON film_barcode BEGIN UPDATE sync_uid SET local = NULL WHERE type = 'barcode' AND local = OLD.rowid; END;
+`,
+  },
 ];
