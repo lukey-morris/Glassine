@@ -12,6 +12,7 @@ Out in the field, it also has:
 - **Long exposure**: the time a film needs once the meter says a second or more, from the maker's own data sheet, with a timer that logs the frame.
 - **Without opening the app**: a home screen widget with the frame count and a button that logs the next frame, a **Log a shot** tile for Quick Settings, and the same on a long press of the app's icon. These shots have no location.
 - **Locations**: open a frame to see where it was taken. **Change location** moves it: slide the map, search for a place, copy another frame or use where you are now. Finished rolls open too. The map comes from [OpenFreeMap](https://openfreemap.org), which sees the area you look at. The search is whatever looks up addresses on your phone, which on most phones is Google's. Without one there's no search box.
+- **Filters and accessories**: tick what's on the camera before the shot, like a yellow filter or a flash and its power, and add your own. Each one stays on until you take it off, or comes off after one shot. They're written in the frame's Filter field, so any version of the desktop app shows them. The list is kept on each device.
 - **Film backs**: a camera that takes them holds a roll in each, and the log screen switches between them. Turn it on for a camera in Gear.
 - **Any setting**: **Other** beside a dial takes a shutter speed or aperture it doesn't have, and it stays there for that roll.
 - **Corrections**: change when a shot was taken, and say when a roll was loaded if it was before today.

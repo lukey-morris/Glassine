@@ -44,6 +44,8 @@ public struct Notebook: Codable, Equatable, Sendable {
     // Optional, as copies saved by earlier versions don't have them. See Own.swift.
     var lastOwn: Int?
     var aliases: [Int: Int]?
+    /// The user's own filters and accessories, once they've changed the ones it starts with. See Extras.swift.
+    var ownExtras: [Extra]?
     /// The fingerprint of the computer whose ids are in `synced`.
     public internal(set) var home: String?
 
@@ -278,6 +280,7 @@ public struct Notebook: Codable, Equatable, Sendable {
         let c = Self.carried(roll, in: lib)
         var f: [String: Value] = ["lens_id": Value(c.lensId), "aperture": Value(c.aperture), "shutter": Value(c.shutter)]
         let assumed = ["lens_id", "aperture", "shutter"].filter { set[$0] == nil && f[$0] != .null }
+        if let on = extrasOn(roll, in: lib) { f["filter"] = .string(on) } // put on by the user, so it isn't a guess
         f.merge(set) { $1 }
         f["assumed"] = Value(assumed.joined(separator: ","))
         f["number"] = .int(roll.nextNumber)

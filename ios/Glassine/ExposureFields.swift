@@ -49,7 +49,7 @@ struct ExposureEditor: View {
                     }
                     ApertureAndShutter(lens: lib.lens(draft.lensId), aperture: $draft.aperture, shutter: $draft.shutter, before: (before.aperture, before.shutter))
                     FocusAndMode(focus: $focus, mode: $draft.exposureMode)
-                    TextField("Filter", text: $draft.filter.orEmpty)
+                    ExtrasLink(text: $draft.filter)
                 }
                 Section("Notes") { TextField("Notes", text: $draft.notes.orEmpty, axis: .vertical).lineLimit(3...) }
                 if !isNew { Section { Button("Delete this exposure", role: .destructive) { store.delete(before, of: frame, in: roll); dismiss() } } }

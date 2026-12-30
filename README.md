@@ -53,6 +53,7 @@ Log shots in the field with the Glassine iPhone app (iOS 17 or later), then sync
 - Load and finish rolls, edit any frame, keep a **reference photo** for each frame, taken with the phone or chosen from its photo library, and scan film boxes into stock. Reference photos show beside your scans when you match them to frames.
 - Put a shot's **date and time** right, and say when a roll was loaded if it was before today.
 - Log **any shutter speed or aperture**: **Other** on the dials takes what older cameras have, like 1/50 or f/3.5.
+- **Filters and accessories**: tick what's on the camera while you log. A yellow filter can stay on for the roll, and a flash can come off after one shot.
 - **Film backs**: a camera that takes them can hold a roll in each. Turn on **Takes film backs** for it under **Gear**.
 - **Stock**, **Lab**, **Gear** and **Stats** tabs, and a map of where each frame was taken.
 - **Widgets** for the Home and Lock Screen show how far through the roll you are. Log a shot from the medium one, with Siri or with the Action button.

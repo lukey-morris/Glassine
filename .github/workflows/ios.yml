@@ -39,6 +39,8 @@ jobs:
           xcrun simctl boot "$id"
           xcrun simctl bootstatus "$id" -b
           xcrun simctl location "$id" set -37.8136,144.9631
+          # Again every minute, because the app leaves out a location older than five.
+          nohup sh -c "while sleep 60; do xcrun simctl location $id set -37.8136,144.9631; done" > /dev/null 2>&1 &
       # On its own, as it needs made-up rolls and the next test needs none.
       - name: Swap film backs on a simulated iPhone
         run: |

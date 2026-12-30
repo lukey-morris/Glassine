@@ -42,6 +42,18 @@ final class GlassineUITests: XCTestCase {
         e.tap()
     }
 
+    /// Types something, and again if the field missed it because its screen was still opening. A slow machine can do that.
+    func type(_ text: String, into field: XCUIElement, line: UInt = #line) {
+        for _ in 0..<3 {
+            field.typeText(text)
+            let there = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text), object: field)
+            if XCTWaiter.wait(for: [there], timeout: 4) == .completed { return }
+            field.tap()
+            if let was = field.value as? String, was != field.placeholderValue { field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: was.count)) }
+        }
+        XCTFail("\(text) wasn't typed: \(field.debugDescription)", line: line)
+    }
+
     let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
 
     /// A first roll with no computer: add a camera and film, shoot, finish and develop it.
@@ -266,11 +278,12 @@ final class GlassineUITests: XCTestCase {
         let other = app.buttons["Other\u{2026}"].firstMatch
         tap(app.buttons["Shutter"], toOpen: other, in: app)
         tap(other, toOpen: field, in: app)
-        field.typeText("fast")
+        type("fast", into: field)
         app.buttons["Use"].tap()
         XCTAssertTrue(app.staticTexts["Type a speed such as 1/50, or seconds such as 3."].waitForExistence(timeout: 3), app.debugDescription)
         shot("b3-other")
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + "1/50")
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
+        type("1/50", into: field)
         app.buttons["Use"].tap()
         XCTAssertTrue(field.waitForNonExistence(timeout: 5))
         XCTAssertEqual(dial.value as? String, "1/50")
@@ -285,15 +298,65 @@ final class GlassineUITests: XCTestCase {
         app.buttons["back-B"].tap()
         XCTAssertEqual(dial.value as? String, "1/50")
 
+        // A filter stays on, and a flash comes off after its shot.
+        let extras = app.buttons["extras"].firstMatch, done = app.navigationBars.buttons["Done"].firstMatch
+        XCTAssertEqual(extras.value as? String, "None")
+        tap(extras, toOpen: app.buttons["extra-Yellow"], in: app)
+        app.buttons["extra-Yellow"].tap()
+        XCTAssertTrue(app.segmentedControls["stay-Yellow"].buttons["Until I take it off"].isSelected, app.debugDescription)
+        shot("b9-extras")
+        reach(app.buttons["extra-Flash"], in: app)
+        let power = app.textFields["flashPower"]
+        reach(power, in: app)
+        type("1/4", into: power)
+        power.typeText("\n")
+        XCTAssertTrue(app.segmentedControls["stay-Flash"].buttons["One shot"].isSelected, app.debugDescription)
+        let new = app.textFields["newExtra"]
+        reach(new, in: app)
+        type("85B", into: new)
+        // The buttons come into view by themselves.
+        let add = app.buttons["addFilter"], seen = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: add)
+        XCTAssertEqual(XCTWaiter.wait(for: [seen], timeout: 8), .completed, app.debugDescription)
+        shot("b10-extras-typing")
+        new.typeText("\n") // the keyboard's tick adds it too
+        XCTAssertTrue(app.buttons["extra-85B"].waitForExistence(timeout: 5), app.debugDescription)
+        shot("b10-extras-end")
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(extras.value as? String, "Yellow, Flash 1/4, 85B")
+        shot("b11-on")
+        log.tap()
+        XCTAssertEqual(extras.value as? String, "Yellow, 85B")
+        XCTAssertTrue(labelled("Flash 1/4 is off again.", in: app).exists, app.debugDescription)
+        shot("b12-off-again")
+        app.buttons["Undo"].firstMatch.tap()
+        XCTAssertEqual(extras.value as? String, "Yellow, Flash 1/4, 85B", "taking the shot back puts it back on")
+        log.tap()
+
+        // With large text the first shot can be behind the controls.
+        let first = app.buttons["frame-1"].firstMatch, second = app.buttons["frame-2"].firstMatch
+        for _ in 0..<4 where first.frame.maxY > extras.frame.minY {
+            let from = second.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -100)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+
         let taken = app.datePickers["taken"]
-        tap(app.buttons["frame-1"].firstMatch, toOpen: app.textFields["Filter"], in: app)
+        tap(app.buttons["frame-1"].firstMatch, toOpen: app.navigationBars["Frame 1"], in: app)
         // Short drags inside the form. On an iPad it's in a window lower than the screen, and a swipe goes past.
-        let form = app.collectionViews.containing(.textField, identifier: "Filter").firstMatch.frame
-        let from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: form.minX + 8, dy: form.midY + 60))
-        for _ in 0..<10 where !(taken.exists && taken.isHittable) { from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -140)), withVelocity: .slow, thenHoldForDuration: 0.2) }
+        let form = app.collectionViews.containing(.textField, identifier: "focus").firstMatch.frame
+        let from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: form.minX + 40, dy: form.midY + 60)) // on the cards, not in the margin beside them
+        func drag() { from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -140)), withVelocity: .slow, thenHoldForDuration: 0.2) }
+        for _ in 0..<10 where !(taken.exists && taken.isHittable) { drag() }
         XCTAssertTrue(taken.exists, app.debugDescription)
         shot("b6-taken")
-        for _ in 0..<14 where !app.buttons["choosePhoto"].exists { from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -140)), withVelocity: .slow, thenHoldForDuration: 0.2) }
+        // The map mustn't get in the way of scrolling, so one drag starts on it.
+        let map = app.descendants(matching: .any)["frameMap"].firstMatch
+        for _ in 0..<14 where !(map.exists && map.isHittable && map.frame.midY < form.maxY - 40) { drag() }
+        XCTAssertTrue(map.exists, app.debugDescription)
+        let mapTop = map.frame.minY, middle = map.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -100)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(!map.exists || map.frame.minY < mapTop - 40, "a drag on the map scrolls the page")
+        for _ in 0..<14 where !app.buttons["choosePhoto"].exists { drag() }
         XCTAssertTrue(app.buttons["choosePhoto"].exists, app.debugDescription)
         if app.navigationBars.buttons["Cancel"].exists { app.navigationBars.buttons["Cancel"].firstMatch.tap() }
 

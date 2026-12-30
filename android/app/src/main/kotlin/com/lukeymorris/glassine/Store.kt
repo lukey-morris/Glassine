@@ -293,6 +293,18 @@ class Store(private val context: Context) {
         if (f != null && settings.saveLocation && fix == null) needPlace = needPlace + Placeless(f.clientId, rollId, System.currentTimeMillis())
         return f
     }
+    /** What's on the camera, unless something else was chosen for the [next] shot. */
+    fun extrasOn(roll: Roll, next: Fields = emptyMap()): String? = if ("filter" in next) next["filter"]?.asText else notebook.extrasOn(roll, library)
+    fun add(e: Extra) = change { add(e) }
+    fun change(e: Extra) = change { change(e) }
+    fun remove(e: Extra) = change { remove(e) }
+    /** Takes a shot back. What was only on for that shot goes back on: the result is for the next one. */
+    fun undo(f: Frame, roll: Roll): Fields {
+        delete(f, roll)
+        val now = roll(roll.id) ?: return emptyMap()
+        return if (f.filter == extrasOn(now)) emptyMap() else mapOf("filter" to value(f.filter))
+    }
+
     // From a widget, the Quick Settings tile or the shortcut
 
     /** Logs on the roll used last, or on [rollId]. Returns the roll with the shot counted, or null when there's none to log on. */
