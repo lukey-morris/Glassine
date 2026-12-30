@@ -48,6 +48,9 @@ public struct Notebook: Codable, Equatable, Sendable {
     var ownExtras: [Extra]?
     /// The names that this device's cameras, lenses, films and rolls have in a shared log. Set while devices share one. See SharedNotebook.swift.
     var uids: [Int: String]?
+    var sharing: Bool?
+    /// The list of filters and accessories came from the records, so what's missing from it was removed.
+    var extrasShared: Bool?
     /// The fingerprint of the computer whose ids are in `synced`.
     public internal(set) var home: String?
 

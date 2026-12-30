@@ -15,8 +15,13 @@ public struct SharedLog: Sendable {
     public static let version = 1
     public struct Device: Codable, Equatable, Sendable {
         public var name: String?, added: Int?, left: Int?
-        public init(name: String?, added: Int?, left: Int? = nil) { self.name = name; self.added = added; self.left = left }
+        /// 1 when it reads and writes the website.
+        public var web: Int?
+        /// A computer's certificate, which a phone paired with it knows it by.
+        public var pair: String?
+        public init(name: String?, added: Int?, left: Int? = nil, web: Int? = nil, pair: String? = nil) { self.name = name; self.added = added; self.left = left; self.web = web; self.pair = pair }
         var at: Int { max(added ?? 0, left ?? 0) }
+        public var isGone: Bool { (left ?? 0) >= (added ?? 0) }
     }
     public struct NewerVersion: Error {}
 
@@ -56,6 +61,8 @@ public struct SharedLog: Sendable {
         }
         public struct Entry: Codable, Equatable, Sendable { var t: String, s: [Group] }
         public var v: Int, device: String, name: String?, at: Int?, devices: [String: Device]?, items: [String: Entry]
+        /// Reference photos this device holds, and those it left on the website.
+        public var photos: [String]?, up: [String]?
     }
 
     public func file(at: Date = .now) -> File {
@@ -89,6 +96,13 @@ public struct SharedLog: Sendable {
         }
         for (id, d) in file.devices ?? [:] where devices[id].map({ d.at > $0.at }) ?? true { devices[id] = d; changed = true }
         return changed
+    }
+
+    /// Two copies of this device's log as one.
+    func adding(_ other: SharedLog) -> SharedLog {
+        var l = self
+        _ = try? l.join(other.file())
+        return l
     }
 
     // MARK: Changes made here

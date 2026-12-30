@@ -145,8 +145,8 @@ export class Group {
   }
   /** Tells the others this device is here, and whether it reads the website. */
   present(log) {
-    const old = log.devices[log.device] ?? {}, now = { name: this.name, ...(this.web && { web: 1 }) };
-    if (!this.gone(old) && old.added && old.name === now.name && !!old.web === !!now.web) return;
+    const old = log.devices[log.device] ?? {}, pair = this.app.phone?.identity?.fingerprint, now = { name: this.name, ...(this.web && { web: 1 }), ...(pair && { pair }) };
+    if (!this.gone(old) && old.added && old.name === now.name && !!old.web === !!now.web && old.pair === now.pair) return;
     log.devices[log.device] = { ...now, added: Math.max(Date.now(), (old.left || 0) + 1, (old.added || 0) + 1) };
   }
   /** Turns off one way, or both. The log stays on every device. */

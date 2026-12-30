@@ -76,6 +76,7 @@ public extension Notebook {
     mutating func paired(with fingerprint: String) {
         if let home, home != fingerprint { leaveComputer() }
         home = fingerprint
+        (sharing, uids, extrasShared) = (nil, nil, nil)
     }
     /// What's added from now on waits here for the next computer.
     mutating func unpaired(from fingerprint: String) { home = fingerprint; (synced.adds, synced.backs) = (nil, nil) }

@@ -4,17 +4,18 @@ import Foundation
 // a computer: everything in it has an id of its own, below zero, and changes are made in `synced` directly.
 
 public extension Notebook {
-    var isSharing: Bool { uids != nil }
+    var isSharing: Bool { sharing == true }
 
     /// Starts sharing with what's here. A notebook that belongs to a computer has to go through `leaveForSharing` first.
-    mutating func startSharing() { start(); if uids == nil { uids = [:] } }
-    /// Everything stays here, for this device alone.
-    mutating func stopSharing() { uids = nil }
+    mutating func startSharing() { start(); sharing = true; if uids == nil { uids = [:] } }
+    /// Everything stays here, for this device alone. The names stay too, so nothing ends up twice when it's turned on again.
+    mutating func stopSharing() { sharing = nil }
 
     /// The computer shares its log now, so this phone takes everything from there. Only once the computer has all that was logged here.
     mutating func leaveForSharing() -> Bool {
         guard changes.isEmpty, waitingPhotos.isEmpty, !hasOwn else { return false }
         (synced, syncedAt, aliases, home) = (Library(), nil, nil, nil)
+        uids = nil
         startSharing()
         return true
     }
@@ -22,9 +23,16 @@ public extension Notebook {
     /// The records' newest values against what's here. True when there was something to write down.
     mutating func note(in log: inout SharedLog, at date: Date = .now) -> Bool {
         let view = log.view()
+        if uids == nil { uids = [:] }
         let local = records(known: view)
         let mine: Set = ["camera", "lens", "roll", "frame", "exposure"]
-        let gone = view.items.filter { uid, i in local[uid] == nil && (mine.contains(i.t) || (i.t == "extra" && ownExtras != nil)) }.map(\.key)
+        // Only what this notebook has had: one that starts empty hasn't deleted anything.
+        let had = Set(uids!.values)
+        let gone = view.items.filter { uid, i in
+            guard local[uid] == nil, mine.contains(i.t) else { return i.t == "extra" && local[uid] == nil && extrasShared == true }
+            let frame = i.t == "exposure" ? view.items[i.f["frame"]?.string ?? ""] : i
+            return had.contains(frame?.f["roll"]?.string ?? uid)
+        }.map(\.key)
         return log.note(local, gone: gone, at: date)
     }
 
@@ -118,7 +126,7 @@ public extension Notebook {
         var labs: [String] = []
         for l in lib.developing!.sorted(by: { $0.sentOn ?? $0.returnedOn ?? "" > $1.sentOn ?? $1.returnedOn ?? "" }).compactMap(\.lab) + (synced.labs ?? []) where l != "home" && !l.isEmpty && !labs.contains(l) { labs.append(l) }
         lib.labs = Array(labs.prefix(10))
-        if !list.isEmpty { ownExtras = list.enumerated().sorted { ($0.element.0, $0.offset) < ($1.element.0, $1.offset) }.map(\.element.1) }
+        if !list.isEmpty { extrasShared = true; ownExtras = list.enumerated().sorted { ($0.element.0, $0.offset) < ($1.element.0, $1.offset) }.map(\.element.1) }
 
         var unused: [String] = []
         for (cid, p) in photos where pictures[cid] != p.file { unused.append(p.file); photos[cid] = nil }
