@@ -230,3 +230,16 @@ test('a roll with scans here isn\'t deleted by another device, and an id used ag
   assert.deepEqual(rows(b, 'SELECT format FROM film_roll ORDER BY format').map((r) => r.format), ['120', '35mm']);
   await Promise.all([a.app.close(), b.app.close()]);
 });
+
+test('the cases the phone apps are tested with are up to date', async () => {
+  const { default: fs } = await import('node:fs');
+  for (const c of JSON.parse(fs.readFileSync(new URL('../../scripts/sync-cases.json', import.meta.url)))) {
+    const log = new SharedLog('d', 'd');
+    for (const l of [...c.logs].reverse()) log.join(l);
+    assert.deepEqual(log.json().items, c.joined);
+    const v = log.view();
+    assert.deepEqual([Object.fromEntries(v.items), Object.fromEntries(v.into), Object.fromEntries(v.settled)], [c.view.items, c.view.into, c.view.settled]);
+    log.note(new Map(Object.entries(c.change.local)), c.change.gone, c.change.at);
+    assert.deepEqual(log.json().items, c.changed);
+  }
+});

@@ -5,11 +5,13 @@ import { nextRollCode, today } from '../film.js';
 import { MORE_STOCKS, STOCK_SEED } from '../seed.js';
 import { SharedLog, same } from './log.js';
 
+/** The uid of something that's the same thing wherever it has the same name. */
+const named = (type, name) => `${type}:${name.trim().toLowerCase().normalize('NFC')}`;
 const LENS = 'lens', EXPOSURE = ['aperture', 'shutter', 'exposure_comp', 'taken_at', 'lat', 'lng', 'filter', 'notes', 'focus', 'exposure_mode'];
 /** What each type is here. cols are kept under their own names; refs hold another item's uid. In this order, so what's referred to comes first. */
 const TYPES = {
-  format: { table: 'film_format', cols: ['name', 'width_mm', 'height_mm', 'exposures'], uid: (r) => `format:${r.name.trim().toLowerCase()}` },
-  stock: { table: 'film_stock', cols: ['manufacturer', 'name', 'box_iso', 'type', 'process', 'notes', 'low_at'], uid: (r) => `stock:${`${r.manufacturer} ${r.name}`.trim().toLowerCase()}` },
+  format: { table: 'film_format', cols: ['name', 'width_mm', 'height_mm', 'exposures'], uid: (r) => named('format', r.name) },
+  stock: { table: 'film_stock', cols: ['manufacturer', 'name', 'box_iso', 'type', 'process', 'notes', 'low_at'], uid: (r) => named('stock', `${r.manufacturer} ${r.name}`) },
   lens: { table: 'lens', cols: ['name', 'make', 'mount', 'focal_mm', 'max_aperture', 'apertures', 'serial', 'archived'] },
   camera: { table: 'camera', cols: ['name', 'make', 'model', 'format', 'log_mode', 'serial', 'archived', 'backs', 'notes'], refs: { default_lens: ['default_lens_id', LENS] } },
   barcode: { table: 'film_barcode', id: 'rowid', cols: ['code', 'format', 'exposures', 'pack'], refs: { stock: ['stock_id', 'stock'] }, uid: (r) => `barcode:${r.code}` },
