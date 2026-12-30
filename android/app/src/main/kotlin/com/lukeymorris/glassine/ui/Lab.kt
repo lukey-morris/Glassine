@@ -90,6 +90,7 @@ fun FinishedScreen(rollId: Int, back: () -> Unit) {
     Page(roll.film, back) { inside ->
         Body(inside) {
             item { Head(roll) }
+            roll.check?.let { item { RenumberedNote(it) { store.checked(roll) } } }
             item {
                 Group {
                     Fact("Camera", lib.camera(roll.cameraId)?.name)

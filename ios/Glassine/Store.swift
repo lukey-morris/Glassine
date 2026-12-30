@@ -168,7 +168,7 @@ final class Store {
             cloud = nil
             if !isSharing { notebook.paired(with: c.fingerprint) } // or it's only for contact sheets
             computer = c
-            alone = false
+            alone = isSharing
             openSheets()
             syncSoon()
             return true
@@ -202,6 +202,8 @@ final class Store {
     private func runSync() async {
         guard let computer, let token else { sync = .idle; return }
         let client = SyncClient(computer: computer, token: token)
+        /// Sync between devices was turned on meanwhile, so the computer's answers don't belong in this notebook any more.
+        func stillPaired() throws { if isSharing { throw CancellationError() } }
         do {
             if isSharing { // the computer only sends contact sheets
                 if Self.hasSheets, try await client.state().sheets != nil { try await sheets.sync(client) }
@@ -213,6 +215,7 @@ final class Store {
                 again = false
                 while case let out = notebook.outgoing(), !out.isEmpty {
                     let results = try await client.push(out)
+                    try stillPaired()
                     // Without an answer for each change, this loop would never end.
                     guard Set(results.compactMap(\.id)).isSuperset(of: out.map(\.id)) else { throw SyncError.message("Your computer sent an answer Glassine doesn't understand. Update both apps.") }
                     notebook.received(results)
@@ -220,10 +223,11 @@ final class Store {
                 for id in notebook.waitingPhotos {
                     guard let file = notebook.photos[id]?.file else { continue }
                     guard let data = try? Data(contentsOf: Self.photoURL(file)) else { notebook.refusedPhoto(id, "The photo is missing from this \(device)"); continue }
-                    do { try await client.upload(data, for: id); notebook.uploaded(id, file: file) }
+                    do { try await client.upload(data, for: id); try stillPaired(); notebook.uploaded(id, file: file) }
                     catch SyncError.refused(let why) { notebook.refusedPhoto(id, why) }
                 }
                 let fresh = try await client.state()
+                try stillPaired()
                 guard notebook.canTake(fresh) else { throw SyncError.message("Update Glassine on your computer to bring across what you've added on this \(device). It's safe here until then.") }
                 removeFiles(notebook.refresh(fresh, at: .now))
                 if Self.hasSheets, fresh.sheets != nil { try await sheets.sync(client) }
@@ -231,6 +235,8 @@ final class Store {
             sync = .idle
         } catch let e as URLError where Self.unreachable.contains(e.code) {
             if isSharing { sync = .offline } else { await syncByCloud(token) }
+        } catch is CancellationError {
+            sync = .idle
         } catch { sync = .failed(Self.explain(error)) }
         if unsent > 0 {
             // Web hosts block whoever asks too often, so slow down while waiting for the computer to collect.
@@ -249,7 +255,7 @@ final class Store {
         if cloud?.relay != relay { cloud = CloudClient(relay: relay, token: token) }
         guard let cloud else { return }
         do {
-            if let answer = try await cloud.collect() { removeFiles(notebook.read(answer)) }
+            if let answer = try await cloud.collect(), !isSharing { removeFiles(notebook.read(answer)) }
             guard notebook.synced.relay != nil else { sync = .offline; return } // it was turned off
             for id in notebook.waitingPhotos where !FileManager.default.fileExists(atPath: Self.photoURL(notebook.photos[id]!.file).path) { notebook.refusedPhoto(id, "The photo is missing from this \(device)") }
             repeat {

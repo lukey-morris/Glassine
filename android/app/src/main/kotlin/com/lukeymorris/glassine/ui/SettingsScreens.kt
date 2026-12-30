@@ -41,6 +41,7 @@ fun WelcomeScreen() {
         Column(Modifier.widthIn(max = 420.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
             InkButton("Use on this $device", !store.pairing) { store.startAlone() }
             Act(if (store.pairing) "Pairing…" else "Pair with my computer") { nav.open(Screen.Sync) }
+            Act("Sync with my other devices") { nav.open(Screen.Devices) }
         }
     }
 }
@@ -77,8 +78,13 @@ fun SettingsScreen(back: () -> Unit) {
                     RowButton("Export as a spreadsheet (CSV)", Icons.Share, enabled = ShotLog.rolls(store.library).isNotEmpty()) { export(null) }
                 }
             }
-            item { Group("Sync") { Item("Computer", store.computer?.name ?: "Not paired", onClick = { nav.open(Screen.Sync) }) { Icon(Icons.Right, null) } } }
-            item { Group(note = if (store.computer == null) null else "These settings are for this $device. Your library's settings are in Glassine on your computer.") {
+            item {
+                Group("Sync") {
+                    Item("Your devices", if (store.sharing) counted(store.peers.size, "device") else "Off", onClick = { nav.open(Screen.Devices) }) { Icon(Icons.Right, null) }
+                    if (!store.sharing || store.hasSheets) Item(if (store.sharing) "Contact sheets" else "Computer", store.computer?.name ?: "Not paired", onClick = { nav.open(Screen.Sync) }) { Icon(Icons.Right, null) }
+                }
+            }
+            item { Group(note = if (store.canAdd) null else "These settings are for this $device. Your library's settings are in Glassine on your computer.") {
                     RowButton("Privacy policy") { runCatching { links.openUri("https://lukeymorris.com/glassine-privacy.html") } } // unless there's no browser
                     Fact("Version", version)
                 }
@@ -92,6 +98,7 @@ fun SettingsScreen(back: () -> Unit) {
 fun SyncScreen(back: () -> Unit) {
     val store = LocalStore.current
     if (store.computer == null) { PairScreen(back); return }
+    if (store.sharing) { ForSheets(back); return }
     val n = store.notebook
     var discarding by rememberSaveable { mutableStateOf(false) }
     var forgetting by rememberSaveable { mutableStateOf(false) }
@@ -151,9 +158,29 @@ private fun PairScreen(back: () -> Unit) {
                 }
             }
             item { InkButton(if (store.pairing) "Pairing…" else "Scan the code", !store.pairing) { scanning = true } }
-            if (store.settings.alone) item { Faint("Everything on this $device goes across to your computer. From then on this app is its companion: you log shots here, and add cameras and lenses on the computer. Glassine for Mac, Windows and Linux is free.") }
+            if (store.sharing) item { Faint("Contact sheets come from the computer that has your scans, on the same Wi-Fi. Your log syncs without it.") }
+            else if (store.settings.alone) item { Faint("Everything on this $device goes across to your computer. From then on this app is its companion: you log shots here, and add cameras and lenses on the computer. Glassine for Mac, Windows and Linux is free.") }
         }
     }
+}
+
+/** While devices share one log, the computer only sends its scans. */
+@Composable
+private fun ForSheets(back: () -> Unit) {
+    val store = LocalStore.current
+    var forgetting by rememberSaveable { mutableStateOf(false) }
+    Page("Contact sheets", back) { inside ->
+        Body(inside) {
+            item {
+                Group(note = if (store.sync == SyncState.Offline) "Your computer isn't reachable. Open Glassine there, on the same Wi-Fi." else status(store.sync), noteIsError = store.sync is SyncState.Failed) {
+                    Fact("Computer", store.computer?.name)
+                    RowButton("Sync now", Icons.Sync, enabled = store.sync != SyncState.Syncing) { store.syncSoon() }
+                }
+            }
+            item { Group { RowButton("Forget this computer", danger = true) { forgetting = true } } }
+        }
+    }
+    if (forgetting) Confirm("Forget this computer?", "You can pair again at any time. Your log keeps syncing.", "Forget", onClose = { forgetting = false }) { store.unpair() }
 }
 
 private fun status(s: SyncState) = when (s) {

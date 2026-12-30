@@ -53,6 +53,7 @@ sealed interface Screen {
     @Serializable data class EditGear(val kind: Gear, val id: Int) : Screen
     @Serializable data object Settings : Screen
     @Serializable data object Sync : Screen
+    @Serializable data object Devices : Screen
 }
 
 /** What the roll's next shot becomes after the light meter or the timer, and the shot they logged. */
@@ -96,8 +97,10 @@ fun App(store: Store) {
     var home by rememberSaveable { mutableStateOf(store.computer?.fingerprint) }
     LaunchedEffect(store.computer?.fingerprint) {
         val now = store.computer?.fingerprint
-        if (home != now) { home = now; nav.home() }
+        if (home != now) { home = now; if (!store.sharing) nav.home() }
     }
+    // A code from another device, opened with the camera app.
+    LaunchedEffect(store.opened) { store.opened?.let { store.opened = null; nav.open(Screen.Devices); store.look(it) } }
 
     // From a widget.
     LaunchedEffect(store.wanted) {
@@ -169,6 +172,7 @@ private fun Show(s: Screen, back: () -> Unit) = when (s) {
     is Screen.EditGear -> EditGearScreen(s.kind, s.id, back)
     Screen.Settings -> SettingsScreen(back)
     Screen.Sync -> SyncScreen(back)
+    Screen.Devices -> DevicesScreen(back)
 }
 
 @Composable
@@ -179,7 +183,7 @@ private fun Tabs(tab: Tab, onTab: (Tab) -> Unit) = Docked(tab, { it }, onTab) { 
 fun AppActions() {
     val store = LocalStore.current
     val nav = LocalNav.current
-    if (store.computer != null) SyncButton { nav.open(Screen.Sync) }
+    if (store.computer != null || store.sharing) SyncButton { nav.open(if (store.sharing) Screen.Devices else Screen.Sync) }
     IconButton({ nav.open(Screen.Settings) }) { Icon(Icons.Settings, "Settings") }
 }
 /** One tab's own. */
@@ -221,10 +225,11 @@ fun TabBody(tab: Tab, chosen: Screen?, inside: PaddingValues = PaddingValues()) 
 @Composable
 private fun Refreshable(inside: PaddingValues, content: @Composable (PaddingValues) -> Unit) {
     val store = LocalStore.current
-    if (store.computer == null) { content(inside); return }
+    if (store.computer == null && !store.sharing) { content(inside); return }
     var pulled by remember { mutableStateOf(false) }
-    LaunchedEffect(store.sync) { if (store.sync != SyncState.Syncing) pulled = false }
-    androidx.compose.material3.pulltorefresh.PullToRefreshBox(pulled, { pulled = true; store.syncSoon() }, Modifier.padding(inside).consumeWindowInsets(inside)) { content(PaddingValues()) }
+    val busy = store.sync == SyncState.Syncing || store.groupSyncing
+    LaunchedEffect(busy) { if (!busy) pulled = false }
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(pulled, { pulled = true; store.syncSoon(); store.groupNow() }, Modifier.padding(inside).consumeWindowInsets(inside)) { content(PaddingValues()) }
 }
 
 /** Shows at a glance whether anything is still waiting to be sent. */
@@ -232,13 +237,14 @@ private fun Refreshable(inside: PaddingValues, content: @Composable (PaddingValu
 private fun SyncButton(onClick: () -> Unit) {
     val store = LocalStore.current
     val n = store.unsent
-    val trouble = store.sync is SyncState.Failed || store.refused > 0
-    if (n == 0 && !trouble && store.sync != SyncState.Syncing) { IconButton(onClick) { Icon(Icons.Synced, "Synced") }; return }
+    val trouble = (!store.sharing && store.sync is SyncState.Failed) || store.refused > 0 || store.groupFailure != null
+    val busy = (!store.sharing && store.sync == SyncState.Syncing) || store.groupSyncing
+    if (n == 0 && !trouble && !busy) { IconButton(onClick) { Icon(Icons.Synced, "Synced") }; return }
     TextButton(onClick, contentPadding = PaddingValues(horizontal = 12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             val colour = if (trouble) MaterialTheme.colorScheme.error else Color.Unspecified
             when {
-                store.sync == SyncState.Syncing -> Text("Syncing")
+                busy -> Text("Syncing")
                 trouble -> { Icon(Icons.Alert, null, tint = MaterialTheme.colorScheme.error); Text("Sync problem", color = colour) }
                 else -> { Icon(Icons.Sync, null); Text("$n to sync") }
             }

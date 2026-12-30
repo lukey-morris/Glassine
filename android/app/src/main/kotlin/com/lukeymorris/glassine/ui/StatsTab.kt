@@ -42,7 +42,7 @@ fun StatsTab(inside: PaddingValues) {
                 Text("$n", Modifier.alignByBaseline(), style = Thin, fontSize = 104.sp, lineHeight = 104.sp, maxLines = 1)
                 Text("${counted(n, unit).substringAfter(" ")} shot${s.year?.let { " in $it" } ?: ""}", Modifier.alignByBaseline(), MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Group(note = if (synced == null) null else if (store.computer == null) "From the computer you used before. Rolls since then are counted once you pair again." else "As of the last sync, ${ago(synced)}.") {
+            Group(note = if (synced == null || store.sharing) null else if (store.computer == null) "From the computer you used before. Rolls since then are counted once you pair again." else "As of the last sync, ${ago(synced)}.") {
                 Stems(points(s, all, frames), unit)
                 if (frames) Fact("Rolls", "${s.totals.rolls}")
                 if (s.totals.costCents > 0) Fact("Film and development", money(s.totals.costCents))

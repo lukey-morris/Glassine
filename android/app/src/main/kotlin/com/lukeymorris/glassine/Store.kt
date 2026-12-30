@@ -2,6 +2,7 @@ package com.lukeymorris.glassine
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.net.ConnectivityManager
@@ -15,6 +16,7 @@ import androidx.core.util.writeText
 import com.lukeymorris.glassine.core.*
 import com.lukeymorris.glassine.ui.device
 import com.lukeymorris.glassine.ui.isTablet
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -45,7 +47,7 @@ sealed interface SyncState {
 }
 
 /** The app's state: the notebook, saved after every change, and the connection to the computer. Used on the main thread only. */
-class Store(private val context: Context) {
+class Store(private val context: Context) : GroupHost {
     val settings = Settings(context)
     val location = LocationFinder(context)
     val sheets = SheetStore(context)
@@ -82,6 +84,38 @@ class Store(private val context: Context) {
     private var waits = 0
     private var active = false
     private var cloud: CloudClient? = null
+
+    // Sync between devices. See Group.kt.
+    private val groupFile = File(context.noBackupFilesDir, "sync.json") // or a phone set up from this one's backup would be taken for this one
+    private val group: Group
+    private val mailboxes = mutableMapOf<GroupState.Web, WebMailbox>()
+    private var soon: Job? = null
+    private var beat: Job? = null
+    /** The website, when it's on. */
+    var web by mutableStateOf<GroupState.Web?>(null)
+        private set
+    var peers by mutableStateOf(emptyList<Group.Peer>())
+        private set
+    var groupChecked by mutableStateOf<Long?>(null)
+        private set
+    var groupSyncing by mutableStateOf(false)
+        private set
+    /** Why the last try didn't work. */
+    var groupFailure by mutableStateOf<String?>(null)
+        private set
+    /** Turning it on or off, or making a code. */
+    var groupBusy by mutableStateOf(false)
+        private set
+    var groupProblem by mutableStateOf<String?>(null)
+    /** What was found behind the code that was scanned, before joining. */
+    var joining by mutableStateOf<Group.Look?>(null)
+    /** A code to show to another device. */
+    var code by mutableStateOf<JoinLink?>(null)
+    /** One that was opened outside the app. */
+    var opened by mutableStateOf<JoinLink?>(null)
+    /** Goes up when a photo comes in, so it's shown. */
+    private var arrived by mutableStateOf(0)
+
     /** Shots taken before the first GPS fix. */
     private data class Placeless(val clientId: String, val rollId: Int, val at: Long)
     private var needPlace = listOf<Placeless>()
@@ -89,8 +123,11 @@ class Store(private val context: Context) {
     init {
         book = load()
         runCatching { Wire.json.decodeFromString<Pairing>(pairingFile.readText()) }.getOrNull()?.let { computer = it.computer; token = it.token }
+        group = Group(runCatching { Wire.json.decodeFromString<GroupState>(String(AtomicFile(groupFile).readFully())) }.getOrNull(), this)
+        if (book.sharing && !group.state.isOn) book.stopSharing() // set up from another phone's backup, so it's another device
         notebook = book.copy()
         library = book.library
+        showGroup()
         location.onFix = ::placeFound
         openSheets()
     }
@@ -101,7 +138,7 @@ class Store(private val context: Context) {
     val startPage get() = settings.startPage.takeIf { it in tabs } ?: Tab.CAMERAS
     private fun openSheets() = sheets.use(computer, { computer?.let { c -> token?.let { SyncClient(c, it, ::openLocal) } } }, ::syncSoon)
     /** Everything the computer doesn't have yet. */
-    val unsent get() = notebook.unsent + sheets.unsent
+    val unsent get() = (if (sharing) 0 else notebook.unsent) + sheets.unsent
     val refused get() = notebook.refused.size + notebook.refusedPhotos.size + sheets.book.refused.size
 
     private fun load(): Notebook {
@@ -125,7 +162,7 @@ class Store(private val context: Context) {
             }
             showOutside(context, this@Store)
         }
-        if (send) syncSoon()
+        if (send) { if (sharing) groupSoon() else syncSoon() }
         return r
     }
     fun photoFile(name: String) = File(photoFolder, name)
@@ -139,7 +176,11 @@ class Store(private val context: Context) {
     private val device get() = context.device
 
     /** Whether this phone looks after the whole library. Paired, it's a companion: gear, new films and scanning are the computer's. */
-    val canAdd get() = computer == null
+    val canAdd get() = !isCompanion
+    /** Keeps one log with the user's other devices. */
+    val sharing get() = notebook.sharing
+    /** A computer that's paired while sharing only sends contact sheets. */
+    val isCompanion get() = computer != null && !sharing
 
     fun addCamera(name: String, format: String, lensId: Int?, serial: String, backs: Boolean = false) = change { book.addCamera(name, format, lensId, serial, backs) }
     fun addLens(name: String, maxAperture: Double?, serial: String) = change { book.addLens(name, maxAperture, serial) }
@@ -152,6 +193,7 @@ class Store(private val context: Context) {
 
     fun pair(text: String) {
         if (pairing) return
+        JoinLink.parse(text)?.let { opened = it; return }
         val link = PairingLink.parse(text)
         if (link == null) {
             pairingError = "That isn't a Glassine pairing code. On your computer, open Settings and choose Pair an iPhone or iPad."
@@ -165,10 +207,10 @@ class Store(private val context: Context) {
                 AtomicFile(pairingFile).writeText(Wire.json.encodeToString(Pairing(c, made.token)))
                 token = made.token
                 cloud = null
-                change(send = false) { paired(c.fingerprint) }
+                if (!sharing) change(send = false) { paired(c.fingerprint) } // or it's only for contact sheets
                 computer = c
                 openSheets()
-                settings.alone = false
+                settings.alone = sharing
                 syncSoon()
             } catch (e: Exception) { pairingError = explain(e) } finally { pairing = false }
         }
@@ -176,7 +218,7 @@ class Store(private val context: Context) {
 
     /** Forget the computer and go back to the welcome screen. Everything here stays, for either choice there. */
     fun unpair() {
-        computer?.let { c -> change(send = false) { unpaired(c.fingerprint) } }
+        if (!sharing) computer?.let { c -> change(send = false) { unpaired(c.fingerprint) } }
         timer?.cancel()
         token = null
         computer = null
@@ -202,7 +244,7 @@ class Store(private val context: Context) {
     fun setActive(on: Boolean) {
         active = on
         if (on && settings.widgetShot.isNotEmpty()) { settings.widgetShot = ""; showOutside(context, this) } // from here on, it's undone in the app
-        if (on) syncSoon() else timer?.cancel()
+        if (on) { syncSoon(); groupAwake() } else { timer?.cancel(); groupAsleep() }
     }
 
     /** Sync now, or once more after the sync that's running. */
@@ -219,8 +261,15 @@ class Store(private val context: Context) {
         val token = token
         if (computer == null || token == null) { sync = SyncState.Idle; return }
         val client = SyncClient(computer, token, ::openLocal)
-        fun gone() = this.token != token // forgotten or paired again meanwhile, so the answers are for nobody
+        val before = sharing
+        fun gone() = this.token != token || sharing != before // forgotten, paired again or sharing meanwhile, so the answers are for nobody
         val result: SyncState = try {
+            if (sharing) {
+                if ((hasSheets || sheets.unsent > 0) && client.state().sheets != null) sheets.sync(client)
+                if (gone()) return
+                sync = SyncState.Idle
+                return
+            }
             if (book.synced.relay != null) client.find()
             do {
                 again = false
@@ -250,7 +299,7 @@ class Store(private val context: Context) {
                 if ((hasSheets || sheets.unsent > 0) && fresh.sheets != null) { sheets.sync(client); if (gone()) return }
             } while (again || book.outgoing().isNotEmpty() || (hasSheets && fresh.sheets != null && sheets.unsent > 0))
             SyncState.Idle
-        } catch (_: SyncError.Unreachable) { syncByCloud(token) } catch (e: Exception) { SyncState.Failed(explain(e)) }
+        } catch (_: SyncError.Unreachable) { if (sharing) SyncState.Offline else syncByCloud(token) } catch (e: Exception) { SyncState.Failed(explain(e)) }
         if (gone()) return
         sync = result
         if (unsent > 0) {
@@ -269,7 +318,7 @@ class Store(private val context: Context) {
         val cloud = cloud?.takeIf { it.relay == relay } ?: CloudClient(relay, token).also { cloud = it }
         return try {
             val answer = cloud.collect()
-            if (this.token != token) return SyncState.Idle
+            if (this.token != token || sharing) return SyncState.Idle
             if (answer != null) removeFiles(change(send = false) { book.read(answer) })
             if (book.synced.relay == null) return SyncState.Offline // it was turned off
             for (id in book.waitingPhotos) if (!photoFile(book.photos.getValue(id).file).exists()) change(send = false) { refusedPhoto(id, "The photo is missing from this $device") }
@@ -393,9 +442,100 @@ class Store(private val context: Context) {
     }
     private fun keepPhoto(image: Bitmap, name: String) { photoFile(name).outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, 80, it) } }
     /** null while it's only on the computer, or there is none. */
-    fun photo(f: Frame): File? = notebook.photos[f.clientId]?.let { photoFile(it.file) }
+    fun photo(f: Frame): File? = notebook.photos[f.clientId]?.let { photoFile(it.file) }?.takeIf { arrived >= 0 && (!sharing || it.exists()) }
+
+    // Sync between devices
+
+    private fun showGroup() { web = group.state.web; peers = group.peers; groupChecked = group.checked }
+
+    /** While the app is on screen: brings in what others logged, soon after they did. */
+    private fun groupAwake() {
+        if (!group.state.isOn) return
+        groupSoon()
+        if (beat == null) beat = scope.launch { while (true) { delay(10_000); groupRound() } }
+    }
+    /** The app left the screen, so send what's here before Android stops it. */
+    private fun groupAsleep() {
+        beat?.cancel(); beat = null
+        if (!group.state.isOn) return
+        group.note()
+        soon?.cancel()
+        scope.launch { groupRound(now = true) }
+    }
+    private fun groupSoon() {
+        if (!sharing) return
+        soon?.cancel()
+        soon = scope.launch { delay(1000); soon = null; group.note(); groupRound() }
+    }
+    /** For the Sync button and pulling down. */
+    fun groupNow() { scope.launch { groupRound(now = true) } }
+    private suspend fun groupRound(now: Boolean = false) {
+        if (!group.state.isOn || !(now || group.due())) return
+        groupSyncing = now
+        groupFailure = try { group.round(); null } catch (e: CancellationException) { throw e } catch (e: Exception) { explainGroup(e) } finally { groupSyncing = false }
+        if (!group.state.isOn) stoppedSharing()
+        showGroup()
+    }
+    private fun explainGroup(e: Exception) = when (e) {
+        is SyncError.Unreachable -> "You're offline, or your website didn't answer. What you log is safe here and goes across later."
+        is GroupError -> e.message!!
+        else -> explain(e)
+    }
+    private fun groupDo(what: suspend () -> Unit) {
+        if (groupBusy) return
+        groupBusy = true
+        groupProblem = null
+        scope.launch {
+            try { what() } catch (e: CancellationException) { throw e } catch (e: Exception) { groupProblem = explainGroup(e) } finally { groupBusy = false; showGroup() }
+        }
+    }
+    /** Shows what's there first. */
+    fun look(link: JoinLink) = groupDo { joining = group.look(link) }
+    fun join(link: JoinLink) = groupDo {
+        try { group.turnOn(link) } catch (e: Exception) { if (!group.state.isOn) throw e; groupFailure = explainGroup(e) }
+        sync = SyncState.Idle
+        if (computer != null && !hasSheets) unpair() // only contact sheets need it now
+        settings.alone = true
+        groupAwake()
+    }
+    fun leaveGroup() = groupDo { group.turnOff(); stoppedSharing() }
+    private fun stoppedSharing() {
+        beat?.cancel(); beat = null
+        groupFailure = null
+        code = null
+        if (computer != null) unpair() // it was only for contact sheets, and this library is its own
+        settings.alone = true
+    }
+    fun invite() = groupDo { code = group.invite() }
+    fun removePeer(id: String) { group.remove(id); showGroup(); groupSoon() }
+    fun checked(roll: Roll) = change { checked(roll) }
+
+    override val deviceName get() = android.provider.Settings.Global.getString(context.contentResolver, android.provider.Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() } ?: Build.MODEL ?: "Android $device"
+    override val notes get() = book
+    override fun <T> write(body: Notebook.() -> T) = change(send = false, body)
+    override fun keep(state: GroupState) {
+        try { AtomicFile(groupFile).writeText(Wire.json.encodeToString(state)) } catch (e: IOException) { saveError = "Your $device couldn't save the last change. Free up some storage. (${e.message})" }
+    }
+    override fun mailbox(web: GroupState.Web) = mailboxes.getOrPut(web) { WebMailbox(website(Relay(web.url, web.key))) }
+    override fun hasPhoto(file: String) = photoFile(file).exists()
+    override suspend fun photo(file: String) = read(file)
+    override suspend fun savePhoto(data: ByteArray, file: String) {
+        val ok = withContext(Dispatchers.IO) {
+            val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(data, 0, data.size, size)
+            if (size.outWidth <= 0) return@withContext false
+            val part = File(photoFolder, "$file.part")
+            part.writeBytes(data)
+            part.renameTo(photoFile(file))
+        }
+        if (ok) arrived++
+    }
+    override fun discard(files: List<String>) = removeFiles(files)
+    override fun backUp() { runCatching { notebookFile.copyTo(File(context.filesDir, "notebook-before-sync.json"), overwrite = true) } }
 
     companion object {
+        /** For tests, which have no secure website. */
+        var website: (Relay) -> Website = { Website(it) }
         /** The right way up, and at most [edge] pixels on its longer side. */
         fun picture(file: File, edge: Int): Bitmap = picture(ImageDecoder.createSource(file), edge)
         private fun picture(from: ImageDecoder.Source, edge: Int): Bitmap = ImageDecoder.decodeBitmap(from) { d, info, _ ->

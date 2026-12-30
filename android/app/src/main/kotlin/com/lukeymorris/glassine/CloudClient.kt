@@ -3,6 +3,7 @@ package com.lukeymorris.glassine
 import com.lukeymorris.glassine.core.Answer
 import com.lukeymorris.glassine.core.CloudBox
 import com.lukeymorris.glassine.core.Letter
+import com.lukeymorris.glassine.core.Mailbox
 import com.lukeymorris.glassine.core.Relay
 import com.lukeymorris.glassine.core.Wire
 import kotlinx.coroutines.Dispatchers
@@ -19,14 +20,11 @@ import kotlin.math.min
  * Leaves and collects messages on the user's own website (relay/glassine-relay.php), for when the computer
  * can't be reached. The website only ever sees encrypted data: the key comes from the pairing token.
  */
-class CloudClient(val relay: Relay, token: String, private val now: () -> Long = System::currentTimeMillis, private val open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }) {
+class CloudClient(val relay: Relay, token: String, private val site: Website = Website(relay)) {
     private val box = CloudBox(token)
     private var seen = ""            // the computer's message that was read last
     private var left: Letter? = null // what's waiting there from this phone
     private val files = mutableSetOf<String>()
-    private var resumeAt = 0L        // web hosts turn away anyone who asks too often
-    private var strikes = 0
-    private var asked = listOf<Long>()
 
     /** The computer's message, if there's one that hasn't been read. */
     suspend fun collect(): Answer? {
@@ -66,13 +64,26 @@ class CloudClient(val relay: Relay, token: String, private val now: () -> Long =
         left = letter
     }
 
-    private suspend fun send(what: String, file: String, extra: Map<String, String> = emptyMap(), body: ByteArray? = null): Reply {
-        // Logging a roll would otherwise ask once per frame, and some hosts block after about ten requests in three minutes.
+    private suspend fun send(what: String, file: String, extra: Map<String, String> = emptyMap(), body: ByteArray? = null) = site.send(what, box.id, file, extra, body)
+}
+
+/** Requests to the file on the user's website, not too many at a time. */
+class Website(private val relay: Relay, private val limit: Int = 8, private val now: () -> Long = System::currentTimeMillis, private val open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }) {
+    private var resumeAt = 0L        // web hosts turn away anyone who asks too often
+    private var strikes = 0
+    private var asked = listOf<Long>()
+
+    /** How many more requests fit. Logging a roll would otherwise ask once per frame, and some hosts block after about ten in three minutes. */
+    val room: Int get() {
         asked = asked.filter { it >= now() - 180_000 }
-        if (now() < resumeAt || asked.size >= 8) throw SyncError.Busy()
+        return if (now() >= resumeAt) limit - asked.size else 0
+    }
+
+    suspend fun send(what: String, box: String, file: String, extra: Map<String, String> = emptyMap(), body: ByteArray? = null): Reply {
+        if (room <= 0) throw SyncError.Busy()
         asked = asked + now()
-        if (!relay.url.startsWith("https://")) throw SyncError.Failed("The cloud sync address isn't secure. Set it up again on your computer.")
-        val query = (mapOf("do" to what, "box" to box.id, "file" to file) + extra).entries.joinToString("&") { (k, v) -> "$k=${URLEncoder.encode(v, "UTF-8")}" }
+        if (!relay.url.startsWith("https://")) throw SyncError.Failed("The address of your website isn't secure. Set it up again on your computer.")
+        val query = (mapOf("do" to what, "box" to box, "file" to file) + extra).entries.joinToString("&") { (k, v) -> "$k=${URLEncoder.encode(v, "UTF-8")}" }
         val r = withContext(Dispatchers.IO) {
             try {
                 val c = open(URL(relay.url + (if ("?" in relay.url) "&" else "?") + query))
@@ -88,9 +99,24 @@ class CloudClient(val relay: Relay, token: String, private val now: () -> Long =
             strikes = min(strikes + 1, 2)
             throw SyncError.Busy()
         }
-        if (r.header("X-Glassine") != "relay") throw SyncError.Failed("The Glassine file is missing from ${relay.host}. Check cloud sync in Glassine on your computer.")
+        if (r.header("X-Glassine") != "relay") throw SyncError.Failed("The Glassine file is missing from ${relay.host}. Check it in Glassine on your computer.")
         if (r.status >= 400 && r.status != 404) throw SyncError.Failed(Wire.error(r.text) ?: "${relay.host} answered with an error (${r.status}).")
         strikes = 0
         return r
     }
+}
+
+/** Boxes on the user's website, for devices that share one log. Everything in them is sealed first. */
+class WebMailbox(private val site: Website) : Mailbox {
+    override suspend fun get(file: String, token: String, seen: String): Mailbox.Got? {
+        val box = CloudBox(token)
+        val r = site.send("get", box.id, file, mapOf("seen" to seen))
+        if (r.status != 200) return null
+        val plain = runCatching { box.open(r.body, file) }.getOrNull() ?: throw SyncError.Failed("What another device left on your website can't be read. Update Glassine on every device.")
+        return Mailbox.Got(plain, r.header("X-Glassine-Tag") ?: "")
+    }
+    override suspend fun put(data: ByteArray, file: String, token: String) { val box = CloudBox(token); site.send("put", box.id, file, body = box.seal(data, file)) }
+    override suspend fun delete(files: List<String>, token: String) { site.send("delete", CloudBox(token).id, files.joinToString(","), body = ByteArray(0)) }
+    override suspend fun empty(token: String) { site.send("empty", CloudBox(token).id, "", body = ByteArray(0)) }
+    override val room get() = site.room
 }

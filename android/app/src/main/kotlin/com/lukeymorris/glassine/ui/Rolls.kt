@@ -100,6 +100,7 @@ fun RollScreen(rollId: Int, chosen: String? = null, back: () -> Unit) {
                 }
             }
             store.saveError?.let { item { Notice(it, danger = true) } }
+            roll.check?.let { item { RenumberedNote(it) { store.checked(roll) } } }
             if (roll.shots.isEmpty()) item { Empty(Icons.Lens, "No frames yet", "Tap Log shot each time you press the shutter.") }
             else item { Group { roll.shots.reversed().forEachIndexed { i, f -> FrameRow(f, lib, f.clientId == chosen) { nav.open(Screen.EditFrame(rollId, f.clientId)) } } } }
         }
@@ -266,7 +267,7 @@ fun FrameRow(f: Frame, lib: Library, chosen: Boolean = false, onClick: () -> Uni
                 f.notes?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
-        if (photo != null) Picture(photo, 44.dp) else if (f.hasPhoto == 1) Icon(Icons.Camera, "Reference photo on your computer", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (photo != null) Picture(photo, 44.dp) else if (f.hasPhoto == 1) Icon(Icons.Camera, "Reference photo on another device", tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

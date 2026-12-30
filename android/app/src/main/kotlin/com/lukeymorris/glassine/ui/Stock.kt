@@ -221,7 +221,7 @@ fun LotScreen(rollIds: List<Int>, back: () -> Unit) {
         }
     }
     if (removing) Confirm(
-        "Remove ${counted(n, "roll")} from stock?", (if (store.computer == null) "" else "They're deleted from Glassine on your computer too. ") + "Use this for film you've sold, given away or added by mistake.",
+        "Remove ${counted(n, "roll")} from stock?", (if (store.canAdd) "" else "They're deleted from Glassine on your computer too. ") + "Use this for film you've sold, given away or added by mistake.",
         "Remove", onClose = { removing = false },
     ) { back(); store.remove(chosen) }
 }

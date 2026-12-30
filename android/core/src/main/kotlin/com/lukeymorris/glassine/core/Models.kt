@@ -234,7 +234,7 @@ data class Library(
     val backs: Int? = null,
 ) {
     /** Rolls that have been in a camera. */
-    internal val shot get() = loaded + (parked ?: emptyList()) + (developing ?: emptyList())
+    val shot get() = loaded + (parked ?: emptyList()) + (developing ?: emptyList())
 
     /** A roll wherever it is: in a camera, part-shot, in stock or finished. */
     fun roll(id: Int) = (shot + inStock).firstOrNull { it.id == id }
