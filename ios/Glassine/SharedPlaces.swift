@@ -15,7 +15,12 @@ actor ICloudFolder: SharedFolder {
         // The simulators and the desktop app can share a folder on the Mac, without an Apple Account.
         if let path = ProcessInfo.processInfo.environment["SYNC_DIR"] { return ICloudFolder(root: URL(filePath: path), cloud: false) }
         #endif
-        return await Task.detached { FileManager.default.url(forUbiquityContainerIdentifier: nil).map { ICloudFolder(root: $0.appending(path: "Documents"), cloud: true) } }.value
+        return await Task.detached {
+            guard let root = FileManager.default.url(forUbiquityContainerIdentifier: nil)?.appending(path: "Documents") else { return nil }
+            // The Mac only gets the folder once there's something in it, and a paired phone can't join before the Mac has.
+            try? FileManager.default.createDirectory(at: root.appending(path: "Sync"), withIntermediateDirectories: true)
+            return ICloudFolder(root: root, cloud: true)
+        }.value
     }
     private init(root: URL, cloud: Bool) { (self.root, self.cloud) = (root, cloud) }
 
