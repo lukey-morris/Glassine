@@ -89,6 +89,37 @@ final class IPadTests: XCTestCase {
         shot("ipad-10-portrait-sheet")
     }
 
+    /// With no computer, the steps are on the screen itself, or behind a button in a narrow window.
+    func testPairFromContactSheets() {
+        let app = XCUIApplication()
+        app.launchEnvironment["LOADING"] = "0"
+        app.launchEnvironment["DEMO"] = "1"
+        app.launch()
+        let tab = app.buttons["Contact sheets"].firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 20), app.debugDescription)
+        open("Contact sheets", in: app)
+        let scan = app.buttons["Scan the code"].firstMatch
+        XCTAssertTrue(scan.waitForExistence(timeout: 8) && scan.isHittable, app.debugDescription)
+        XCTAssertFalse(app.staticTexts["No roll chosen"].exists)
+        shot("pair-1-wide")
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
+        shot("pair-2-portrait")
+        XCTAssertTrue(scan.isHittable, app.debugDescription)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        resize(app, to: 0.36, 0.95)
+        let pair = app.buttons["Pair with your computer"]
+        XCTAssertTrue(pair.waitForExistence(timeout: 8) && pair.isHittable, app.debugDescription)
+        shot("pair-3-narrow")
+        pair.tap()
+        XCTAssertTrue(scan.waitForExistence(timeout: 8) && scan.isHittable, app.debugDescription)
+        shot("pair-4-steps")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(pair.waitForExistence(timeout: 8))
+        resize(app, to: 0.998, 0.998) // the window stays this size for the next test
+    }
+
     /// Drags the window's bottom right corner to a place on the screen, 0 to 1 each way.
     private func resize(_ app: XCUIApplication, to x: Double, _ y: Double) {
         let screen = XCUIApplication(bundleIdentifier: "com.apple.springboard").coordinate(withNormalizedOffset: .zero), size = XCUIScreen.main.screenshot().image.size, w = app.windows.firstMatch.frame

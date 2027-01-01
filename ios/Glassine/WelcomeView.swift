@@ -33,20 +33,32 @@ struct WelcomeView: View {
     }
 }
 
-/// How to pair, and the button that does it. On the welcome screen and in Settings.
+/// How to pair, and the button that does it. On the welcome screen, in Settings and where contact sheets go on an iPad.
 struct PairSteps: View {
+    /// Each step on a line of its own, where it has the page to itself.
+    var lined = false
     @Environment(Store.self) private var store
     @State private var scanning = false
     @State private var pairing = false
+    private let steps = ["Open Glassine on your computer and go to Settings.", "Under iPhone and iPad, turn on sync and choose Pair an iPhone or iPad.", "Scan the code it shows. Both need to be on the same Wi\u{2011}Fi."]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            VStack(alignment: .leading, spacing: 12) {
-                Label("Open Glassine on your computer and go to Settings.", systemImage: "1.circle")
-                Label("Turn on sync and choose Pair an iPhone or iPad.", systemImage: "2.circle")
-                Label("Scan the code it shows. Both need to be on the same Wi-Fi.", systemImage: "3.circle")
+            if lined {
+                VStack(spacing: 0) {
+                    ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
+                        Rectangle().fill(Color.hairline).frame(height: 1)
+                        HStack(alignment: .firstTextBaseline, spacing: 18) {
+                            Text("\(i + 1)").font(.app(.title3))
+                            Text(step).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(.vertical, 12).accessibilityElement(children: .combine)
+                    }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 12) { ForEach(Array(steps.enumerated()), id: \.offset) { i, step in Label(step, systemImage: "\(i + 1).circle") } }
+                    .font(.app(.callout))
             }
-            .font(.app(.callout))
             Button { scanning = true } label: { if pairing { ProgressView() } else { Text("Scan the code") } }
                 .buttonStyle(BigButton()).disabled(pairing)
         }

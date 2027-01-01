@@ -4,6 +4,8 @@ import SwiftUI
 /// Scanned rolls from the computer on the left, and the chosen one's contact sheet to draw on. iPad only.
 struct SheetsView: View {
     @Environment(Store.self) private var store
+    @Environment(\.isWide) private var wide
+    @State private var pairing = false // in a narrow window
     @State private var columns = NavigationSplitViewVisibility.automatic
     @State private var find = ""
 
@@ -20,15 +22,54 @@ struct SheetsView: View {
                 .navigationTitle("Contact sheets").navigationBarTitleDisplayMode(.large)
                 .syncing()
         } detail: {
-            if let id = store.sheet, rolls.contains(where: { $0.id == id }) { SheetView(rollId: id).id(id) }
+            if store.computer == nil { pair }
+            else if let id = store.sheet, rolls.contains(where: { $0.id == id }) { SheetView(rollId: id).id(id) }
             else { ContentUnavailableView("No roll chosen", systemImage: "rectangle.split.3x3", description: Text(rolls.isEmpty ? "Your scanned rolls appear in the list." : "Choose a roll to see its contact sheet.")) }
         }
+    }
+
+    /// Why there's nothing here. Without Sync, pairing does more than bring contact sheets, so it says that too.
+    private var why: String {
+        store.isSharing ? "Sync carries your log, but your photos stay on your computer. Pair this iPad with it once to see your scanned rolls here and draw on them."
+            : "Your photos stay on your computer. Pair this iPad with it to see your scanned rolls here and draw on them. Everything on this iPad goes across to your computer, and you add cameras and lenses there from then on."
+    }
+    /// The steps themselves, in place of a sheet.
+    private var pair: some View {
+        GeometryReader { g in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Bring in your contact sheets").font(.app(.title, .medium)).accessibilityAddTraits(.isHeader)
+                    Text(why).foregroundStyle(.secondary).padding(.top, 8).padding(.bottom, 22)
+                    PairSteps(lined: true)
+                }
+                .font(.app(.body)).frame(maxWidth: 460).padding(24).frame(maxWidth: .infinity, minHeight: g.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .background(Color.paper)
     }
 
     @ViewBuilder
     private var empty: some View {
         if store.computer == nil {
-            ContentUnavailableView("Contact sheets come from your computer", systemImage: "rectangle.split.3x3", description: Text("Pair with Glassine on your computer in Settings to see your scanned rolls here and draw on them."))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    if wide { Text("Your scanned rolls will be listed here.").foregroundStyle(.secondary) }
+                    else {
+                        Text(why).foregroundStyle(.secondary)
+                        Button("Pair with your computer") { pairing = true }.buttonStyle(BigButton())
+                    }
+                }
+                .font(.app(.body)).frame(maxWidth: .infinity, alignment: .leading).padding(20)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .sheet(isPresented: $pairing) {
+                NavigationStack {
+                    ScrollView { PairSteps().padding(24) }.background(Color.paper)
+                        .navigationTitle("Pair with your computer").navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { pairing = false } } }
+                }
+            }
         } else if store.sheets.book.rolls == nil && store.notebook.syncedAt != nil && store.sync == .idle && store.library.sheets == nil {
             ContentUnavailableView("Update Glassine on your computer", systemImage: "arrow.down.circle", description: Text("The version there can't send contact sheets yet. Update it, then pull down to sync."))
         } else if store.sheets.book.rolls == nil {
