@@ -44,9 +44,23 @@ final class StoreScreenshots: XCTestCase {
             let button = app.buttons.matching(NSPredicate(format: "label == %@", tab)).allElementsBoundByIndex.first { $0.isHittable }
             XCTAssertNotNil(button, app.debugDescription)
             button?.tap()
+            if tab == "Stats" { fullerYear(app) }
             sleep(2)
             shot(name)
         }
+    }
+
+    /// In January this year has next to nothing in it, so last year is shown.
+    private func fullerYear(_ app: XCUIApplication) {
+        let now = Calendar.current.dateComponents([.year, .month], from: .now)
+        guard now.month == 1, let year = now.year else { return }
+        let menu = app.navigationBars.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "\(year)", "\(year)")).firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 8), app.debugDescription)
+        menu.tap()
+        let last = app.buttons["\(year - 1)"].firstMatch
+        XCTAssertTrue(last.waitForExistence(timeout: 8), app.debugDescription)
+        last.tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "shot in \(year - 1)")).firstMatch.waitForExistence(timeout: 8), app.debugDescription)
     }
 
     private func shot(_ name: String) {
