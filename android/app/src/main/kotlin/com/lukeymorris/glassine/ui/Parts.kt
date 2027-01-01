@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -121,7 +122,7 @@ fun Item(
     end()
 }
 
-/** Logging a shot is the one filled button, so it's easy to hit without looking. Over the camera and the timer it's white. */
+/** Filled buttons are for logging a shot, so it's easy to hit without looking, and for pairing. Over the camera and the timer it's white. */
 @Composable
 fun Solid(
     onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, shape: Shape = ButtonDefaults.shape,
@@ -129,6 +130,12 @@ fun Solid(
 ) {
     val source = remember { MutableInteractionSource() }
     Button(onClick, modifier.shrinks(source), enabled, shape, colors, interactionSource = source, content = content)
+}
+
+/** For the one thing to do on a screen that has nothing else yet. */
+@Composable
+fun BigButton(text: String, enabled: Boolean = true, onClick: () -> Unit) = Solid(onClick, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled, RoundedCornerShape(18.dp)) {
+    Text(text, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold))
 }
 
 /** An action is words with a line under them. The [main] one on a screen has a yellow line. */

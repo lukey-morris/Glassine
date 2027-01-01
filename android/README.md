@@ -37,7 +37,7 @@ A test version is out now: **[download it](https://lukeymorris.com/glassine-down
 
 ## Pair it with your computer
 
-In Glassine on your computer, open **Settings**, turn on sync and choose **Pair an iPhone or iPad**. That code works for Android too. Scan it from the app.
+In Glassine on your computer, open **Settings**, turn on sync under **iPhone and iPad** and choose **Pair an iPhone or iPad**. That code works for Android too. Scan it from the app.
 
 - Stock, Lab, Stats and Gear need desktop version 0.5.0 or later.
 - Opening finished rolls that weren't logged on this phone needs a desktop version newer than 1.3.0.
@@ -49,7 +49,7 @@ In **Settings → Your devices**, scan the code from a computer, phone or tablet
 
 ## Contact sheets on a tablet
 
-Needs a paired computer with desktop version 1.1.0 or later, and the same Wi-Fi. Sheets you've opened stay on the tablet, so you can mark them anywhere and sync later.
+Needs a paired computer with desktop version 1.1.0 or later, and the same Wi-Fi. Sheets you've opened stay on the tablet, so you can mark them anywhere and sync later. Until then, the tab shows how to pair.
 
 - A pen draws in red, white or yellow, or draws a crop. Fingers scroll and pinch, and tapping a frame opens it large, with Pick, Reject and stars. Turn on **Finger** to draw without a pen.
 - The pen's eraser end, or its button held down, rubs marks out.

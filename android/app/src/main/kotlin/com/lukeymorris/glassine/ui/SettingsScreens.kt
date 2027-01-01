@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -140,27 +141,37 @@ fun SyncScreen(back: () -> Unit) {
 @Composable
 private fun PairScreen(back: () -> Unit) {
     val store = LocalStore.current
-    var scanning by rememberSaveable { mutableStateOf(false) }
-    if (scanning) {
-        androidx.activity.compose.BackHandler { scanning = false }
-        Page("Scan the pairing code", { scanning = false }, close = true) { inside ->
-            CodeScanner(listOf(BarcodeFormat.QR_CODE), Modifier.fillMaxSize().padding(inside).padding(16.dp)) { scanning = false; store.pair(it); true }
-        }
-        return
-    }
     Page("Pair with a computer", back) { inside ->
         Body(inside) {
-            item {
-                Group(note = "Android isn't named in Glassine's Settings yet, but the same code works here.") {
-                    listOf("Open Glassine on your computer and go to Settings.", "Turn on sync and choose Pair an iPhone or iPad.", "Scan the code it shows. Both need to be on the same Wi-Fi.").forEachIndexed { i, step ->
-                        Row(Modifier.fillMaxWidth().ruled().padding(vertical = 12.dp), Arrangement.spacedBy(16.dp)) { Text("${i + 1}", fontWeight = FontWeight.SemiBold); Text(step) }
-                    }
-                }
-            }
-            item { InkButton(if (store.pairing) "Pairing…" else "Scan the code", !store.pairing) { scanning = true } }
+            item { PairSteps() }
             if (store.sharing) item { Faint("Contact sheets come from the computer that has your scans, on the same Wi-Fi. Your log syncs without it.") }
             else if (store.settings.alone) item { Faint("Everything on this $device goes across to your computer. From then on this app is its companion: you log shots here, and add cameras and lenses on the computer. Glassine for Mac, Windows and Linux is free.") }
         }
+    }
+}
+
+/** How to pair, and the button that does it. On a screen of its own, and where contact sheets go on a tablet. */
+@Composable
+fun PairSteps() {
+    val store = LocalStore.current
+    val nav = LocalNav.current
+    Column(verticalArrangement = Arrangement.spacedBy(28.dp)) {
+        Group(note = "Android isn't named in Glassine's Settings yet, but the same code works here.") {
+            listOf("Open Glassine on your computer and go to Settings.", "Under iPhone and iPad, turn on sync and choose Pair an iPhone or iPad.", "Scan the code it shows. Both need to be on the same Wi\u2011Fi.").forEachIndexed { i, step ->
+                Row(Modifier.fillMaxWidth().ruled().padding(vertical = 12.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(16.dp)) { Text("${i + 1}", fontWeight = FontWeight.SemiBold); Text(step) }
+            }
+        }
+        BigButton(if (store.pairing) "Pairing…" else "Scan the code", !store.pairing) { nav.open(Screen.PairingCode) }
+    }
+}
+
+/** Goes back as soon as it has read a code, or the phone's own camera app has. */
+@Composable
+fun PairingCodeScreen(back: () -> Unit) {
+    val store = LocalStore.current
+    LaunchedEffect(store.computer) { if (store.computer != null) back() }
+    Page("Scan the pairing code", back, close = true) { inside ->
+        CodeScanner(listOf(BarcodeFormat.QR_CODE), Modifier.fillMaxSize().padding(inside).padding(16.dp)) { back(); store.pair(it); true }
     }
 }
 
