@@ -13,6 +13,7 @@ enum Demo {
         let fm2 = n.addCamera("Nikon FM2", format: "35mm", lensId: nikkor, serial: nil), m645 = n.addCamera("Mamiya 645", format: "120", lensId: mamiya80, serial: nil, backs: true)
         n.addCamera("Olympus XA", format: "35mm", lensId: nil, serial: nil)
 
+        n.change(Extra("Polariser")) // left on, so it shows on the logging screen
         let day = { (ago: Double) in now.addingTimeInterval(-ago * 86400) }
         let text = { (d: Date) in String(LocalTime.string(d).prefix(10)) }
         func buy(_ title: String, _ format: String, _ count: Int, _ cents: Int, _ place: String, expires: Double) {
@@ -35,7 +36,9 @@ enum Demo {
             for i in 0..<frames {
                 let (a, s) = settings[(i * 5 + frames) % settings.count], p = places[(i / 4) % places.count]
                 let lens = camera == m645 ? mamiya80 : i % 5 == 3 ? wide : nikkor
-                n.quickShot(rollId: roll.id, set: ["lens_id": .int(lens), "aperture": .double(camera == m645 || lens == wide ? max(a, 2.8) : a), "shutter": .string(s)],
+                var set: [String: Value] = ["lens_id": .int(lens), "aperture": .double(camera == m645 || lens == wide ? max(a, 2.8) : a), "shutter": .string(s)]
+                if camera == fm2, ago < 1 { set["filter"] = .string("Polariser") }
+                n.quickShot(rollId: roll.id, set: set,
                             at: day(ago).addingTimeInterval(Double(i) * 540), lat: p.0 + Double(i % 4) * 0.0011, lng: p.1 + Double(i % 3) * 0.0013)
             }
             return roll.id
