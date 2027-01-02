@@ -6,10 +6,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -25,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,11 +50,17 @@ fun SheetsTab(inside: PaddingValues, chosen: Screen.Sheet?) {
     var find by rememberSaveable { mutableStateOf("") }
     val words = find.split(" ").filter { it.isNotEmpty() }
     val shown = rolls.filter { r -> words.all { w -> listOfNotNull(r.film, r.code, r.camera).any { it.contains(w, ignoreCase = true) } } }
+    val pane = LocalPane.current
     Body(inside) {
         store.sheets.saveProblem?.let { item { Notice(it, danger = true) } }
-        if (rolls.isEmpty()) item {
+        if (store.computer == null) {
+            if (pane) item { Faint("Your scanned rolls will be listed here.") }
+            else {
+                item { Text(whyPair(), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { BigButton("Pair with your computer") { nav.open(Screen.Sync) } }
+            }
+        } else if (rolls.isEmpty()) item {
             val (title, text) = when {
-                store.computer == null -> "Contact sheets come from your computer" to "Pair with Glassine on your computer in Settings to see your scanned rolls here and draw on them."
                 store.sheets.book.rolls != null -> "No scanned rolls" to "Add scans to a roll on your computer and it appears here."
                 store.notebook.syncedAt != null && store.library.sheets == null -> "Update Glassine on your computer" to "The version there can't send contact sheets yet. Update it to 1.1.0 or later, then pull down to sync."
                 else -> "Not synced yet" to "Open Glassine on your computer on the same Wi-Fi, then pull down to sync."
@@ -67,13 +76,30 @@ fun SheetsTab(inside: PaddingValues, chosen: Screen.Sheet?) {
                     shown.forEachIndexed { i, r ->
                         Item(r.film, sheetDetails(r), Modifier.chosen(chosen?.rollId == r.id), { nav.choose(Screen.Sheet(r.id)) }, { Canister(r.film, r.boxIso, r.format, 54.dp) }, below = {
                             Faint(listOf(counted(r.frames, "frame"), r.marked.takeIf { it > 0 }?.let { "$it marked" }).dotted())
-                        }) { if (!LocalPane.current) Icon(Icons.Right, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }) { if (!pane) Icon(Icons.Right, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                 }
             }
         }
     }
 }
+
+/** Without Sync, pairing does more than bring contact sheets, so it says that too. */
+@Composable
+private fun whyPair() =
+    if (LocalStore.current.sharing) "Sync carries your log, but your photos stay on your computer. Pair this $device with it once to see your scanned rolls here and draw on them."
+    else "Your photos stay on your computer. Pair this $device with it to see your scanned rolls here and draw on them. Everything on this $device goes across to your computer, and you add cameras and lenses there from then on."
+
+/** In place of a contact sheet while there's no computer to send one. */
+@Composable
+fun PairForSheets() = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+    Column(Modifier.widthIn(max = 460.dp), Arrangement.spacedBy(8.dp)) {
+        Text("Bring in your contact sheets", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+        Text(whyPair(), Modifier.padding(bottom = 16.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+        PairSteps()
+    }
+}
+
 fun sheetDetails(r: SheetRoll) = listOf(r.code, r.camera, longDay(r.scannedOn)).dotted()
 
 /** A roll's contact sheet, to draw on. [back] is null beside the list, which [onList] then hides or shows. */

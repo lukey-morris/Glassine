@@ -117,11 +117,13 @@ private fun RowScope.Cameras(roll: Screen.RollLog?, chosen: Screen.EditFrame?, s
 private fun Sheets(open: Screen.Sheet?, states: SaveableStateHolder, width: Dp, across: Dp) {
     val nav = LocalNav.current
     val columns = width >= COLUMNS
+    val unpaired = LocalStore.current.computer == null && open == null
     var listed by rememberSaveable { mutableStateOf(true) }
     val list = if (!columns) across else if (listed || open == null) 320.dp else 0.dp
     Row {
-        if (list > 0.dp && (columns || open == null)) Part(list, pane = columns) { TabBody(Tab.SHEETS, open) }
+        if (list > 0.dp && (columns || (open == null && !unpaired))) Part(list, pane = columns) { TabBody(Tab.SHEETS, open) }
         if (open != null) Part(if (columns) across - list else across) { Kept(states, 1, open) { if (columns) SheetScreen(open.rollId, null) { listed = !listed } else SheetScreen(open.rollId, nav::home) } }
+        else if (unpaired) Part(if (columns) across - list else across) { PairForSheets() }
         else if (columns) Part(across - list) { Box(Modifier.safeDrawingPadding()) { Empty(Icons.Sheet, "No roll chosen", "Choose a roll to see its contact sheet.") } }
     }
 }

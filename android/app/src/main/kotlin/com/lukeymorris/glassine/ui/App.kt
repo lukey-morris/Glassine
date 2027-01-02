@@ -53,6 +53,7 @@ sealed interface Screen {
     @Serializable data class EditGear(val kind: Gear, val id: Int) : Screen
     @Serializable data object Settings : Screen
     @Serializable data object Sync : Screen
+    @Serializable data object PairingCode : Screen
     @Serializable data object Devices : Screen
 }
 
@@ -172,6 +173,7 @@ private fun Show(s: Screen, back: () -> Unit) = when (s) {
     is Screen.EditGear -> EditGearScreen(s.kind, s.id, back)
     Screen.Settings -> SettingsScreen(back)
     Screen.Sync -> SyncScreen(back)
+    Screen.PairingCode -> PairingCodeScreen(back)
     Screen.Devices -> DevicesScreen(back)
 }
 

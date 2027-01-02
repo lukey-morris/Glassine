@@ -10,6 +10,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Insets
 import android.graphics.Rect
+import android.hardware.display.DisplayManager
 import android.location.Location
 import android.location.LocationManager
 import android.net.ConnectivityManager
@@ -17,6 +18,7 @@ import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.os.Looper
 import android.os.SystemClock
+import android.view.Display
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
@@ -424,7 +426,7 @@ class AppTest {
 
     // Tablets
 
-    private fun gone(text: String) = assertEquals(0, ui.onAllNodesWithText(text).fetchSemanticsNodes().size, "\"$text\" isn't on screen")
+    private fun gone(text: String, substring: Boolean = false) = assertEquals(0, ui.onAllNodesWithText(text, substring).fetchSemanticsNodes().size, "\"$text\" isn't on screen")
     private fun there(label: String) = ui.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty()
     private fun tapFrame(n: Int) = press(ui.onNode(SemanticsMatcher("edits frame $n") { it.config.getOrElseNullable(SemanticsActions.OnClick) { null }?.label == "Edit frame $n" }))
     /** Picks up a roll's canister, beside its name, and puts it down under a stage's heading. */
@@ -726,6 +728,67 @@ class AppTest {
         launch()
         useAlone("tablet")
         assertEquals(listOf(1, 2), context.store.library.developing!!.single().shots.map { it.number })
+    }
+
+    /** The steps are on the empty screen itself, or behind a button in a narrow window. */
+    @Test @Config(qualifiers = "w1280dp-h800dp-xhdpi") fun `pairs from the empty contact sheets`() {
+        startDesktop()
+        startWebsite()
+        launch()
+        tap("Use on this tablet")
+        tap("Sheets")
+        see("Your scanned rolls will be listed here.")
+        see("Everything on this tablet goes across", true)
+        gone("No roll chosen")
+        ui.onNodeWithText("Scan the code").assertIsDisplayed()
+        picture("80-pair-wide")
+        tap("Scan the code")
+        see("Scan the pairing code")
+        tapLabel("Cancel")
+        resize("w800dp-h1280dp-xhdpi")
+        ui.onNodeWithText("Scan the code").assertIsDisplayed()
+        gone("Your scanned rolls will be listed here.")
+        picture("81-pair-upright")
+        // Beside another app, there's only room for a button.
+        resize("w400dp-h800dp-xhdpi")
+        // The window stays as it is, on a screen that's a tablet's again.
+        shadowOf(context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)).run { setRealWidth(2560); setRealHeight(1600) }
+        tap("Lab")
+        tap("Sheets")
+        gone("Scan the code")
+        picture("82-pair-narrow")
+        tap("Pair with your computer")
+        ui.onNodeWithText("Scan the code").assertIsDisplayed()
+        picture("83-pair-steps")
+        back()
+        // With Sync on, the log doesn't need the computer.
+        open(joinLink())
+        tap("Join")
+        wait("joined") { sharing && !groupBusy }
+        ui.runOnUiThread { context.store.settings.appearance = Appearance.DARK }
+        resize("w1280dp-h800dp-xhdpi")
+        back()
+        see("Sync carries your log", true)
+        gone("Everything on this tablet goes across", true)
+        picture("84-pair-sync-dark")
+        // Read by the tablet's camera app while the scanner is open.
+        tap("Scan the code")
+        open(pairingLink())
+        ui.waitUntil("the scanned roll", 30_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)); ui.onAllNodesWithText("Kodak Portra 400").fetchSemanticsNodes().isNotEmpty() }
+        gone("Scan the pairing code")
+        gone("Scan the code")
+        see("No roll chosen")
+        picture("85-paired")
+    }
+
+    @Test @Config(qualifiers = "w600dp-h960dp-xhdpi") fun `has room for the pairing steps in large text`() {
+        RuntimeEnvironment.setFontScale(2f)
+        launch()
+        tap("Use on this tablet")
+        tap("Sheets")
+        picture("86-pair-large-text")
+        ui.onNodeWithText("Scan the code").performScrollTo().assertIsDisplayed()
+        picture("87-pair-large-text-end")
     }
 
     @Test fun `draws the film in its real colours`() {
@@ -1124,6 +1187,7 @@ class AppTest {
         picture("4-back-b")
         slide("Aperture", "f/8")
         slide("Shutter", "1/125")
+        Thread.sleep(1000) // times are kept to the second, and the last back used is the one with the latest
         tap("Log shot 1 on back B")
         tapLabel("Back A, ")
         see("Log shot 2 on back A")
